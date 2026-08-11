@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>IRON CRUSADE — Combat de Pompes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0b0d12;
+    --panel: #12151d;
+    --violet: #7c5cfc;
+    --violet-dim: #4a3aa8;
+    --ember: #ff6b35;
+    --cyan: #3fe0d0;
+    --text: #ede9f7;
+    --text-dim: #8b8ba3;
+    --danger: #ff3860;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{
+    background:var(--bg); color:var(--text);
+    font-family:'Inter',sans-serif;
+    height:100%; overflow:hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .display{font-family:'Bebas Neue',sans-serif; letter-spacing:0.04em;}
+
+  #app{position:relative; width:100vw; height:100vh; background:#000;}
+
+  /* ---------- SCREENS ---------- */
+  .screen{
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center;
+    padding:24px; z-index:20; background:
+      radial-gradient(circle at 50% 20%, rgba(124,92,252,0.18), transparent 60%), var(--bg);
+  }
+  .hidden{display:none !important;}
+
+  .title-main{
+    font-size:clamp(48px,12vw,84px);
+    color:var(--text);
+    text-shadow: 0 0 24px rgba(124,92,252,0.55);
+    line-height:0.95;
+  }
+  .title-accent{color:var(--ember); text-shadow:0 0 24px rgba(255,107,53,0.6);}
+  .subtitle{color:var(--text-dim); font-size:14px; margin-top:10px; letter-spacing:0.08em; text-transform:uppercase;}
+
+  .btn{
+    font-family:'Bebas Neue',sans-serif; font-size:22px; letter-spacing:0.05em;
+    background:linear-gradient(135deg,var(--violet),var(--violet-dim));
+    color:#fff; border:none; padding:16px 40px; border-radius:6px;
+    margin-top:36px; cursor:pointer; box-shadow:0 6px 0 #2f2670, 0 10px 24px rgba(124,92,252,0.35);
+    transition:transform .12s ease;
+  }
+  .btn:active{transform:translateY(4px); box-shadow:0 2px 0 #2f2670;}
+  .btn.ember{background:linear-gradient(135deg,var(--ember),#c93f10); box-shadow:0 6px 0 #7a2508, 0 10px 24px rgba(255,107,53,0.35);}
+  .btn.ember:active{box-shadow:0 2px 0 #7a2508;}
+  .btn:focus-visible{outline:3px solid var(--cyan); outline-offset:3px;}
+
+  .btn-secondary{
+    background:transparent; border:2px solid var(--text-dim); color:var(--text-dim);
+    box-shadow:none; font-size:16px; padding:10px 24px; margin-top:14px;
+  }
+  .btn-secondary:active{transform:translateY(2px);}
+
+  #cam-status{font-size:13px; color:var(--text-dim); margin-top:18px; max-width:340px; line-height:1.5;}
+  #cam-error{color:var(--danger); font-size:13px; margin-top:14px; max-width:360px; line-height:1.5; display:none;}
+
+  /* ---------- LEVEL SELECT ---------- */
+  #level-list{display:flex; flex-direction:column; gap:12px; width:100%; max-width:420px; margin-top:20px;}
+  .level-card{
+    display:flex; align-items:center; justify-content:space-between;
+    background:var(--panel); border:1px solid #22273a; border-radius:10px; padding:14px 18px;
+    text-align:left;
+  }
+  .level-card.locked{opacity:0.4;}
+  .level-card .lname{font-family:'Bebas Neue'; font-size:20px; letter-spacing:0.03em;}
+  .level-card .lmeta{font-size:12px; color:var(--text-dim); margin-top:2px;}
+  .level-card .lmonster{font-size:32px;}
+
+  /* ---------- GAME SCREEN ---------- */
+  #game-screen{position:absolute; inset:0; display:none;}
+  #game-screen.active{display:block;}
+  video#cam{
+    position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
+    transform:scaleX(-1); z-index:1;
+  }
+  canvas#overlay{
+    position:absolute; inset:0; width:100%; height:100%; z-index:2; pointer-events:none;
+  }
+
+  .hud{position:absolute; inset:0; z-index:5; pointer-events:none; display:flex; flex-direction:column; justify-content:space-between; padding:14px;}
+
+  .hud-top{display:flex; flex-direction:column; gap:6px;}
+  .monster-row{display:flex; align-items:center; gap:10px; background:rgba(11,13,18,0.55); backdrop-filter:blur(6px); padding:10px 14px; border-radius:10px; border:1px solid rgba(124,92,252,0.25);}
+  .monster-emoji{font-size:34px; filter:drop-shadow(0 0 10px rgba(255,107,53,0.5));}
+  .monster-info{flex:1;}
+  .monster-name{font-family:'Bebas Neue'; font-size:18px; letter-spacing:0.03em;}
+  .hp-bar-bg{height:10px; background:#22273a; border-radius:6px; overflow:hidden; margin-top:4px;}
+  .hp-bar-fill{height:100%; background:linear-gradient(90deg,var(--ember),#ffb238); width:100%; transition:width .25s ease;}
+  .timer-pill{font-family:'Bebas Neue'; font-size:20px; background:rgba(11,13,18,0.55); padding:6px 14px; border-radius:20px; border:1px solid rgba(63,224,208,0.3); color:var(--cyan); align-self:flex-start;}
+  .timer-pill.low{color:var(--danger); border-color:rgba(255,56,96,0.5);}
+
+  .form-badge{
+    align-self:flex-start; font-size:11px; letter-spacing:0.04em; text-transform:uppercase;
+    background:rgba(11,13,18,0.55); padding:6px 10px; border-radius:6px; margin-top:6px;
+    border:1px solid rgba(255,255,255,0.08);
+  }
+  .form-badge.ok{color:var(--cyan); border-color:rgba(63,224,208,0.4);}
+  .form-badge.bad{color:var(--ember);}
+
+  .hud-bottom{display:flex; align-items:flex-end; justify-content:space-between; gap:12px;}
+  .rep-counter{
+    font-family:'Bebas Neue'; text-align:center; background:rgba(11,13,18,0.6); backdrop-filter:blur(6px);
+    border-radius:14px; padding:10px 22px; border:1px solid rgba(124,92,252,0.3);
+  }
+  .rep-counter .n{font-size:56px; line-height:1; color:var(--cyan); text-shadow:0 0 18px rgba(63,224,208,0.6);}
+  .rep-counter .lbl{font-size:12px; color:var(--text-dim); letter-spacing:0.08em; text-transform:uppercase;}
+
+  .charge-wrap{flex:1; max-width:220px;}
+  .charge-label{font-size:11px; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:4px; text-align:right;}
+  .charge-bar-bg{height:14px; background:#181c28; border-radius:8px; overflow:hidden; border:1px solid rgba(124,92,252,0.3);}
+  .charge-bar-fill{height:100%; width:0%; background:linear-gradient(90deg,var(--violet-dim),var(--violet),#c9b6ff); transition:width .3s ease;}
+
+  .pause-btn{position:absolute; top:14px; right:14px; z-index:6; pointer-events:auto; background:rgba(11,13,18,0.6); border:1px solid rgba(255,255,255,0.15); color:var(--text); font-size:20px; width:40px; height:40px; border-radius:50%; cursor:pointer;}
+
+  .toast{
+    position:absolute; top:44%; left:50%; transform:translate(-50%,-50%);
+    font-family:'Bebas Neue'; font-size:15vw; color:var(--ember); text-shadow:0 0 30px rgba(255,107,53,0.7);
+    z-index:8; pointer-events:none; opacity:0; transition:opacity .15s ease;
+  }
+  .toast.show{opacity:1;}
+
+  #countdown-overlay{
+    position:absolute; inset:0; z-index:9; display:flex; align-items:center; justify-content:center;
+    background:rgba(0,0,0,0.55); font-family:'Bebas Neue'; font-size:22vw; color:var(--cyan);
+  }
+
+  /* result screen */
+  .result-monster{font-size:80px; margin-bottom:6px;}
+  .result-title{font-size:clamp(40px,10vw,64px);}
+  .result-stats{color:var(--text-dim); font-size:14px; margin-top:10px;}
+
+  @media (prefers-reduced-motion: reduce){
+    .btn, .hp-bar-fill, .charge-bar-fill, .toast{transition:none;}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ===================== HOME SCREEN ===================== -->
+  <section id="home-screen" class="screen">
+    <div class="title-main">IRON<br><span class="title-accent">CRUSADE</span></div>
+    <div class="subtitle">Le combat commence à la 1<sup>ère</sup> répétition</div>
+    <button class="btn" id="btn-start">Entrer dans l'arène</button>
+    <div id="cam-status">La caméra sert à suivre tes mouvements et compter tes pompes en temps réel.</div>
+    <div id="cam-error"></div>
+  </section>
+
+  <!-- ===================== LEVEL SELECT ===================== -->
+  <section id="level-screen" class="screen hidden">
+    <div class="title-main" style="font-size:clamp(32px,8vw,48px);">CHOISIS TON<br><span class="title-accent">ADVERSAIRE</span></div>
+    <div id="level-list"></div>
+    <button class="btn btn-secondary" id="btn-back-home">Retour</button>
+  </section>
+
+  <!-- ===================== GAME SCREEN ===================== -->
+  <section id="game-screen">
+    <video id="cam" autoplay playsinline muted></video>
+    <canvas id="overlay"></canvas>
+    <button class="pause-btn" id="btn-pause">⏸</button>
+
+    <div class="hud">
+      <div class="hud-top">
+        <div class="monster-row">
+          <div class="monster-emoji" id="monster-emoji">👾</div>
+          <div class="monster-info">
+            <div class="monster-name" id="monster-name">MONSTRE</div>
+            <div class="hp-bar-bg"><div class="hp-bar-fill" id="hp-fill"></div></div>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <div class="timer-pill" id="timer-pill">60</div>
+          <div class="form-badge ok" id="form-badge">Position : OK</div>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="rep-counter">
+          <div class="n" id="rep-count">0</div>
+          <div class="lbl" id="rep-target">/ 10 pompes</div>
+        </div>
+        <div class="charge-wrap">
+          <div class="charge-label">Charge d'énergie</div>
+          <div class="charge-bar-bg"><div class="charge-bar-fill" id="charge-fill"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="hit-toast">HIT!</div>
+    <div id="countdown-overlay" class="hidden">3</div>
+  </section>
+
+  <!-- ===================== PAUSE ===================== -->
+  <section id="pause-screen" class="screen hidden">
+    <div class="title-main" style="font-size:48px;">PAUSE</div>
+    <button class="btn" id="btn-resume">Reprendre</button>
+    <button class="btn btn-secondary" id="btn-quit">Quitter le combat</button>
+  </section>
+
+  <!-- ===================== RESULT ===================== -->
+  <section id="result-screen" class="screen hidden">
+    <div class="result-monster" id="result-emoji">🏆</div>
+    <div class="title-main result-title" id="result-title">VICTOIRE</div>
+    <div class="result-stats" id="result-stats"></div>
+    <button class="btn" id="btn-next">Niveau suivant</button>
+    <button class="btn btn-secondary" id="btn-retry">Réessayer</button>
+    <button class="btn btn-secondary" id="btn-menu">Menu</button>
+  </section>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+
+<script>
+/* =========================================================
+   IRON CRUSADE — logique de jeu + comptage de pompes
+   ========================================================= */
+
+// ---------- NIVEAUX / MONSTRES ----------
+const LEVELS = [
+  {id:0, name:"SLIME GLUANT",     emoji:"🟢", reps:8,  time:40, unlocked:true},
+  {id:1, name:"GOLEM DE PIERRE",  emoji:"🪨", reps:12, time:45, unlocked:false},
+  {id:2, name:"OGRE ENRAGÉ",      emoji:"👹", reps:16, time:50, unlocked:false},
+  {id:3, name:"DÉMON AILÉ",       emoji:"👿", reps:20, time:55, unlocked:false},
+  {id:4, name:"TITAN CÉLESTE",    emoji:"⚡", reps:25, time:60, unlocked:false},
+];
+try{
+  const saved = JSON.parse(localStorage.getItem('ic_progress')||'null');
+  if(saved) saved.forEach((u,i)=>{ if(LEVELS[i]) LEVELS[i].unlocked = LEVELS[i].unlocked || u; });
+}catch(e){}
+function saveProgress(){
+  try{ localStorage.setItem('ic_progress', JSON.stringify(LEVELS.map(l=>l.unlocked))); }catch(e){}
+}
+
+// ---------- ETAT GLOBAL ----------
+let currentLevelIndex = 0;
+let repCount = 0;
+let hp = 100;
+let timeLeft = 0;
+let timerInterval = null;
+let gameActive = false;
+let paused = false;
+let pose = null;
+let camera = null;
+let latestLandmarks = null;
+
+// ---------- ELEMENTS ----------
+const $ = (id)=>document.getElementById(id);
+const homeScreen = $('home-screen');
+const levelScreen = $('level-screen');
+const gameScreen = $('game-screen');
+const pauseScreen = $('pause-screen');
+const resultScreen = $('result-screen');
+const camStatus = $('cam-status');
+const camError = $('cam-error');
+const videoEl = $('cam');
+const canvas = $('overlay');
+const ctx = canvas.getContext('2d');
+
+function showScreen(el){
+  [homeScreen, levelScreen, pauseScreen, resultScreen].forEach(s=>s.classList.add('hidden'));
+  gameScreen.classList.remove('active');
+  if(el === gameScreen){ el.classList.add('active'); }
+  else { el.classList.remove('hidden'); }
+}
+
+// ---------- LEVEL LIST UI ----------
+function renderLevelList(){
+  const list = $('level-list');
+  list.innerHTML = '';
+  LEVELS.forEach((lvl, i)=>{
+    const card = document.createElement('button');
+    card.className = 'level-card' + (lvl.unlocked ? '' : ' locked');
+    card.style.border = '1px solid #22273a';
+    card.style.width = '100%';
+    card.style.background = 'var(--panel)';
+    card.style.color = 'var(--text)';
+    card.disabled = !lvl.unlocked;
+    card.innerHTML = `
+      <div>
+        <div class="lname">${i+1}. ${lvl.name}</div>
+        <div class="lmeta">${lvl.reps} pompes · ${lvl.time}s${lvl.unlocked?'':' · 🔒 verrouillé'}</div>
+      </div>
+      <div class="lmonster">${lvl.emoji}</div>
+    `;
+    card.addEventListener('click', ()=>{ if(lvl.unlocked) startLevel(i); });
+    list.appendChild(card);
+  });
+}
+
+// ---------- NAVIGATION ----------
+$('btn-start').addEventListener('click', async ()=>{
+  camStatus.textContent = "Demande d'accès à la caméra en cours...";
+  camError.style.display = 'none';
+  try{
+    await initCamera();
+    renderLevelList();
+    showScreen(levelScreen);
+  }catch(err){
+    camError.style.display = 'block';
+    camError.textContent = "Impossible d'accéder à la caméra (" + (err && err.message ? err.message : 'permission refusée') + "). Si tu es dans l'aperçu Claude.ai, télécharge ce fichier HTML et ouvre-le directement dans ton navigateur (ou héberge-le sur GitHub Pages) : les aperçus intégrés bloquent souvent l'accès caméra.";
+  }
+});
+$('btn-back-home').addEventListener('click', ()=> showScreen(homeScreen));
+$('btn-resume').addEventListener('click', ()=>{ paused = false; showScreen(gameScreen); startTimer(); });
+$('btn-quit').addEventListener('click', ()=>{ stopLevel(); showScreen(levelScreen); renderLevelList(); });
+$('btn-pause').addEventListener('click', ()=>{ paused = true; stopTimerOnly(); showScreen(pauseScreen); });
+$('btn-menu').addEventListener('click', ()=>{ showScreen(levelScreen); renderLevelList(); });
+$('btn-retry').addEventListener('click', ()=> startLevel(currentLevelIndex));
+$('btn-next').addEventListener('click', ()=>{
+  const next = currentLevelIndex+1;
+  if(LEVELS[next]) startLevel(next); else { showScreen(levelScreen); renderLevelList(); }
+});
+
+// ---------- CAMERA / MEDIAPIPE INIT ----------
+function resizeCanvas(){
+  canvas.width = gameScreen.clientWidth;
+  canvas.height = gameScreen.clientHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+
+async function initCamera(){
+  if(camera) return; // already initialized
+  const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}, audio:false});
+  videoEl.srcObject = stream;
+  await new Promise(res=> videoEl.onloadedmetadata = res);
+
+  pose = new Pose({locateFile:(f)=> `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${f}`});
+  pose.setOptions({
+    modelComplexity:1,
+    smoothLandmarks:true,
+    minDetectionConfidence:0.6,
+    minTrackingConfidence:0.6,
+  });
+  pose.onResults(onPoseResults);
+
+  camera = new Camera(videoEl, {
+    onFrame: async ()=>{ await pose.send({image: videoEl}); },
+    width: 640, height: 480,
+  });
+  camera.start();
+  resizeCanvas();
+}
+
+// ---------- ANGLE / REP COUNTING ----------
+// Etat de la machine à répétitions
+let repState = 'up';           // 'up' ou 'down'
+let angleBuffer = [];          // lissage
+let formOk = true;
+const DOWN_THRESH = 95;        // coude plié
+const UP_THRESH = 155;         // bras tendu
+const PLANK_MIN_ANGLE = 140;   // épaule-hanche-cheville à peu près aligné
+
+function angleBetween(a,b,c){
+  // angle au point b, entre les segments b->a et b->c (en degrés)
+  const v1 = {x:a.x-b.x, y:a.y-b.y};
+  const v2 = {x:c.x-b.x, y:c.y-b.y};
+  const dot = v1.x*v2.x + v1.y*v2.y;
+  const mag1 = Math.hypot(v1.x, v1.y);
+  const mag2 = Math.hypot(v2.x, v2.y);
+  if(mag1 === 0 || mag2 === 0) return null;
+  let cos = dot/(mag1*mag2);
+  cos = Math.max(-1, Math.min(1, cos));
+  return Math.acos(cos) * 180 / Math.PI;
+}
+
+function avgAngle(lm, iA, iB, iC, visThresh=0.5){
+  const a=lm[iA], b=lm[iB], c=lm[iC];
+  if(!a||!b||!c) return null;
+  if((a.visibility??1) < visThresh || (b.visibility??1) < visThresh || (c.visibility??1) < visThresh) return null;
+  return angleBetween(a,b,c);
+}
+
+function onPoseResults(results){
+  latestLandmarks = results.poseLandmarks;
+  drawOverlay(results);
+  if(!gameActive || paused) return;
+  if(!results.poseLandmarks) return;
+
+  const lm = results.poseLandmarks;
+  // indices MediaPipe: 11/13/15 = épaule/coude/poignet gauche ; 12/14/16 = droite
+  // 23/25/27 = hanche/genou/cheville gauche ; 24/26/28 = droite
+  const leftElbow  = avgAngle(lm, 11,13,15);
+  const rightElbow = avgAngle(lm, 12,14,16);
+  const elbowAngles = [leftElbow, rightElbow].filter(v=>v!==null);
+  if(elbowAngles.length === 0) return;
+  const elbowAngle = elbowAngles.reduce((a,b)=>a+b,0)/elbowAngles.length;
+
+  // vérif position gainée (plank) : épaule-hanche-cheville
+  const leftPlank  = avgAngle(lm, 11,23,27, 0.4);
+  const rightPlank = avgAngle(lm, 12,24,28, 0.4);
+  const plankAngles = [leftPlank, rightPlank].filter(v=>v!==null);
+  const plankAngle = plankAngles.length ? plankAngles.reduce((a,b)=>a+b,0)/plankAngles.length : null;
+  formOk = plankAngle === null ? true : plankAngle > PLANK_MIN_ANGLE - 25; // tolérant, indicatif
+
+  updateFormBadge(formOk);
+
+  // lissage (moyenne glissante sur 4 valeurs)
+  angleBuffer.push(elbowAngle);
+  if(angleBuffer.length > 4) angleBuffer.shift();
+  const smoothAngle = angleBuffer.reduce((a,b)=>a+b,0)/angleBuffer.length;
+
+  // machine à états pour détecter une répétition complète
+  if(repState === 'up' && smoothAngle < DOWN_THRESH){
+    repState = 'down';
+  } else if(repState === 'down' && smoothAngle > UP_THRESH){
+    repState = 'up';
+    registerRep();
+  }
+}
+
+function updateFormBadge(ok){
+  const badge = $('form-badge');
+  badge.className = 'form-badge ' + (ok ? 'ok' : 'bad');
+  badge.textContent = ok ? 'Position : OK' : 'Redresse le dos !';
+}
+
+function registerRep(){
+  repCount++;
+  $('rep-count').textContent = repCount;
+  const lvl = LEVELS[currentLevelIndex];
+  const dmgPct = 100 / lvl.reps;
+  hp = Math.max(0, hp - dmgPct);
+  $('hp-fill').style.width = hp + '%';
+
+  const chargePct = Math.min(100, (repCount % 5) * 20);
+  $('charge-fill').style.width = chargePct + '%';
+
+  flashToast('HIT!');
+
+  if(hp <= 0 || repCount >= lvl.reps){
+    endLevel(true);
+  }
+}
+
+function flashToast(text){
+  const t = $('hit-toast');
+  t.textContent = text;
+  t.classList.add('show');
+  setTimeout(()=> t.classList.remove('show'), 220);
+}
+
+// ---------- DESSIN SQUELETTE ----------
+function drawOverlay(results){
+  resizeCanvas();
+  ctx.save();
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.translate(canvas.width,0);
+  ctx.scale(-1,1); // miroir pour correspondre à la vidéo
+  if(results.poseLandmarks && window.POSE_CONNECTIONS){
+    drawConnectors(ctx, results.poseLandmarks, POSE_CONNECTIONS, {color:'#7c5cfc', lineWidth:3});
+    drawLandmarks(ctx, results.poseLandmarks, {color: formOk ? '#3fe0d0' : '#ff6b35', lineWidth:1, radius:3});
+  }
+  ctx.restore();
+}
+
+// ---------- CYCLE DE NIVEAU ----------
+function startLevel(index){
+  currentLevelIndex = index;
+  const lvl = LEVELS[index];
+  repCount = 0; hp = 100; repState = 'up'; angleBuffer = [];
+  $('rep-count').textContent = 0;
+  $('rep-target').textContent = `/ ${lvl.reps} pompes`;
+  $('hp-fill').style.width = '100%';
+  $('charge-fill').style.width = '0%';
+  $('monster-name').textContent = lvl.name;
+  $('monster-emoji').textContent = lvl.emoji;
+  timeLeft = lvl.time;
+  $('timer-pill').textContent = timeLeft;
+  $('timer-pill').classList.remove('low');
+
+  showScreen(gameScreen);
+  runCountdown(3, ()=>{
+    gameActive = true;
+    paused = false;
+    startTimer();
+  });
+}
+
+function runCountdown(n, done){
+  const el = $('countdown-overlay');
+  el.classList.remove('hidden');
+  el.textContent = n;
+  if(n <= 0){ el.classList.add('hidden'); done(); return; }
+  setTimeout(()=> runCountdown(n-1, done), 800);
+}
+
+function startTimer(){
+  clearInterval(timerInterval);
+  timerInterval = setInterval(()=>{
+    if(paused || !gameActive) return;
+    timeLeft--;
+    $('timer-pill').textContent = Math.max(0,timeLeft);
+    if(timeLeft <= 10) $('timer-pill').classList.add('low');
+    if(timeLeft <= 0){
+      endLevel(false);
+    }
+  }, 1000);
+}
+function stopTimerOnly(){ /* garde l'état, arrête juste l'affichage actif pendant pause */ }
+
+function stopLevel(){
+  gameActive = false;
+  clearInterval(timerInterval);
+}
+
+function endLevel(won){
+  gameActive = false;
+  clearInterval(timerInterval);
+  const lvl = LEVELS[currentLevelIndex];
+
+  if(won){
+    lvl.unlocked = true;
+    if(LEVELS[currentLevelIndex+1]) LEVELS[currentLevelIndex+1].unlocked = true;
+    saveProgress();
+  }
+
+  $('result-emoji').textContent = won ? '🏆' : lvl.emoji;
+  $('result-title').textContent = won ? 'VICTOIRE' : 'TEMPS ÉCOULÉ';
+  $('result-title').style.color = won ? 'var(--cyan)' : 'var(--ember)';
+  $('result-stats').textContent = `${repCount} / ${lvl.reps} pompes réalisées`;
+  $('btn-next').style.display = (won && LEVELS[currentLevelIndex+1]) ? 'inline-block' : 'none';
+
+  showScreen(resultScreen);
+}
+</script>
+</body>
+</html>
