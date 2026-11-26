@@ -43,6 +43,18 @@ function Sheets() {
   });
 }
 
+const PREVIEW = !!window.__DRESSING_PREVIEW__;
+
+function PreviewNote() {
+  const [hidden, setHidden] = useState(false);
+  if (!PREVIEW || hidden) return null;
+  return html`<div class="hint" style="margin:10px 16px 0;align-items:center">
+    <${Icon} name="info" />
+    <span class="grow">Aperçu pour découvrir l'app. Météo en direct, Claude, micro, notifications et données conservées : dans l'app installée sur ton iPhone (voir le guide).</span>
+    <button class="icon-btn" style="width:30px;height:30px" onClick=${() => setHidden(true)} aria-label="Masquer"><${Icon} name="xmark" /></button>
+  </div>`;
+}
+
 function App() {
   const st = useStore();
   const [tab, setTab] = useState(tabFromHash());
@@ -78,7 +90,8 @@ function App() {
     else window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   return html`<div class="shell">
-    ${st.storageError ? html`<div class="hint" style="margin:calc(var(--safe-t) + 10px) 16px -4px"><${Icon} name="info" /><span>${st.storageError}</span></div>` : null}
+    <${PreviewNote} />
+    ${st.storageError && !PREVIEW ? html`<div class="hint" style="margin:calc(var(--safe-t) + 10px) 16px -4px"><${Icon} name="info" /><span>${st.storageError}</span></div>` : null}
     <${View} key=${tab} />
     <nav class="tabbar glass" aria-label="Navigation">
       ${TABS.map((t) => html`<button class=${tab === t.id ? 'on' : ''} aria-current=${tab === t.id ? 'page' : undefined} onClick=${() => go(t.id)}><${Icon} name=${t.icon} />${t.label}</button>`)}
