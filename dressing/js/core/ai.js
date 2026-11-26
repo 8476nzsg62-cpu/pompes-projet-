@@ -24,6 +24,7 @@ let sdkPromise = null;
 const loadSDK = () => (sdkPromise ||= import('../vendor/anthropic-sdk.js').then((m) => m.default));
 
 async function makeClient() {
+  if (globalThis.__DRESSING_PREVIEW__) throw new AIError('preview', "Claude fonctionne dans l'app installée sur ton téléphone, pas dans cet aperçu.");
   const { apiKey } = getState().settings.ai;
   if (!apiKey) throw new AIError('no_key', 'Ajoute ta clé API dans Profil › Intelligence artificielle.');
   const Anthropic = await loadSDK();
