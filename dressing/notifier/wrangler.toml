@@ -1,0 +1,15 @@
+# Déploiement en ligne de commande (facultatif) : `npx wrangler deploy` depuis ce dossier.
+# Le guide LISEZMOI.md explique aussi la méthode 100 % navigateur, sans rien installer.
+name = "dressing-notifier"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+# Crée l'espace de stockage avec : npx wrangler kv namespace create DRESSING
+# puis colle ici l'identifiant affiché.
+[[kv_namespaces]]
+binding = "DRESSING"
+id = "REMPLACE_PAR_L_ID_DE_TON_ESPACE_KV"
+
+# Vérifie toutes les 5 minutes s'il est l'heure de ta notification.
+[triggers]
+crons = ["*/5 * * * *"]

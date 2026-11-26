@@ -1,0 +1,109 @@
+// Service worker : fonctionnement hors ligne + notifications du matin.
+// Après une modification de l'app, change VERSION pour que tous les fichiers soient renouvelés.
+const VERSION = 'dressing-v1';
+const SHELL = [
+  './',
+  'index.html',
+  'manifest.webmanifest',
+  'css/app.css',
+  'js/main.js',
+  'js/vendor/preact-htm.js',
+  'js/core/util.js', 'js/core/idb.js', 'js/core/taxonomy.js', 'js/core/colors.js', 'js/core/weather.js',
+  'js/core/engine.js', 'js/core/demo.js', 'js/core/profile.js', 'js/core/shopping.js', 'js/core/store.js',
+  'js/core/ai.js', 'js/core/voice.js', 'js/core/image.js', 'js/core/ics.js', 'js/core/notify.js',
+  'js/ui/app.js', 'js/ui/kit.js', 'js/ui/icons.js', 'js/ui/garments.js', 'js/ui/outfit.js', 'js/ui/today.js',
+  'js/ui/wardrobe.js', 'js/ui/add.js', 'js/ui/quiz.js', 'js/ui/shop.js', 'js/ui/profile.js', 'js/ui/onboarding.js',
+  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(VERSION)
+      .then((cache) => cache.addAll(SHELL))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+async function networkFirst(request) {
+  const cache = await caches.open(VERSION);
+  try {
+    const res = await Promise.race([
+      fetch(request),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000)),
+    ]);
+    if (res.ok) cache.put(request, res.clone());
+    return res;
+  } catch (_) {
+    return (await cache.match(request)) || (await cache.match('index.html')) || Response.error();
+  }
+}
+
+async function staleWhileRevalidate(event) {
+  const cache = await caches.open(VERSION);
+  const cached = await cache.match(event.request);
+  const refresh = fetch(event.request)
+    .then((res) => {
+      if (res.ok) cache.put(event.request, res.clone());
+      return res;
+    })
+    .catch(() => null);
+  if (cached) {
+    event.waitUntil(refresh);
+    return cached;
+  }
+  return (await refresh) || Response.error();
+}
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (req.mode === 'navigate') event.respondWith(networkFirst(req));
+  else event.respondWith(staleWhileRevalidate(event));
+});
+
+// Notification du matin. Accepte le format « Declarative Web Push » (iOS 18.4+) et un format simple.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch (_) {
+    data = { body: event.data ? event.data.text() : '' };
+  }
+  const n = data.notification || data;
+  const title = n.title || 'Dressing';
+  const options = {
+    body: n.body || "Ta tenue du jour t'attend.",
+    icon: 'icons/icon-192.png',
+    badge: 'icons/icon-192.png',
+    tag: n.tag || 'tenue-du-jour',
+    data: { url: n.navigate || data.url || './#today' },
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || './#today', self.registration.scope).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const client of list) {
+        if (client.url.startsWith(self.registration.scope)) {
+          return client.focus().then((c) => (c && 'navigate' in c ? c.navigate(target) : c));
+        }
+      }
+      return self.clients.openWindow(target);
+    }),
+  );
+});
