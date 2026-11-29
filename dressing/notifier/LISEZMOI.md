@@ -22,7 +22,20 @@ ta ville (pour la météo), ton prénom et l'adresse de ton agenda si tu la donn
   (iOS 16.4 ou plus récent).
 - Un compte Cloudflare gratuit : https://dash.cloudflare.com/sign-up
 
-## Installation 100 % navigateur (environ 5 minutes)
+## Installation en un clic (recommandé)
+
+1. Ouvre ce lien (le dossier doit déjà être sur la branche `main` du dépôt) :
+   **https://deploy.workers.cloudflare.com/?url=https://github.com/8476nzsg62-cpu/pompes-projet-/tree/main/dressing/notifier**
+2. Connecte-toi à Cloudflare (ou crée un compte gratuit), puis autorise l'accès à GitHub quand
+   c'est demandé : Cloudflare copie le service dans un nouveau dépôt de ton compte GitHub.
+3. Touche *Deploy*. Cloudflare crée tout seul l'espace de stockage `DRESSING` et le réveil
+   toutes les 5 minutes (ils sont décrits dans `wrangler.toml`). À la première utilisation,
+   il te demandera peut-être de choisir ton sous-domaine `workers.dev`.
+4. Copie l'adresse du service, du type `https://dressing-notifier.<ton-nom>.workers.dev`.
+   En l'ouvrant, tu dois lire « Dressing notifier : en ligne. »
+5. Passe directement à l'étape 7 ci-dessous (relier l'app).
+
+## Installation à la main dans le navigateur (si le bouton ne marche pas)
 
 Plus confortable sur un ordinateur, mais faisable depuis le téléphone.
 
@@ -48,8 +61,7 @@ Plus confortable sur un ordinateur, mais faisable depuis le téléphone.
 ```sh
 cd dressing/notifier
 npx wrangler login
-npx wrangler kv namespace create DRESSING   # colle l'id affiché dans wrangler.toml
-npx wrangler deploy
+npx wrangler deploy   # crée aussi l'espace KV « DRESSING » automatiquement
 ```
 
 ## Lien d'agenda (facultatif)

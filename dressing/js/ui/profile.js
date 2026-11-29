@@ -6,7 +6,7 @@ import { stylePortraitAI, testKey, MODELS } from '../core/ai.js';
 import { STYLES, OCCASIONS, OCC } from '../core/taxonomy.js';
 import { frenchVoices, speak, voiceSupport } from '../core/voice.js';
 import { formatShortDate, parseDayKey, isStandalone, isIOS } from '../core/util.js';
-import { enablePush, sendTest, notifierStatus, requestPermission } from '../core/notify.js';
+import { enablePush, sendTest, notifierStatus, requestPermission, NOTIFIER_DEPLOY_URL } from '../core/notify.js';
 import * as idb from '../core/idb.js';
 import * as store from '../core/store.js';
 
@@ -253,7 +253,15 @@ export function NotifSheet({ id, closing }) {
         ? html`<div class="hint"><${Icon} name="info" /><span>Ton navigateur ne gère pas les notifications push.</span></div>`
         : null}
     <div class="stack" style="margin-top:10px">
-      <${Field} label="Adresse de ton service de notifications" hint="Un petit service gratuit à créer une fois sur Cloudflare (5 minutes) : le guide est dans le fichier dressing/notifier/LISEZMOI.md.">
+      ${!n.url
+        ? html`<div class="card stack">
+            <b>1. Crée ton service gratuit (une seule fois)</b>
+            <p class="footnote" style="margin:0">Un compte Cloudflare gratuit suffit. Le bouton crée tout automatiquement ; à la fin, copie l'adresse qui se termine par « workers.dev ».</p>
+            <a class="btn soft block" href=${NOTIFIER_DEPLOY_URL} target="_blank" rel="noopener"><${Icon} name="arrowUpRight" />Créer mon service sur Cloudflare</a>
+            <b>2. Colle son adresse ci-dessous</b>
+          </div>`
+        : null}
+      <${Field} label="Adresse de ton service de notifications" hint="Le guide pas à pas est aussi dans le fichier dressing/notifier/LISEZMOI.md.">
         <input class="input" type="url" placeholder="https://dressing-notifier.toi.workers.dev" value=${url} onInput=${(e) => setUrl(e.currentTarget.value)} autocapitalize="off" />
       <//>
       <${Field} label="Lien iCal de ton agenda (facultatif)" hint="Google Agenda : Paramètres › ton agenda › « Adresse secrète au format iCal ». iCloud : partage public du calendrier. Je lis les événements du jour pour deviner l'occasion.">

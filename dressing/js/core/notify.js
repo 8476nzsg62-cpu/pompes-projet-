@@ -3,6 +3,10 @@
 import { updateSettings } from './store.js';
 import { eventsOn } from './ics.js';
 
+/** Lien « Deploy to Cloudflare » : crée le service de notifications en un clic. */
+export const NOTIFIER_DEPLOY_URL =
+  'https://deploy.workers.cloudflare.com/?url=https://github.com/8476nzsg62-cpu/pompes-projet-/tree/main/dressing/notifier';
+
 function b64urlToBytes(s) {
   const pad = '='.repeat((4 - (s.length % 4)) % 4);
   const b = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/'));

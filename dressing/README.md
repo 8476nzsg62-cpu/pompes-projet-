@@ -78,8 +78,9 @@ Deux possibilités :
 - **Sans rien installer** : app *Raccourcis* › *Automatisation* › *Alarme* « est arrêtée » ›
   *Afficher une notification* « Ta tenue du jour t'attend ». Tu ouvres ensuite Dressing.
 - **Vraies notifications de l'app**, avec la météo du jour, à ton heure de réveil : un petit
-  service gratuit à créer une fois sur Cloudflare (5 minutes). Le guide pas à pas est dans
-  [`notifier/LISEZMOI.md`](notifier/LISEZMOI.md). Il permet aussi de relier ton agenda
+  service gratuit à créer une fois sur Cloudflare, en un clic grâce au bouton « Deploy to
+  Cloudflare » (*Profil* › *Réveil et notifications* › *Créer mon service*). Le guide pas à pas
+  est dans [`notifier/LISEZMOI.md`](notifier/LISEZMOI.md). Il permet aussi de relier ton agenda
   (lien iCal) pour que l'app devine l'occasion de chaque journée.
 
 ## Et le modèle 3D de chaque vêtement ?
