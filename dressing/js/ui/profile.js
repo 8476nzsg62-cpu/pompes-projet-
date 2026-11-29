@@ -362,13 +362,15 @@ export function DataSheet({ id, closing }) {
     }
   };
   const hasDemo = st.items.some((i) => i.demo);
+  const preview = !!globalThis.__DRESSING_PREVIEW__;
   return html`<${Sheet} id=${id} closing=${closing} title="Sauvegarde et données">
-    <div class="group">
+    ${preview ? html`<div class="hint"><${Icon} name="info" /><span>Dans l'aperçu, rien n'est conservé ni exportable : la sauvegarde fonctionne dans l'app installée sur ton téléphone.</span></div>` : null}
+    <div class="group" style=${preview ? 'display:none' : ''}>
       <button class="cell" onClick=${doExport} disabled=${!!busy}><span class="ic" style="background:#0a84ff"><${Icon} name="upload" /></span><span class="label">Exporter une sauvegarde</span>${busy === 'export' ? html`<${Spinner} />` : null}</button>
       <label class="cell" style="position:relative"><span class="ic" style="background:#34c759"><${Icon} name="download" /></span><span class="label">Restaurer une sauvegarde</span>
         <input type="file" accept="application/json,.json" style="position:absolute;inset:0;opacity:0" onChange=${(e) => { doImport(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label>
     </div>
-    <p class="group-foot">Pense à exporter de temps en temps (vers Fichiers ou iCloud Drive) : tout est stocké uniquement sur ce téléphone.${est?.usage ? ` Espace utilisé : ${(est.usage / 1048576).toFixed(1).replace('.', ',')} Mo.` : ''}</p>
+    <p class="group-foot" style=${preview ? 'display:none' : ''}>Pense à exporter de temps en temps (vers Fichiers ou iCloud Drive) : tout est stocké uniquement sur ce téléphone.${est?.usage ? ` Espace utilisé : ${(est.usage / 1048576).toFixed(1).replace('.', ',')} Mo.` : ''}</p>
     <div class="group" style="margin-top:18px">
       <button class="cell" onClick=${() => (hasDemo ? store.removeDemo() : store.addDemo())}><span class="ic" style="background:#ff9500"><${Icon} name="hanger" /></span><span class="label">${hasDemo ? "Retirer le dressing d'exemple" : "Ajouter le dressing d'exemple"}</span></button>
       <button class="cell danger" onClick=${reset}><span class="ic" style="background:#ff3b30"><${Icon} name="trash" /></span><span class="label">Tout effacer</span></button>
