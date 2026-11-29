@@ -1,0 +1,601 @@
+// Le « cerveau » local : propose des tenues selon la météo, l'occasion, tes goûts et ce que tu as porté.
+// Il fonctionne sans IA ni connexion. Quand l'IA est activée, il lui fournit aussi des pistes.
+
+import { typeInfo, OCC, fearsRain } from './taxonomy.js';
+import { harmony, harmonyFromInfos, colorInfo } from './colors.js';
+import { rng, hashString, daysBetween, clamp } from './util.js';
+
+export const CORE_SLOTS = ['outer', 'knit', 'top', 'dress', 'bottom', 'shoes'];
+
+export function emptyMemory() {
+  return { item: {}, pair: {}, color: {}, style: {}, events: [] };
+}
+
+const pairKey = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
+
+function allPairs(ids) {
+  const out = [];
+  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) out.push(pairKey(ids[i], ids[j]));
+  return out;
+}
+
+const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+const std = (a) => {
+  if (a.length < 2) return 0;
+  const m = mean(a);
+  return Math.sqrt(mean(a.map((x) => (x - m) ** 2)));
+};
+
+const wOf = (it) => it.warmth ?? typeInfo(it.type, it.category).warmth ?? 2;
+const fOf = (it) => it.formality ?? typeInfo(it.type, it.category).formality ?? 2;
+const shapeOf = (it) => typeInfo(it.type, it.category).shape;
+
+export function warmthTarget(t) {
+  return clamp((24 - t) * 0.34 + 1, 0.8, 12);
+}
+
+const MID_OUTER_SHAPES = ['blazer', 'overshirt'];
+/** Pièces portables en couche intermédiaire : pulls, mais aussi blazer ou surchemise sous un manteau. */
+const isMidLayer = (it) => it.category === 'knit' || (it.category === 'outer' && MID_OUTER_SHAPES.includes(typeInfo(it.type, 'outer').shape));
+const NEEDS_TOP_UNDER = ['cardigan', 'vest'];
+
+export function weatherPlan(w) {
+  const t = w ? w.dressTemp : 16;
+  return {
+    t,
+    target: warmthTarget(t),
+    rain: !!w?.rain,
+    rainProb: w?.rainProb ?? 0,
+    snow: !!w?.snow,
+    wind: w?.wind ?? 0,
+    sunny: w ? ['clear', 'partly'].includes(w.daySky) && !w.rain : false,
+    uv: w?.uv ?? 0,
+    hot: t >= 24,
+    cold: t <= 6,
+    veryCold: t <= 1,
+    swing: w && w.max != null && w.min != null ? w.max - w.min : 0,
+    known: !!w,
+  };
+}
+
+/** Dernière date de port de chaque pièce. */
+export function lastWornMap(history) {
+  const map = {};
+  for (const o of history || []) {
+    if (o.status !== 'worn') continue;
+    for (const id of o.ids || []) if (!map[id] || map[id] < o.date) map[id] = o.date;
+  }
+  return map;
+}
+
+export function wearCountMap(history) {
+  const map = {};
+  for (const o of history || []) {
+    if (o.status !== 'worn') continue;
+    for (const id of o.ids || []) map[id] = (map[id] || 0) + 1;
+  }
+  return map;
+}
+
+const CI_CACHE = new WeakMap();
+function ciOf(item) {
+  if (!item.colors?.[0]) return null;
+  let v = CI_CACHE.get(item);
+  if (!v) {
+    v = colorInfo(item.colors[0]);
+    CI_CACHE.set(item, v);
+  }
+  return v;
+}
+
+const FRESH_WEIGHT = { top: 1, knit: 0.8, dress: 1, bottom: 0.65, outer: 0.35, shoes: 0.3, accessory: 0.25 };
+
+function occasionFit(item, occ) {
+  const f = fOf(item);
+  let s = 0;
+  if (f < occ.lo) s -= 0.5 * Math.pow(occ.lo - f, 1.2);
+  else if (f > occ.hi) s -= 0.45 * Math.pow(f - occ.hi, 1.2);
+  else s += 0.35 - 0.12 * Math.abs(f - occ.target);
+  if (item.occasions?.length) s += item.occasions.includes(occ.id) ? 0.3 : -0.06;
+  const sporty = typeInfo(item.type, item.category).sport || (item.styles || []).includes('Sportswear');
+  if (occ.sport) {
+    if (item.category !== 'accessory') s += sporty ? 0.8 : -0.35;
+  } else if (sporty && !['home', 'travel'].includes(occ.id)) {
+    s -= 0.35;
+  }
+  return s;
+}
+
+function weatherItemFit(item, P) {
+  if (!P.known) return 0;
+  let s = 0;
+  const w = wOf(item);
+  const shape = shapeOf(item);
+  const cat = item.category;
+  const isShort = ['shorts', 'skirt'].includes(shape);
+  if (cat === 'bottom') {
+    if (isShort && P.t < 17) s -= 0.6 + (17 - P.t) * 0.08;
+    if (isShort && P.t >= 24) s += 0.3;
+    if (!isShort && P.t >= 28) s -= 0.25;
+  }
+  if (cat === 'dress' && w <= 1 && P.t < 12) s -= 0.4;
+  if (cat === 'shoes') {
+    if (shape === 'sandal' && (P.t < 19 || P.rain)) s -= 1.2;
+    if (shape === 'sandal' && P.t >= 25) s += 0.35;
+    if (['boot', 'tallboot'].includes(shape) && (P.snow || P.t <= 4)) s += 0.35;
+    if (['boot', 'tallboot'].includes(shape) && P.t >= 22) s -= 0.5;
+    if (P.rain && fearsRain(item)) s -= 0.6;
+    if (P.rain && shape === 'sneaker' && item.colors?.[0] && colorInfo(item.colors[0]).l > 0.85) s -= 0.12;
+  }
+  if (cat === 'outer') {
+    const rainOk = item.rainOk ?? typeInfo(item.type, cat).rain ?? false;
+    if (P.rain) s += rainOk ? 0.45 : fearsRain(item) ? -0.6 : -0.1;
+    if (P.wind >= 35 && w >= 3) s += 0.1;
+  }
+  if (cat === 'top' && P.hot && w >= 2) s -= 0.3;
+  if (cat === 'knit' && P.t >= 21) s -= 0.7;
+  else if (cat === 'knit' && P.t >= 18) s -= 0.3;
+  if (P.rain && fearsRain(item) && cat !== 'shoes' && cat !== 'outer') s -= 0.2;
+  if (P.hot && /lin|coton/i.test(item.material || '')) s += 0.08;
+  return s;
+}
+
+function itemScore(item, ctx, P, lastWorn) {
+  let s = 0;
+  const prefs = ctx.prefs || {};
+  const mem = ctx.memory || emptyMemory();
+  s += ((item.rating ?? 3) - 3) * 0.22;
+  s += clamp(mem.item?.[item.id] || 0, -3, 3) * 0.45;
+  const styles = item.styles || [];
+  if (prefs.likedStyles?.length) s += 0.14 * styles.filter((x) => prefs.likedStyles.includes(x)).length;
+  if (prefs.dislikedStyles?.length) s -= 0.35 * styles.filter((x) => prefs.dislikedStyles.includes(x)).length;
+  for (const st of styles) s += clamp(mem.style?.[st] || 0, -1, 1) * 0.06;
+  const cname = item.colors?.[0]?.name;
+  if (cname) {
+    if (prefs.likedColors?.includes(cname)) s += 0.12;
+    if (prefs.dislikedColors?.includes(cname)) s -= 0.4;
+    s += clamp(mem.color?.[cname] || 0, -1, 1) * 0.12;
+  }
+  s += occasionFit(item, OCC[ctx.occasion] || OCC.casual);
+  if (item.seasons?.length && ctx.season) s += item.seasons.includes(ctx.season) ? 0.12 : -0.4;
+  s += weatherItemFit(item, P);
+  const fw = FRESH_WEIGHT[item.category] ?? 1;
+  const lw = lastWorn[item.id];
+  if (lw) {
+    const n = daysBetween(lw, ctx.date);
+    if (n <= 0) s -= 0.3 * fw;
+    else if (n === 1) s -= 1.0 * fw;
+    else if (n <= 3) s -= 0.45 * fw;
+    else if (n <= 6) s -= 0.12 * fw;
+    else if (n >= 21) s += 0.12;
+  } else {
+    s += 0.1;
+  }
+  return s;
+}
+
+function comboParts(c) {
+  return CORE_SLOTS.map((k) => c[k]).filter(Boolean);
+}
+
+function comboWarmth(c) {
+  let warm = 0;
+  if (c.dress) warm += wOf(c.dress);
+  if (c.top) warm += wOf(c.top);
+  if (c.knit) warm += wOf(c.knit);
+  if (c.outer) warm += wOf(c.outer);
+  if (c.bottom) warm += (wOf(c.bottom) - 2) * 0.4;
+  if (c.shoes) warm += (wOf(c.shoes) - 1) * 0.3;
+  return warm;
+}
+
+function evaluate(c, ctx, P, scores, have, recentSets) {
+  const parts = comboParts(c);
+  if (!parts.length) return { score: -99 };
+  let s = mean(parts.map((p) => scores.get(p.id) ?? 0));
+  // Chaleur
+  const warm = comboWarmth(c);
+  const diff = warm - P.target;
+  const warmthScore = P.known ? clamp(1 - 0.42 * Math.max(0, -diff) - 0.3 * Math.max(0, diff), -2.5, 1) : 0.5;
+  s += warmthScore * 1.3;
+  // Par temps froid, la pièce de dessus doit vraiment protéger (un blazer ne remplace pas un manteau)
+  if (P.known && c.outer) {
+    const ow = wOf(c.outer);
+    if (P.t <= 3 && ow < 4) s -= 0.9;
+    else if (P.t <= 9 && ow < 3) s -= 0.75;
+  } else if (P.known && P.t <= 9 && have.outer) s -= 0.8;
+  if (P.known && P.rain && have.outer) {
+    const prot = c.outer && (c.outer.rainOk ?? typeInfo(c.outer.type, 'outer').rain);
+    if (!prot && P.rainProb >= 60) s -= 0.25;
+  }
+  // Couleurs
+  const colorOrder = [c.outer, c.knit, c.top, c.dress, c.bottom, c.shoes].filter(Boolean).map((p) => ciOf(p));
+  const h = harmonyFromInfos(colorOrder);
+  s += h.score * 0.9;
+  // Cohérence d'élégance
+  s -= std(parts.map(fOf)) * 0.35;
+  // Cohérence de style
+  const tags = parts.map((p) => p.styles || []);
+  let shared = 0, pairsN = 0;
+  for (let i = 0; i < tags.length; i++)
+    for (let j = i + 1; j < tags.length; j++) {
+      pairsN++;
+      if (tags[i].some((t) => tags[j].includes(t))) shared++;
+    }
+  if (pairsN) s += (shared / pairsN) * 0.3;
+  // Motifs
+  const patterned = parts.filter((p) => p.pattern && !['Uni', 'Texturé'].includes(p.pattern)).length;
+  if (patterned >= 2) s -= 0.35 * (patterned - 1);
+  // Mémoire des associations
+  const mem = ctx.memory || emptyMemory();
+  const ids = parts.map((p) => p.id);
+  const pk = allPairs(ids);
+  const pairAff = pk.length ? pk.reduce((a, k) => a + (mem.pair?.[k] || 0), 0) / pk.length : 0;
+  s += clamp(pairAff, -1.5, 1.5) * 0.7;
+  // Complétude
+  if (!c.bottom && !c.dress && have.bottom) s -= 1.5;
+  if (!c.shoes && have.shoes) s -= 1.5;
+  if (!c.top && !c.dress && !c.knit) s -= 1.5;
+  if (c.knit && !c.top && !c.dress && have.top && fOf(c.knit) >= 3) s -= 0.1;
+  // Superpositions qui ne fonctionnent pas
+  if (c.knit) {
+    const ks = shapeOf(c.knit);
+    const ts = c.top ? shapeOf(c.top) : null;
+    if (NEEDS_TOP_UNDER.includes(ks) && !c.top && !c.dress) s -= 1.0;
+    if (ks === 'turtleneck' && (ts === 'shirt' || ts === 'polo' || ts === 'turtleneck')) s -= 0.9;
+    if ((ks === 'hoodie' || ks === 'sweater') && fOf(c.knit) <= 1 && ts === 'shirt' && fOf(c.top) >= 3) s -= 0.25;
+    if (c.knit.category === 'outer') {
+      // blazer ou surchemise sous un manteau uniquement
+      if (!c.outer || isMidLayer(c.outer) || wOf(c.outer) < 3) s -= 2;
+    }
+  }
+  // Nouveauté
+  const key = [...ids].sort().join(',');
+  for (const r of recentSets) {
+    if (r.key === key) s -= r.days <= 10 ? 1.2 : 0.4;
+    else if (r.days <= 1) {
+      const common = ids.filter((id) => r.ids.includes(id) && ['top', 'knit', 'bottom', 'dress'].includes(c.byId[id])).length;
+      if (common >= 2) s -= 0.4;
+    }
+  }
+  for (const av of ctx.avoidKeys || []) if (av === key) s -= 3;
+  return { score: s, warm, diff, harmony: h, pairAff, key };
+}
+
+function topK(list, scores, k) {
+  return [...list].sort((a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0)).slice(0, k);
+}
+
+function pickAccessories(c, accessories, ctx, P, scores) {
+  const chosen = [];
+  const usedShapes = new Set();
+  const colors = comboParts(c).map((p) => p.colors?.[0]);
+  const COLD_MAX = { scarf: 10, beanie: 5, gloves: 3 };
+  const bottomShape = c.bottom ? shapeOf(c.bottom) : null;
+  const shoeColor = c.shoes?.colors?.[0]?.name || '';
+  const browns = ['Marron', 'Chocolat', 'Camel', 'Beige'];
+  const ranked = accessories
+    .map((a) => {
+      const info = typeInfo(a.type, 'accessory');
+      let s = scores.get(a.id) ?? 0;
+      let functional = false;
+      if (info.cold) {
+        const max = COLD_MAX[info.shape] ?? 6;
+        if (P.known && P.t <= max) { s += 0.9; functional = true; } else s -= 1.5;
+      }
+      if (info.sun) {
+        if (P.known && P.sunny && (P.uv >= 4 || P.t >= 20)) { s += 0.6; functional = true; } else s -= 1.2;
+      }
+      if (a.type === 'Cravate') s += (OCC[ctx.occasion]?.target ?? 2) >= 4 ? 0.4 : -1.5;
+      if (info.shape === 'belt') {
+        if (!bottomShape || ['joggers', 'leggings', 'skirt', 'longskirt'].includes(bottomShape)) s -= 2;
+        const bc = a.colors?.[0]?.name || '';
+        if ((bc === 'Noir' && browns.includes(shoeColor)) || (browns.includes(bc) && shoeColor === 'Noir')) s -= 1;
+      }
+      const h = harmony([...colors, a.colors?.[0]]);
+      s += h.score * 0.3;
+      return { a, s: s + (functional ? 0.3 : 0), shape: info.shape };
+    })
+    .sort((x, y) => y.s - x.s);
+  for (const r of ranked) {
+    if (chosen.length >= 2) break;
+    if (r.s < 0.55 || usedShapes.has(r.shape)) continue;
+    usedShapes.add(r.shape);
+    chosen.push(r.a);
+  }
+  return chosen;
+}
+
+const OCC_PHRASE = {
+  casual: 'Décontracté et facile à vivre',
+  work: 'Assez soigné pour le bureau',
+  meeting: 'Une allure nette pour faire bonne impression',
+  date: 'Élégant sans en faire trop',
+  evening: 'Plus habillé, pour la soirée',
+  event: "Habillé, à la hauteur de l'événement",
+  sport: 'Confort et liberté de mouvement',
+  home: 'Tout confort pour la maison',
+  travel: 'Pratique et confortable pour voyager',
+};
+
+function explain(o, ctx, P, lastWorn) {
+  const reasons = [];
+  const tips = [];
+  if (P.known) {
+    const t = Math.round(P.t);
+    let txt;
+    if (P.veryCold) txt = `${t}° ressentis : superposition bien chaude`;
+    else if (P.cold) txt = `${t}° ressentis : couche chaude et manteau`;
+    else if (P.t <= 12) txt = `${t}° ressentis : une veste pour rester au chaud`;
+    else if (P.t <= 17) txt = `${t}° ressentis : une couche légère suffit`;
+    else if (P.t <= 23) txt = `${t}° : une tenue légère`;
+    else txt = `${t}° : matières légères et respirantes`;
+    reasons.push({ icon: 'thermo', text: txt });
+    if (o.diff < -2.2) tips.push('Ton dressing manque de pièces chaudes pour ce temps : superpose ce que tu peux.');
+    if (o.diff > 2.5) tips.push('Il risque de faire un peu chaud : tu pourras retirer une couche.');
+    if (P.rain) {
+      const prot = o.slots.outer && (o.slots.outer.rainOk ?? typeInfo(o.slots.outer.type, 'outer').rain);
+      tips.push(prot ? `Pluie probable (${P.rainProb} %) : protection imperméable incluse.` : `Pluie probable (${P.rainProb} %) : pense au parapluie.`);
+    }
+    if (P.swing >= 9) tips.push(`Écart de ${Math.round(P.swing)}° dans la journée : mise sur les couches.`);
+    if (P.sunny && P.uv >= 6 && !o.accessories.some((a) => typeInfo(a.type, 'accessory').sun)) tips.push('UV élevés : pense aux lunettes de soleil.');
+  }
+  if (o.harmony?.label) reasons.push({ icon: 'palette', text: o.harmony.label });
+  reasons.push({ icon: 'occasion', text: OCC_PHRASE[ctx.occasion] || OCC_PHRASE.casual });
+  if (o.pairAff > 0.35) reasons.push({ icon: 'heart', text: 'Une association que tu as déjà aimée' });
+  const core = o.items.filter((it) => ['top', 'knit', 'bottom', 'dress', 'outer'].includes(it.category));
+  const hasHistory = (ctx.history || []).some((h) => h.status === 'worn');
+  const fresh = hasHistory ? core.find((it) => !lastWorn[it.id]) : null;
+  if (fresh) reasons.push({ icon: 'sparkles', text: `Première sortie : ${fresh.name}` });
+  else {
+    const old = core
+      .filter((it) => lastWorn[it.id])
+      .map((it) => ({ it, n: daysBetween(lastWorn[it.id], ctx.date) }))
+      .filter((x) => x.n >= 14)
+      .sort((a, b) => b.n - a.n)[0];
+    if (old) reasons.push({ icon: 'clock', text: `${old.it.name} : pas porté depuis ${old.n} jours` });
+  }
+  return { reasons: reasons.slice(0, 4), tips };
+}
+
+function buildOutfit(c, ev, ctx, P, scores, accessories, lastWorn) {
+  const slots = {};
+  for (const k of CORE_SLOTS) slots[k] = c[k] || null;
+  const acc = ctx.lockAccessories ?? pickAccessories(c, accessories, ctx, P, scores);
+  const items = [...comboParts(c), ...acc];
+  const o = {
+    slots,
+    accessories: acc,
+    items,
+    ids: items.map((i) => i.id),
+    score: ev.score,
+    warmth: ev.warm,
+    diff: ev.diff,
+    harmony: ev.harmony,
+    pairAff: ev.pairAff,
+    key: ev.key,
+  };
+  Object.assign(o, explain(o, ctx, P, lastWorn));
+  return o;
+}
+
+/**
+ * Propose des tenues.
+ * ctx : { date, weather, occasion, season, items, history, memory, prefs, lock, exclude, avoidKeys, variant }
+ */
+export function recommend(ctx, { count = 3 } = {}) {
+  const P = weatherPlan(ctx.weather);
+  const exclude = new Set(ctx.exclude || []);
+  const pool = (ctx.items || []).filter((i) => (i.status || 'active') === 'active' && !exclude.has(i.id));
+  const lastWorn = lastWornMap(ctx.history);
+  const scores = new Map();
+  for (const it of pool) scores.set(it.id, itemScore(it, ctx, P, lastWorn));
+  const by = (cat) => pool.filter((i) => i.category === cat);
+  const cats = {
+    top: by('top'), knit: by('knit'), bottom: by('bottom'), dress: by('dress'),
+    outer: by('outer'), shoes: by('shoes'), accessory: by('accessory'),
+  };
+  const have = Object.fromEntries(Object.entries(cats).map(([k, v]) => [k, v.length > 0]));
+  const lock = ctx.lock || {};
+  const lockedItem = (slot) => (lock[slot] ? (ctx.items || []).find((i) => i.id === lock[slot]) : undefined);
+  const cand = (slot, k, optional) => {
+    if (slot in lock) {
+      const it = lockedItem(slot);
+      return [it || null];
+    }
+    const list = topK(cats[slot], scores, k);
+    if (!list.length) return [null];
+    return optional ? [null, ...list] : list;
+  };
+  const recentSets = (ctx.history || [])
+    .filter((o) => o.status === 'worn' && o.date && o.date < ctx.date)
+    .map((o) => ({ ids: o.ids || [], key: [...(o.ids || [])].filter((id) => pool.find((p) => p.id === id && p.category !== 'accessory')).sort().join(','), days: daysBetween(o.date, ctx.date) }))
+    .filter((r) => r.days <= 21);
+
+  const combos = [];
+  const push = (c) => {
+    c.byId = {};
+    for (const k of CORE_SLOTS) if (c[k]) c.byId[c[k].id] = k;
+    const ev = evaluate(c, ctx, P, scores, have, recentSets);
+    combos.push({ c, ev });
+  };
+  const wantA = !lock.dress && (have.top || have.knit || have.bottom || lock.top || lock.bottom || lock.knit);
+  const wantB = (have.dress || lock.dress) && !lock.top && !lock.bottom;
+  const outers = cand('outer', 5, true);
+  const midPool = pool.filter(isMidLayer);
+  const knits = 'knit' in lock ? [lockedItem('knit') || null] : [null, ...topK(midPool, scores, 5)];
+  const shoes = cand('shoes', 5, false);
+  if (wantA) {
+    const tops = have.top || lock.top ? cand('top', 7, have.knit) : [null];
+    const bottoms = cand('bottom', 6, false);
+    for (const top of tops)
+      for (const knit of knits)
+        for (const bottom of bottoms)
+          for (const outer of outers)
+            for (const sh of shoes) {
+              if (!top && !knit) continue;
+              if (knit && outer && knit.id === outer.id) continue;
+              push({ top, knit, bottom, outer, shoes: sh, dress: null });
+            }
+  }
+  if (wantB) {
+    const dresses = cand('dress', 5, false);
+    for (const dress of dresses)
+      for (const knit of knits)
+        for (const outer of outers)
+          for (const sh of shoes) {
+            if (!dress) continue;
+            if (knit && outer && knit.id === outer.id) continue;
+            push({ dress, knit, outer, shoes: sh, top: null, bottom: null });
+          }
+  }
+  if (!combos.length) return [];
+  combos.sort((a, b) => b.ev.score - a.ev.score);
+
+  // Sélection diversifiée puis tirage pondéré reproductible (même proposition toute la journée).
+  const distinct = [];
+  for (const x of combos) {
+    if (distinct.length >= 14) break;
+    const ids = comboParts(x.c).map((p) => p.id);
+    const tooClose = distinct.some((y) => {
+      const yid = comboParts(y.c).map((p) => p.id);
+      const common = ids.filter((id) => yid.includes(id)).length;
+      return common >= Math.max(ids.length, yid.length) - 1;
+    });
+    if (!tooClose) distinct.push(x);
+  }
+  const r = rng(hashString(`${ctx.date}|${ctx.occasion}|${ctx.variant || 0}|${ctx.seedExtra || ''}`));
+  const temp = ctx.variant ? 0.3 : 0.08;
+  const out = [];
+  const left = [...distinct];
+  while (out.length < count && left.length) {
+    const best = left[0].ev.score;
+    const weights = left.map((x) => Math.exp((x.ev.score - best) / temp));
+    const total = weights.reduce((a, b) => a + b, 0);
+    let pickAt = r() * total, idx = 0;
+    for (; idx < weights.length - 1; idx++) {
+      pickAt -= weights[idx];
+      if (pickAt <= 0) break;
+    }
+    out.push(left.splice(idx, 1)[0]);
+  }
+  return out.map((x) => buildOutfit(x.c, x.ev, ctx, P, scores, cats.accessory, lastWorn));
+}
+
+/** Pièces de remplacement pour une case de la tenue, de la plus adaptée à la moins adaptée. */
+export function alternativesFor(ctx, outfit, slot) {
+  const P = weatherPlan(ctx.weather);
+  const pool = (ctx.items || []).filter((i) => (i.status || 'active') === 'active');
+  const lastWorn = lastWornMap(ctx.history);
+  const scores = new Map();
+  for (const it of pool) scores.set(it.id, itemScore(it, ctx, P, lastWorn));
+  const have = {};
+  for (const k of ['top', 'knit', 'bottom', 'dress', 'outer', 'shoes']) have[k] = pool.some((i) => i.category === k);
+  const base = {};
+  for (const k of CORE_SLOTS) base[k] = outfit.slots[k] || null;
+  if (slot === 'accessory') {
+    return pool
+      .filter((i) => i.category === 'accessory')
+      .map((it) => ({ item: it, score: (scores.get(it.id) ?? 0) + harmony([...comboParts(base).map((p) => p.colors?.[0]), it.colors?.[0]]).score * 0.3 }))
+      .sort((a, b) => b.score - a.score);
+  }
+  const cat = slot;
+  const list = slot === 'knit' ? pool.filter(isMidLayer) : pool.filter((i) => i.category === cat);
+  const res = list.map((it) => {
+    const c = { ...base, [slot]: it };
+    if (slot === 'dress') { c.top = null; c.bottom = null; }
+    if ((slot === 'top' || slot === 'bottom') && c.dress) c.dress = null;
+    c.byId = {};
+    for (const k of CORE_SLOTS) if (c[k]) c.byId[c[k].id] = k;
+    const ev = evaluate(c, ctx, P, scores, have, []);
+    return { item: it, score: ev.score };
+  });
+  return res.sort((a, b) => b.score - a.score);
+}
+
+/** Recalcule l'explication et la note d'une tenue modifiée à la main. */
+export function describeOutfit(ctx, slots, accessories) {
+  const P = weatherPlan(ctx.weather);
+  const pool = (ctx.items || []).filter((i) => (i.status || 'active') === 'active');
+  const lastWorn = lastWornMap(ctx.history);
+  const scores = new Map();
+  for (const it of pool) scores.set(it.id, itemScore(it, ctx, P, lastWorn));
+  const have = {};
+  for (const k of ['top', 'knit', 'bottom', 'dress', 'outer', 'shoes']) have[k] = pool.some((i) => i.category === k);
+  const c = { ...slots };
+  c.byId = {};
+  for (const k of CORE_SLOTS) if (c[k]) c.byId[c[k].id] = k;
+  const ev = evaluate(c, ctx, P, scores, have, []);
+  return buildOutfit(c, ev, { ...ctx, lockAccessories: accessories }, P, scores, [], lastWorn);
+}
+
+/** Tenues construites autour d'une pièce. */
+export function outfitsWithItem(ctx, item, count = 3) {
+  const slot = item.category === 'accessory' ? null : item.category;
+  if (!slot) return recommend({ ...ctx, seedExtra: item.id }, { count }).map((o) => ({ ...o, accessories: [item, ...o.accessories.filter((a) => a.id !== item.id)].slice(0, 3) }));
+  return recommend({ ...ctx, lock: { [slot]: item.id }, seedExtra: item.id }, { count });
+}
+
+/** Apprentissage à partir de tes réactions. */
+export function learn(memory, ev, itemsById = {}) {
+  const m = JSON.parse(JSON.stringify(memory || emptyMemory()));
+  m.item ||= {}; m.pair ||= {}; m.color ||= {}; m.style ||= {}; m.events ||= [];
+  const bump = (obj, k, v) => {
+    if (!k) return;
+    obj[k] = clamp((obj[k] || 0) * 0.97 + v, -3, 3);
+  };
+  const ids = ev.ids || [];
+  const pairs = allPairs(ids);
+  const traits = (v) => {
+    for (const id of ids) {
+      const it = itemsById[id];
+      if (!it) continue;
+      if (it.colors?.[0]?.name) bump(m.color, it.colors[0].name, v);
+      for (const st of it.styles || []) bump(m.style, st, v);
+    }
+  };
+  switch (ev.type) {
+    case 'wear':
+      ids.forEach((id) => bump(m.item, id, 0.15));
+      pairs.forEach((k) => bump(m.pair, k, 0.2));
+      traits(0.04);
+      break;
+    case 'like':
+      ids.forEach((id) => bump(m.item, id, 0.25));
+      pairs.forEach((k) => bump(m.pair, k, 0.4));
+      traits(0.1);
+      break;
+    case 'dislike':
+      ids.forEach((id) => bump(m.item, id, -0.12));
+      pairs.forEach((k) => bump(m.pair, k, -0.45));
+      traits(-0.05);
+      break;
+    case 'swap': {
+      bump(m.item, ev.out, -0.2);
+      bump(m.item, ev.in, 0.2);
+      for (const o of ids) {
+        if (o === ev.out || o === ev.in) continue;
+        if (ev.out) bump(m.pair, pairKey(ev.out, o), -0.2);
+        if (ev.in) bump(m.pair, pairKey(ev.in, o), 0.15);
+      }
+      break;
+    }
+    case 'skip':
+      bump(m.item, ev.id, -0.35);
+      break;
+    default:
+      break;
+  }
+  m.events = [...m.events.slice(-199), { ...ev, at: Date.now() }];
+  return m;
+}
+
+/** Associations qui fonctionnent pour une pièce (nombre de tenues « solides » possibles). */
+export function versatility(items, target, ctx) {
+  const others = items.filter((i) => i.id !== target.id && (i.status || 'active') === 'active');
+  const res = recommend(
+    { ...ctx, items: [...others, target], lock: target.category === 'accessory' ? {} : { [target.category]: target.id }, history: [], memory: emptyMemory(), seedExtra: 'v' },
+    { count: 6 },
+  );
+  return res.filter((o) => o.score > 0.6).length;
+}

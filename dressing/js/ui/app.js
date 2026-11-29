@@ -1,0 +1,106 @@
+// Racine de l'application : onglets, feuilles, notifications internes.
+import { html, render } from '../vendor/preact-htm.js';
+import { useState, useEffect, useStore, useUI, closeSheet, topSheet, Toast, ConfirmSheet } from './kit.js';
+import { Icon } from './icons.js';
+import { Today, SwapSheet, DaySheet, WeatherSheet, LocationSheet, OutfitSheet } from './today.js';
+import { Wardrobe, ItemSheet, EditItemSheet } from './wardrobe.js';
+import { AddItemSheet, LabelSheet } from './add.js';
+import { QuizSheet } from './quiz.js';
+import { Shop, EvaluateSheet, WishSheet } from './shop.js';
+import { Profile, PrefsSheet, AISettingsSheet, NotifSheet, VoiceSheet, CutoutSheet, DataSheet } from './profile.js';
+import { Onboarding } from './onboarding.js';
+import { syncNotifier } from '../core/notify.js';
+import * as store from '../core/store.js';
+
+const SHEETS = {
+  swap: SwapSheet, day: DaySheet, weather: WeatherSheet, location: LocationSheet, outfit: OutfitSheet,
+  item: ItemSheet, edit: EditItemSheet, add: AddItemSheet, label: LabelSheet, quiz: QuizSheet,
+  evaluate: EvaluateSheet, wish: WishSheet, prefs: PrefsSheet, aiSettings: AISettingsSheet, notif: NotifSheet,
+  voice: VoiceSheet, cutout: CutoutSheet, data: DataSheet, confirm: ConfirmSheet,
+};
+
+const TABS = [
+  { id: 'today', label: "Aujourd'hui", icon: 'sun' },
+  { id: 'wardrobe', label: 'Dressing', icon: 'hanger' },
+  { id: 'shop', label: 'Shopping', icon: 'bag' },
+  { id: 'profile', label: 'Profil', icon: 'person' },
+];
+const VIEWS = { today: Today, wardrobe: Wardrobe, shop: Shop, profile: Profile };
+
+const tabFromHash = () => {
+  const h = location.hash.replace('#', '');
+  return TABS.some((t) => t.id === h) ? h : 'today';
+};
+
+function Sheets() {
+  const ui = useUI();
+  useEffect(() => {
+    document.documentElement.style.overflow = ui.sheets.length ? 'hidden' : '';
+  }, [ui.sheets.length]);
+  return ui.sheets.map((s) => {
+    const C = SHEETS[s.type];
+    return C ? html`<${C} key=${s.id} id=${s.id} closing=${s.closing} ...${s.props} />` : null;
+  });
+}
+
+const PREVIEW = !!window.__DRESSING_PREVIEW__;
+
+function PreviewNote() {
+  const [hidden, setHidden] = useState(false);
+  if (!PREVIEW || hidden) return null;
+  return html`<div class="hint" style="margin:10px 16px 0;align-items:center">
+    <${Icon} name="info" />
+    <span class="grow">Aperçu pour découvrir l'app. Météo en direct, Claude, micro, notifications et données conservées : dans l'app installée sur ton iPhone (voir le guide).</span>
+    <button class="icon-btn" style="width:30px;height:30px" onClick=${() => setHidden(true)} aria-label="Masquer"><${Icon} name="xmark" /></button>
+  </div>`;
+}
+
+function App() {
+  const st = useStore();
+  const [tab, setTab] = useState(tabFromHash());
+
+  useEffect(() => {
+    const onHash = () => setTab(tabFromHash());
+    const onKey = (e) => e.key === 'Escape' && topSheet() && closeSheet();
+    addEventListener('hashchange', onHash);
+    addEventListener('keydown', onKey);
+    return () => {
+      removeEventListener('hashchange', onHash);
+      removeEventListener('keydown', onKey);
+    };
+  }, []);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [tab]);
+
+  // Garde le service de notifications au courant (heure de réveil, ville, prénom, agenda)
+  useEffect(() => {
+    if (!st.ready || !st.settings.notifier.enabled) return undefined;
+    const t = setTimeout(() => syncNotifier(store.getState()).catch(() => {}), 1500);
+    return () => clearTimeout(t);
+  }, [st.ready, st.settings.wakeTime, st.settings.location?.lat, st.settings.location?.lon, st.profile.name, st.settings.notifier.ical]);
+
+  if (!st.ready) return html`<div class="loading-screen"><span class="spinner"></span></div>`;
+  if (!st.profile.onboarded) return html`<${Onboarding} /><${Sheets} /><${Toast} toast=${st.toast} />`;
+
+  const View = VIEWS[tab];
+  const go = (id) => {
+    if (location.hash !== '#' + id) location.hash = id;
+    else window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  return html`<div class="shell">
+    <${PreviewNote} />
+    ${st.storageError && !PREVIEW ? html`<div class="hint" style="margin:calc(var(--safe-t) + 10px) 16px -4px"><${Icon} name="info" /><span>${st.storageError}</span></div>` : null}
+    <${View} key=${tab} />
+    <nav class="tabbar glass" aria-label="Navigation">
+      ${TABS.map((t) => html`<button class=${tab === t.id ? 'on' : ''} aria-current=${tab === t.id ? 'page' : undefined} onClick=${() => go(t.id)}><${Icon} name=${t.icon} />${t.label}</button>`)}
+    </nav>
+    <${Sheets} />
+    <${Toast} toast=${st.toast} />
+  </div>`;
+}
+
+export function mount(el) {
+  render(html`<${App} />`, el);
+}
