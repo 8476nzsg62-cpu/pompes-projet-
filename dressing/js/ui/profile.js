@@ -6,7 +6,7 @@ import { stylePortraitAI, testKey, MODELS } from '../core/ai.js';
 import { STYLES, OCCASIONS, OCC } from '../core/taxonomy.js';
 import { frenchVoices, speak, voiceSupport } from '../core/voice.js';
 import { formatShortDate, parseDayKey, isStandalone, isIOS } from '../core/util.js';
-import { enablePush, sendTest, notifierStatus, requestPermission, NOTIFIER_DEPLOY_URL } from '../core/notify.js';
+import { enablePush, sendTest, notifierStatus, requestPermission, syncNotifier, wakeLink, NOTIFIER_DEPLOY_URL } from '../core/notify.js';
 import * as idb from '../core/idb.js';
 import * as store from '../core/store.js';
 
@@ -272,11 +272,25 @@ export function NotifSheet({ id, closing }) {
       ${status ? html`<p class="footnote center">Service joint · prochain envoi à ${status.wakeTime || st.settings.wakeTime}</p>` : null}
     </div>
 
-    <div class="group-title">Sans serveur : l'alarme de ton iPhone</div>
-    <div class="card">
-      <p style="margin:0 0 10px;line-height:1.45">Le plus simple, sans rien installer : dans l'app <b>Raccourcis</b> › Automatisation › <b>Alarme</b> « est arrêtée » › action <b>Afficher une notification</b> « Ta tenue du jour t'attend ». Ou un rappel quotidien dans l'app Rappels.</p>
-      <p class="footnote" style="margin:0">Tu ouvres ensuite Dressing depuis ton écran d'accueil : la tenue est déjà prête.</p>
-    </div>
+    ${n.enabled && n.ownerKey
+      ? html`<div class="group-title">Avec le réveil de ton iPhone</div>
+        <div class="group">
+          <div class="cell no-icon"><span class="label">Seulement quand j'arrête mon réveil</span>
+            <${Switch} checked=${!!n.useAlarm} label="Seulement quand j'arrête mon réveil" onChange=${async (v) => { await store.updateSettings({ notifier: { useAlarm: v } }); syncNotifier(store.getState()).catch((e) => store.toast(e.message, { tone: 'bad', icon: 'info' })); }} />
+          </div>
+        </div>
+        <p class="group-foot">${n.useAlarm ? "L'heure fixe ci-dessus n'est plus utilisée : la notification part quand tu arrêtes ton réveil." : 'Active-le pour suivre ton vrai réveil au lieu de l’heure fixe.'}</p>
+        <div class="card stack" style="margin-top:10px">
+          <b>Ton lien personnel</b>
+          <p class="footnote" style="margin:0;word-break:break-all">${wakeLink(n)}</p>
+          <button class="btn soft block" onClick=${() => navigator.clipboard.writeText(wakeLink(n)).then(() => store.toast('Lien copié', { icon: 'link' })).catch(() => store.toast('Copie impossible : sélectionne le lien à la main', { tone: 'bad', icon: 'info' }))}><${Icon} name="link" />Copier le lien</button>
+          <p class="footnote" style="margin:0;line-height:1.5">Dans l'app <b>Raccourcis</b> › <b>Automatisation</b> › <b>+</b> › <b>Réveil</b> › « Est arrêté » (ou <b>Alarme</b> › « Est arrêtée ») › <b>Exécuter immédiatement</b> › <b>Nouveau raccourci vide</b> › ajoute l'action <b>Obtenir le contenu de l'URL</b> et colle ce lien. Garde-le secret : il permet de t'envoyer la notification.</p>
+        </div>`
+      : html`<div class="group-title">Sans serveur : l'alarme de ton iPhone</div>
+        <div class="card">
+          <p style="margin:0 0 10px;line-height:1.45">Le plus simple, sans rien installer : dans l'app <b>Raccourcis</b> › Automatisation › <b>Alarme</b> « est arrêtée » › action <b>Afficher une notification</b> « Ta tenue du jour t'attend ».</p>
+          <p class="footnote" style="margin:0">Tu ouvres ensuite Dressing depuis ton écran d'accueil : la tenue est déjà prête.</p>
+        </div>`}
   <//>`;
 }
 

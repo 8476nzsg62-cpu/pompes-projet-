@@ -171,13 +171,14 @@ const CORS = {
 };
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...CORS, 'content-type': 'application/json' } });
 
-const SETTINGS_FIELDS = ['wakeTime', 'tz', 'lat', 'lon', 'place', 'name', 'appUrl', 'ical'];
+const SETTINGS_FIELDS = ['wakeTime', 'tz', 'lat', 'lon', 'place', 'name', 'appUrl', 'ical', 'useAlarm'];
 function pickSettings(body) {
   const out = {};
   for (const k of SETTINGS_FIELDS) if (k in body) out[k] = body[k];
   if (out.wakeTime && !/^\d{2}:\d{2}$/.test(out.wakeTime)) delete out.wakeTime;
   if (out.ical && !/^(https|webcal):\/\//i.test(out.ical)) out.ical = '';
   if (out.appUrl && !/^https?:\/\//i.test(out.appUrl)) out.appUrl = '';
+  if ('useAlarm' in out) out.useAlarm = !!out.useAlarm;
   return out;
 }
 
@@ -201,6 +202,20 @@ export default {
     if (pathname === '/' || pathname === '') return new Response('Dressing notifier : en ligne.', { headers: CORS });
 
     if (pathname === '/vapid') return json({ publicKey: (await getVapid(env)).publicKey });
+
+    // Déclenché par Raccourcis quand tu arrêtes ton réveil : /wake?k=<clé personnelle>
+    if (pathname === '/wake') {
+      const k = new URL(request.url).searchParams.get('k') || '';
+      if (!k || !state.ownerHash || (await sha256Hex(k)) !== state.ownerHash) return json({ error: 'Non autorisé' }, 403);
+      if (!state.subscription) return json({ error: 'Aucun abonnement' }, 409);
+      const today = localNow(state.tz).date;
+      if (state.lastSent === today && !new URL(request.url).searchParams.has('force')) return json({ ok: true, already: true });
+      const status = await sendPush(env, state, await morningMessage(state));
+      if (status === 404 || status === 410) delete state.subscription;
+      else if (status < 300) state.lastSent = today;
+      await env.DRESSING.put('state', JSON.stringify(state));
+      return json({ ok: status < 300, status }, status < 300 ? 200 : 502);
+    }
 
     if (pathname === '/subscribe' && request.method === 'POST') {
       const key = request.headers.get('x-owner-key') || '';
@@ -241,7 +256,7 @@ export default {
   // Déclenché toutes les 5 minutes (déclencheur Cron) : envoie la notification à l'heure de réveil.
   async scheduled(_event, env) {
     const state = await loadState(env);
-    if (!state.subscription || !state.wakeTime) return;
+    if (!state.subscription || !state.wakeTime || state.useAlarm) return;
     const now = localNow(state.tz);
     const [h, m] = state.wakeTime.split(':').map(Number);
     const wake = h * 60 + m;
