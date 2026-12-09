@@ -76,6 +76,7 @@ function settingsPayload(state) {
     name: state.profile.name || '',
     appUrl: location.origin + location.pathname,
     ical: state.settings.notifier.ical || '',
+    useAlarm: !!state.settings.notifier.useAlarm,
   };
 }
 
@@ -85,6 +86,9 @@ export async function syncNotifier(state) {
   if (!n.enabled || !n.url || !n.ownerKey) return;
   await call(n, '/settings', { method: 'POST', body: settingsPayload(state) });
 }
+
+/** Lien personnel à mettre dans Raccourcis (« Obtenir le contenu de l'URL »). */
+export const wakeLink = (n) => (n.url && n.ownerKey ? `${n.url.replace(/\/+$/, '')}/wake?k=${n.ownerKey}` : '');
 
 export const sendTest = (n) => call(n, '/test', { method: 'POST', body: {} });
 export const notifierStatus = (n) => call(n, '/status');

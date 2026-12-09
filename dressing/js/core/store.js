@@ -10,7 +10,7 @@ export const DEFAULT_SETTINGS = {
   location: null, // { name, region, lat, lon, auto }
   wakeTime: '07:30',
   ai: { enabled: false, apiKey: '', model: 'claude-opus-5-5', autoDaily: true },
-  notifier: { url: '', ownerKey: '', enabled: false, ical: '' },
+  notifier: { url: '', ownerKey: '', enabled: false, ical: '', useAlarm: false },
   voice: { speak: true, voiceURI: '', rate: 1 },
   cutout: 'local', // 'local' (gratuit, hors ligne) | 'ai' (modèle de détourage téléchargé) | 'none'
 };
