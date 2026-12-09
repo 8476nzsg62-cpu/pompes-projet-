@@ -8,6 +8,7 @@ import { wearCountMap, lastWornMap, outfitsWithItem } from '../core/engine.js';
 import { colorInfo, colorsLabel } from '../core/colors.js';
 import { agoLabel, normalize, capitalize, formatPrice } from '../core/util.js';
 import * as store from '../core/store.js';
+import { rotateBlob } from '../core/image.js';
 
 const SORTS = [
   { value: 'recent', label: 'Récentes' },
@@ -145,8 +146,43 @@ function Relief({ item }) {
       <${ItemArt} item=${item} full />
       <div class="sheen"></div>
     </div>
+    <${RotateButton} item=${item} />
     ${needPerm ? html`<div class="relief-hint"><button class="btn small soft" onClick=${ask}><${Icon} name="cube" />Activer le relief (inclinaison)</button></div>` : null}
   </div>`;
+}
+
+/** Fait pivoter toutes les photos d'une pièce d'un quart de tour (nouvelles images, anciennes supprimées). */
+async function rotateItemPhotos(item) {
+  const patch = {};
+  const old = [];
+  for (const key of ['photo', 'cutout', 'thumb']) {
+    const id = item[key];
+    if (!id) continue;
+    const blob = await store.imageBlob(id);
+    if (!blob) continue;
+    patch[key] = await store.saveImage(await rotateBlob(blob, 1));
+    old.push(id);
+  }
+  const cur = store.getState().items.find((i) => i.id === item.id) || item;
+  await store.saveItem({ ...cur, ...patch });
+  for (const id of old) await store.deleteImage(id);
+}
+
+function RotateButton({ item }) {
+  const [busy, setBusy] = useState(false);
+  if (!item.photo && !item.cutout && !item.thumb) return null;
+  const go = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await rotateItemPhotos(item);
+    } catch (e) {
+      store.toast('Rotation impossible', { tone: 'bad', icon: 'info' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return html`<button class="rotate-btn chip glass small" onClick=${go} disabled=${busy} aria-label="Pivoter la photo"><${Icon} name="rotate" />${busy ? '…' : 'Pivoter'}</button>`;
 }
 
 /* ---------------- Fiche pièce ---------------- */

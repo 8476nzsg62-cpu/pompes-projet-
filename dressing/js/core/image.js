@@ -421,6 +421,22 @@ export async function processPhoto(file, { mode = 'local', onStep } = {}) {
   return { original, display, thumb, cutout: !!cut, method, colors };
 }
 
+/** Fait pivoter une image d'un quart de tour par pas (1 = sens horaire, -1 = antihoraire). Garde la transparence. */
+export async function rotateBlob(blob, turns = 1) {
+  const q = ((turns % 4) + 4) % 4;
+  if (!blob || !q) return blob;
+  const bmp = await loadBitmap(blob);
+  const w = bmp.width || bmp.naturalWidth;
+  const h = bmp.height || bmp.naturalHeight;
+  const c = q % 2 ? makeCanvas(h, w) : makeCanvas(w, h);
+  const g = ctx2d(c);
+  g.translate(c.width / 2, c.height / 2);
+  g.rotate((q * Math.PI) / 2);
+  g.drawImage(bmp, -w / 2, -h / 2, w, h);
+  bmp.close?.();
+  return /png|webp/.test(blob.type) ? encodeAlpha(c) : toBlob(c, 'image/jpeg', 0.9);
+}
+
 /** Photo d'étiquette : on garde de la définition pour lire le texte. */
 export async function processLabel(file) {
   const bmp = await loadBitmap(file);
