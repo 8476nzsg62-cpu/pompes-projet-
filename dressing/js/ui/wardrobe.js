@@ -3,7 +3,7 @@ import { html, useState, useEffect, useMemo, useRef, useStore, openSheet, closeS
 import { Icon } from './icons.js';
 import { OutfitBoard, toRecord, localTitle } from './outfit.js';
 import { useTodayContext } from './today.js';
-import { CATEGORIES, CAT, TYPES, typesOf, typeInfo, PATTERNS, MATERIALS, SEASONS, OCCASIONS, OCC, STYLES, FITS, materialWarmthDelta } from '../core/taxonomy.js';
+import { CATEGORIES, CAT, TYPES, typesOf, typeInfo, PATTERNS, MATERIALS, SEASONS, OCCASIONS, OCC, STYLES, FITS, materialWarmthDelta, suggestOccasions } from '../core/taxonomy.js';
 import { wearCountMap, lastWornMap, outfitsWithItem } from '../core/engine.js';
 import { colorInfo, colorsLabel } from '../core/colors.js';
 import { agoLabel, normalize, capitalize, formatPrice } from '../core/util.js';
@@ -293,7 +293,12 @@ function CellBtn({ icon, color, label, onClick, danger }) {
 /* ---------------- Formulaire ---------------- */
 
 export function ItemForm({ value: it, onChange }) {
-  const set = (patch) => onChange({ ...it, ...patch });
+  const set = (patch) => {
+    const next = { ...it, ...patch };
+    // Occasions automatiques tant que l'utilisateur ne les a pas choisies lui-même
+    if (next.occasionsAuto !== false && ('type' in patch || 'formality' in patch || 'category' in patch)) next.occasions = suggestOccasions(next);
+    onChange(next);
+  };
   const types = typesOf(it.category);
   const setType = (t) => {
     const info = TYPES[t];
@@ -310,7 +315,10 @@ export function ItemForm({ value: it, onChange }) {
     <${Field} label="Chaleur"><${Scale} icon="flame" value=${Math.round(it.warmth || 0)} onChange=${(v) => set({ warmth: v })} labels=${['Très léger', 'Très chaud']} /><//>
     <${Field} label="Élégance"><${Scale} icon="sparkles" value=${it.formality} onChange=${(v) => set({ formality: v })} labels=${['Détente', 'Cérémonie']} /><//>
     <${Field} label="Saisons"><${Chips} multi options=${SEASONS.map((s) => ({ value: s, label: capitalize(s) }))} value=${it.seasons} onChange=${(v) => set({ seasons: v })} /><//>
-    <${Field} label="Occasions"><${Chips} multi options=${OCCASIONS.map((o) => ({ value: o.id, label: o.label }))} value=${it.occasions} onChange=${(v) => set({ occasions: v })} /><//>
+    <${Field} label="Occasions"><${Chips} multi options=${OCCASIONS.map((o) => ({ value: o.id, label: o.label }))} value=${it.occasions} onChange=${(v) => set({ occasions: v, occasionsAuto: false })} />
+      <p class="footnote" style="margin:8px 2px 0">${it.occasionsAuto === false
+        ? html`Choisies par toi. <button class="link-btn" onClick=${() => set({ occasionsAuto: true, occasions: suggestOccasions(it) })}>Revenir à l'automatique</button>`
+        : 'Proposées automatiquement selon le type et l’élégance. Touche une bulle pour ajuster.'}</p><//>
     <${Field} label="Styles"><${Chips} multi options=${STYLES} value=${it.styles} onChange=${(v) => set({ styles: v.slice(-3) })} /><//>
     <${Field} label="Coupe"><${Chips} options=${FITS} value=${it.fit} onChange=${(v) => set({ fit: v })} /><//>
     <${Field} label="Coup de cœur"><${Stars} value=${it.rating} onChange=${(v) => set({ rating: v })} /><//>

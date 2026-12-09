@@ -5,6 +5,7 @@ import { emptyMemory, learn as learnMemory } from './engine.js';
 import { uid, dayKey } from './util.js';
 import { demoItems } from './demo.js';
 import { fetchWeather } from './weather.js';
+import { suggestOccasions } from './taxonomy.js';
 
 export const DEFAULT_SETTINGS = {
   location: null, // { name, region, lat, lon, auto }
@@ -92,6 +93,12 @@ async function safe(fn) {
   }
 }
 
+/** Pièce sans occasion : on les remplit automatiquement (sans toucher à celles choisies). */
+function withOccasions(it) {
+  if (it.occasions?.length || it.occasionsAuto === false || !it.type) return it;
+  return { ...it, occasions: suggestOccasions(it), occasionsAuto: true };
+}
+
 export async function init() {
   try {
     const [items, outfits, wishlist, settings, profile, memory, weather, day] = await Promise.all([
@@ -104,7 +111,7 @@ export async function init() {
       idb.get('kv', 'weather'),
       idb.get('kv', 'day'),
     ]);
-    state.items = (items || []).sort(byCreated);
+    state.items = (items || []).map(withOccasions).sort(byCreated);
     state.outfits = (outfits || []).sort(byDate);
     state.wishlist = (wishlist || []).sort(byCreated);
     state.settings = merge(DEFAULT_SETTINGS, settings);
@@ -168,7 +175,7 @@ export function newItem(partial = {}) {
 }
 
 export async function saveItem(item) {
-  const rec = { ...item, updatedAt: Date.now(), createdAt: item.createdAt || Date.now() };
+  const rec = { ...withOccasions(item), updatedAt: Date.now(), createdAt: item.createdAt || Date.now() };
   await safe(() => idb.put('items', rec.id, rec));
   state.items = [rec, ...state.items.filter((i) => i.id !== rec.id)].sort(byCreated);
   emit();
