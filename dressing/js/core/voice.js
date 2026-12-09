@@ -235,6 +235,7 @@ export function applyAnswerLocal(item, key, answer) {
     const occ = detectOccasions(raw);
     if (occ.length) out.occasions = [...new Set([...(key === 'occasions' ? [] : out.occasions || []), ...occ])];
     if (/tout le temps|partout|tous les jours/.test(t)) out.occasions = ['casual', 'work'];
+    if (out.occasions) out.occasionsAuto = false;
   }
   if (key === 'rating') {
     let n = findNumber(t);

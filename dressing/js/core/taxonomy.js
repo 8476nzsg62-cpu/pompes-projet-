@@ -123,6 +123,27 @@ export const OCCASIONS = [
 
 export const OCC = Object.fromEntries(OCCASIONS.map((o) => [o.id, o]));
 
+const LOUNGE = /^(Hoodie|Sweat|Polaire|Jogging|Legging|T-shirt|T-shirt manches longues|Débardeur|Short|Cardigan|Robe pull)$/;
+const NO_TRAVEL = /^(Pantalon de costume|Veste de costume|Richelieus|Escarpins|Cravate)$/;
+
+/**
+ * Occasions proposées automatiquement d'après le type, l'élégance et la catégorie.
+ * L'utilisateur peut ensuite les ajuster ; on ne les recalcule plus dès qu'il y touche.
+ */
+export function suggestOccasions(item) {
+  const info = TYPES[item?.type] || {};
+  const cat = info.cat || item?.category;
+  const f = Math.max(1, Math.min(5, Math.round(item?.formality || info.formality || 2)));
+  if (info.sport) return cat === 'shoes' ? ['sport', 'casual'] : ['sport', 'home'];
+  const out = OCCASIONS.filter((o) => !o.sport && o.id !== 'home' && o.id !== 'travel' && f >= o.lo && f <= o.hi).map((o) => o.id);
+  if (f <= 1 && cat !== 'shoes' && cat !== 'outer' && cat !== 'accessory') out.push('home');
+  else if (LOUNGE.test(item?.type || '') && f <= 2) out.push('home');
+  if (f <= 3 && !NO_TRAVEL.test(item?.type || '')) out.push('travel');
+  // Un vêtement de pluie ou très chaud sert aussi bien au bureau qu'en week-end.
+  if (cat === 'outer' && (info.rain || (item?.warmth || info.warmth) >= 4)) out.push('casual', 'work');
+  return [...new Set(out)];
+}
+
 export const STYLES = [
   'Minimaliste', 'Classique', 'Casual', 'Chic', 'Streetwear', 'Sportswear', 'Business',
   'Preppy', 'Bohème', 'Vintage', 'Rock', 'Workwear', 'Romantique', 'Avant-garde',

@@ -34,6 +34,7 @@ function mergeAnalysis(d, a) {
     formality: a.formality || d.formality,
     seasons: a.seasons?.length ? a.seasons : d.seasons,
     occasions: a.occasions?.length ? a.occasions : d.occasions,
+    occasionsAuto: a.occasions?.length ? false : d.occasionsAuto,
     styles: a.styles?.length ? a.styles : d.styles,
     fit: a.fit || d.fit,
     brand: a.brand || d.brand,
