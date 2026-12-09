@@ -1,6 +1,6 @@
 // Service worker : fonctionnement hors ligne + notifications du matin.
 // Après une modification de l'app, change VERSION pour que tous les fichiers soient renouvelés.
-const VERSION = 'dressing-v2';
+const VERSION = 'dressing-v3';
 const SHELL = [
   './',
   'index.html',
@@ -20,7 +20,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(VERSION)
-      .then((cache) => cache.addAll(SHELL))
+      .then((cache) => cache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
       .then(() => self.skipWaiting()),
   );
 });
@@ -38,7 +38,7 @@ async function networkFirst(request) {
   const cache = await caches.open(VERSION);
   try {
     const res = await Promise.race([
-      fetch(request),
+      fetch(request, { cache: 'no-cache' }),
       new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000)),
     ]);
     if (res.ok) cache.put(request, res.clone());
@@ -51,7 +51,7 @@ async function networkFirst(request) {
 async function staleWhileRevalidate(event) {
   const cache = await caches.open(VERSION);
   const cached = await cache.match(event.request);
-  const refresh = fetch(event.request)
+  const refresh = fetch(event.request, { cache: 'no-cache' })
     .then((res) => {
       if (res.ok) cache.put(event.request, res.clone());
       return res;
