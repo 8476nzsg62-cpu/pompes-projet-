@@ -1,0 +1,11 @@
+// Service de notifications de Dressing (Cloudflare Workers).
+// Ce fichier permet à Cloudflare de déployer le service depuis la racine du dépôt.
+// Le code est dans dressing/notifier/worker.js.
+{
+  "name": "dressingnotifier",
+  "main": "dressing/notifier/worker.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "kv_namespaces": [{ "binding": "DRESSING" }],
+  "triggers": { "crons": ["*/5 * * * *"] }
+}
