@@ -1,0 +1,15 @@
+# Service de notifications de Dressing (Cloudflare Workers, offre gratuite).
+# Installation en un clic : bouton « Deploy to Cloudflare » (voir LISEZMOI.md).
+# Cloudflare lit ce fichier, crée l'espace de stockage KV et programme le réveil tout seul.
+name = "dressing-notifier"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+# Espace de stockage (abonnement, heure de réveil, clés VAPID).
+# Pas d'identifiant à fournir : il est créé automatiquement au premier déploiement.
+[[kv_namespaces]]
+binding = "DRESSING"
+
+# Vérifie toutes les 5 minutes s'il est l'heure de ta notification.
+[triggers]
+crons = ["*/5 * * * *"]

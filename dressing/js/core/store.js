@@ -1,0 +1,412 @@
+// État global de l'application + sauvegarde locale.
+
+import * as idb from './idb.js';
+import { emptyMemory, learn as learnMemory } from './engine.js';
+import { uid, dayKey } from './util.js';
+import { demoItems } from './demo.js';
+import { fetchWeather } from './weather.js';
+
+export const DEFAULT_SETTINGS = {
+  location: null, // { name, region, lat, lon, auto }
+  wakeTime: '07:30',
+  ai: { enabled: false, apiKey: '', model: 'claude-opus-5-5', autoDaily: true },
+  notifier: { url: '', ownerKey: '', enabled: false, ical: '' },
+  voice: { speak: true, voiceURI: '', rate: 1 },
+  cutout: 'local', // 'local' (gratuit, hors ligne) | 'ai' (modèle de détourage téléchargé) | 'none'
+};
+
+export const DEFAULT_PROFILE = {
+  name: '',
+  department: '', // 'homme' | 'femme' | '' (pour les recherches shopping)
+  likedStyles: [],
+  dislikedStyles: [],
+  likedColors: [],
+  dislikedColors: [],
+  occasions: ['casual', 'work'],
+  avoid: '',
+  notes: '',
+  sizes: { top: '', bottom: '', shoes: '' },
+  budget: '',
+  onboarded: false,
+  avatar: null,
+  portrait: null, // portrait de style rédigé par l'IA
+};
+
+const freshDay = (date) => ({ date, occasion: null, note: '', variant: 0, shown: [], exclude: [], ai: null, events: [], current: null });
+
+const state = {
+  ready: false,
+  storageError: null,
+  items: [],
+  outfits: [],
+  wishlist: [],
+  settings: structuredClone(DEFAULT_SETTINGS),
+  profile: structuredClone(DEFAULT_PROFILE),
+  memory: emptyMemory(),
+  weather: null,
+  day: freshDay(dayKey()),
+  toast: null,
+};
+
+const subs = new Set();
+let emitQueued = false;
+let version = 0;
+export const getVersion = () => version;
+function emit() {
+  version++;
+  if (emitQueued) return;
+  emitQueued = true;
+  queueMicrotask(() => {
+    emitQueued = false;
+    for (const fn of subs) fn(state);
+  });
+}
+
+export function subscribe(fn) {
+  subs.add(fn);
+  return () => subs.delete(fn);
+}
+
+export const getState = () => state;
+
+function merge(base, extra) {
+  const out = structuredClone(base);
+  for (const [k, v] of Object.entries(extra || {})) {
+    if (v && typeof v === 'object' && !Array.isArray(v) && base[k] && typeof base[k] === 'object' && !Array.isArray(base[k])) out[k] = { ...base[k], ...v };
+    else out[k] = v;
+  }
+  return out;
+}
+
+const byCreated = (a, b) => (b.createdAt || 0) - (a.createdAt || 0);
+const byDate = (a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0);
+
+async function safe(fn) {
+  try {
+    return await fn();
+  } catch (e) {
+    console.error(e);
+    state.storageError = e.message || String(e);
+    emit();
+    return null;
+  }
+}
+
+export async function init() {
+  try {
+    const [items, outfits, wishlist, settings, profile, memory, weather, day] = await Promise.all([
+      idb.getAll('items'),
+      idb.getAll('outfits'),
+      idb.getAll('wishlist'),
+      idb.get('kv', 'settings'),
+      idb.get('kv', 'profile'),
+      idb.get('kv', 'memory'),
+      idb.get('kv', 'weather'),
+      idb.get('kv', 'day'),
+    ]);
+    state.items = (items || []).sort(byCreated);
+    state.outfits = (outfits || []).sort(byDate);
+    state.wishlist = (wishlist || []).sort(byCreated);
+    state.settings = merge(DEFAULT_SETTINGS, settings);
+    state.profile = merge(DEFAULT_PROFILE, profile);
+    state.memory = memory || emptyMemory();
+    state.weather = weather || null;
+    const today = dayKey();
+    state.day = day && day.date === today ? { ...freshDay(today), ...day } : freshDay(today);
+  } catch (e) {
+    console.error(e);
+    state.storageError = "Le stockage local est indisponible (navigation privée ?). Tes données ne seront pas gardées.";
+  }
+  state.ready = true;
+  emit();
+}
+
+/** Nouvelle journée : on repart d'une proposition fraîche. */
+export function ensureToday() {
+  const today = dayKey();
+  if (state.day.date !== today) {
+    state.day = freshDay(today);
+    emit();
+    idb.put('kv', 'day', state.day).catch(() => {});
+  }
+}
+
+/* ---------------- Pièces ---------------- */
+
+export function newItem(partial = {}) {
+  return {
+    id: uid(),
+    name: '',
+    category: 'top',
+    type: '',
+    colors: [],
+    pattern: 'Uni',
+    material: '',
+    warmth: 2,
+    formality: 2,
+    seasons: [],
+    occasions: [],
+    styles: [],
+    fit: '',
+    brand: '',
+    size: '',
+    price: null,
+    rating: 3,
+    comfort: null,
+    rainOk: false,
+    notes: '',
+    care: '',
+    photo: null,
+    cutout: null,
+    label: null,
+    voice: [],
+    status: 'active',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    ...partial,
+  };
+}
+
+export async function saveItem(item) {
+  const rec = { ...item, updatedAt: Date.now(), createdAt: item.createdAt || Date.now() };
+  await safe(() => idb.put('items', rec.id, rec));
+  state.items = [rec, ...state.items.filter((i) => i.id !== rec.id)].sort(byCreated);
+  emit();
+  if (state.items.length === 1 || state.items.length % 10 === 0) idb.persist();
+  return rec;
+}
+
+export async function deleteItem(id) {
+  const it = state.items.find((i) => i.id === id);
+  await safe(() => idb.del('items', id));
+  if (it) for (const img of [it.photo, it.cutout, it.label]) if (img) await safe(() => idb.deleteImage(img));
+  state.items = state.items.filter((i) => i.id !== id);
+  emit();
+}
+
+export async function setItemStatus(id, status) {
+  const it = state.items.find((i) => i.id === id);
+  if (it) await saveItem({ ...it, status });
+}
+
+export async function addDemo() {
+  const demo = demoItems().filter((d) => !state.items.some((i) => i.id === d.id));
+  await safe(() => idb.putMany('items', demo.map((d) => [d.id, d])));
+  state.items = [...demo, ...state.items].sort(byCreated);
+  emit();
+}
+
+export async function removeDemo() {
+  const demo = state.items.filter((i) => i.demo);
+  for (const d of demo) await safe(() => idb.del('items', d.id));
+  state.items = state.items.filter((i) => !i.demo);
+  const demoIds = new Set(demo.map((d) => d.id));
+  const keep = [];
+  for (const o of state.outfits) {
+    if ((o.ids || []).some((id) => demoIds.has(id))) await safe(() => idb.del('outfits', o.id));
+    else keep.push(o);
+  }
+  state.outfits = keep;
+  state.day = { ...freshDay(dayKey()) };
+  await safe(() => idb.put('kv', 'day', state.day));
+  emit();
+}
+
+/* ---------------- Images ---------------- */
+
+const urlCache = new Map();
+
+export async function saveImage(blob) {
+  const id = uid();
+  await safe(() => idb.putImage(id, blob));
+  urlCache.set(id, URL.createObjectURL(blob));
+  return id;
+}
+
+export async function imageURL(id) {
+  if (!id) return null;
+  if (urlCache.has(id)) return urlCache.get(id);
+  const blob = await idb.getImage(id).catch(() => null);
+  if (!blob) return null;
+  const url = URL.createObjectURL(blob);
+  urlCache.set(id, url);
+  return url;
+}
+
+export const cachedImageURL = (id) => (id ? urlCache.get(id) || null : null);
+
+export async function imageBlob(id) {
+  return id ? idb.getImage(id).catch(() => null) : null;
+}
+
+export async function deleteImage(id) {
+  if (!id) return;
+  const url = urlCache.get(id);
+  if (url) URL.revokeObjectURL(url);
+  urlCache.delete(id);
+  await safe(() => idb.deleteImage(id));
+}
+
+/* ---------------- Tenues ---------------- */
+
+export async function saveOutfit(rec) {
+  const o = { createdAt: Date.now(), ...rec, id: rec.id || uid() };
+  await safe(() => idb.put('outfits', o.id, o));
+  state.outfits = [o, ...state.outfits.filter((x) => x.id !== o.id)].sort(byDate);
+  emit();
+  return o;
+}
+
+export async function deleteOutfit(id) {
+  await safe(() => idb.del('outfits', id));
+  state.outfits = state.outfits.filter((o) => o.id !== id);
+  emit();
+}
+
+export async function updateDay(patch) {
+  state.day = { ...state.day, ...patch };
+  emit();
+  await safe(() => idb.put('kv', 'day', state.day));
+}
+
+export async function learn(ev) {
+  const byId = Object.fromEntries(state.items.map((i) => [i.id, i]));
+  state.memory = learnMemory(state.memory, ev, byId);
+  emit();
+  await safe(() => idb.put('kv', 'memory', state.memory));
+}
+
+/* ---------------- Envies d'achat ---------------- */
+
+export async function saveWish(w) {
+  const rec = { createdAt: Date.now(), ...w, id: w.id || uid(), updatedAt: Date.now() };
+  await safe(() => idb.put('wishlist', rec.id, rec));
+  state.wishlist = [rec, ...state.wishlist.filter((x) => x.id !== rec.id)].sort(byCreated);
+  emit();
+  return rec;
+}
+
+export async function deleteWish(id) {
+  const w = state.wishlist.find((x) => x.id === id);
+  if (w?.photo) await deleteImage(w.photo);
+  await safe(() => idb.del('wishlist', id));
+  state.wishlist = state.wishlist.filter((x) => x.id !== id);
+  emit();
+}
+
+/* ---------------- Réglages & profil ---------------- */
+
+export async function updateSettings(patch) {
+  state.settings = merge(state.settings, patch);
+  emit();
+  await safe(() => idb.put('kv', 'settings', state.settings));
+}
+
+export async function updateProfile(patch) {
+  state.profile = { ...state.profile, ...patch };
+  emit();
+  await safe(() => idb.put('kv', 'profile', state.profile));
+}
+
+export const aiReady = () => !!(state.settings.ai.enabled && state.settings.ai.apiKey);
+
+/* ---------------- Météo ---------------- */
+
+const locKey = (l) => (l ? `${l.lat.toFixed(2)},${l.lon.toFixed(2)}` : '');
+
+export async function refreshWeather({ force = false } = {}) {
+  const loc = state.settings.location;
+  const w = state.weather;
+  if (!loc) return w;
+  const fresh = w && !w.manual && w.loc === locKey(loc) && Date.now() - w.at < 30 * 60 * 1000;
+  if (fresh && !force) return w;
+  const nw = await fetchWeather(loc.lat, loc.lon);
+  nw.loc = locKey(loc);
+  nw.place = loc.name;
+  state.weather = nw;
+  emit();
+  await safe(() => idb.put('kv', 'weather', nw));
+  return nw;
+}
+
+export async function setWeather(w) {
+  state.weather = w;
+  emit();
+  await safe(() => idb.put('kv', 'weather', w));
+}
+
+/* ---------------- Notifications internes ---------------- */
+
+let toastTimer;
+export function toast(text, opts = {}) {
+  clearTimeout(toastTimer);
+  state.toast = { id: uid(), text, icon: opts.icon || 'check', tone: opts.tone || 'default' };
+  emit();
+  toastTimer = setTimeout(() => {
+    state.toast = null;
+    emit();
+  }, opts.duration || 2600);
+}
+
+/* ---------------- Sauvegarde ---------------- */
+
+function bufToB64(buf) {
+  const bytes = new Uint8Array(buf);
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+function b64ToBuf(b64) {
+  const s = atob(b64);
+  const bytes = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
+  return bytes.buffer;
+}
+
+export async function exportAll() {
+  const images = await idb.getAllEntries('images');
+  return {
+    app: 'dressing',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    items: state.items,
+    outfits: state.outfits,
+    wishlist: state.wishlist,
+    settings: { ...state.settings, ai: { ...state.settings.ai, apiKey: '' } },
+    profile: state.profile,
+    memory: state.memory,
+    images: images.map(([id, rec]) => ({ id, type: rec.type, data: bufToB64(rec.data) })),
+  };
+}
+
+export async function importAll(data) {
+  if (!data || data.app !== 'dressing' || !Array.isArray(data.items)) throw new Error("Ce fichier n'est pas une sauvegarde Dressing.");
+  const keepKey = state.settings.ai.apiKey;
+  for (const s of idb.STORES) await idb.clear(s);
+  await idb.putMany('items', data.items.map((i) => [i.id, i]));
+  await idb.putMany('outfits', (data.outfits || []).map((o) => [o.id, o]));
+  await idb.putMany('wishlist', (data.wishlist || []).map((w) => [w.id, w]));
+  await idb.putMany('images', (data.images || []).map((im) => [im.id, { type: im.type, data: b64ToBuf(im.data) }]));
+  const settings = merge(DEFAULT_SETTINGS, data.settings);
+  if (!settings.ai.apiKey && keepKey) settings.ai.apiKey = keepKey;
+  await idb.put('kv', 'settings', settings);
+  await idb.put('kv', 'profile', merge(DEFAULT_PROFILE, data.profile));
+  await idb.put('kv', 'memory', data.memory || emptyMemory());
+  urlCache.clear();
+  await init();
+}
+
+export async function resetAll() {
+  for (const s of idb.STORES) await idb.clear(s);
+  urlCache.clear();
+  state.items = [];
+  state.outfits = [];
+  state.wishlist = [];
+  state.settings = structuredClone(DEFAULT_SETTINGS);
+  state.profile = structuredClone(DEFAULT_PROFILE);
+  state.memory = emptyMemory();
+  state.weather = null;
+  state.day = freshDay(dayKey());
+  emit();
+}

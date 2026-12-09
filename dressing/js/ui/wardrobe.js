@@ -1,0 +1,306 @@
+// Onglet « Dressing », fiche d'une pièce et formulaire d'édition.
+import { html, useState, useEffect, useMemo, useRef, useStore, openSheet, closeSheet, Sheet, Chips, ItemArt, isPhoto, Empty, Scale, Stars, Swatches, Field, Switch, Meter, askConfirm } from './kit.js';
+import { Icon } from './icons.js';
+import { OutfitBoard, toRecord, localTitle } from './outfit.js';
+import { useTodayContext } from './today.js';
+import { CATEGORIES, CAT, TYPES, typesOf, typeInfo, PATTERNS, MATERIALS, SEASONS, OCCASIONS, OCC, STYLES, FITS, materialWarmthDelta } from '../core/taxonomy.js';
+import { wearCountMap, lastWornMap, outfitsWithItem } from '../core/engine.js';
+import { colorInfo, colorsLabel } from '../core/colors.js';
+import { agoLabel, normalize, capitalize, formatPrice } from '../core/util.js';
+import * as store from '../core/store.js';
+
+const SORTS = [
+  { value: 'recent', label: 'Récentes' },
+  { value: 'worn', label: 'Plus portées' },
+  { value: 'forgotten', label: 'Oubliées' },
+  { value: 'color', label: 'Par couleur' },
+];
+
+export function Wardrobe() {
+  const st = useStore();
+  const [cat, setCat] = useState('all');
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState('recent');
+  const [status, setStatus] = useState('active');
+  const wear = useMemo(() => wearCountMap(st.outfits), [st.outfits]);
+  const last = useMemo(() => lastWornMap(st.outfits), [st.outfits]);
+  const inStatus = st.items.filter((i) => (i.status || 'active') === status);
+  const counts = Object.fromEntries(CATEGORIES.map((c) => [c.id, inStatus.filter((i) => i.category === c.id).length]));
+  const nq = normalize(q);
+  let list = inStatus.filter((i) => (cat === 'all' || i.category === cat) && (!nq || normalize([i.name, i.type, i.brand, i.material, colorsLabel(i.colors), (i.styles || []).join(' ')].join(' ')).includes(nq)));
+  if (sort === 'worn') list = [...list].sort((a, b) => (wear[b.id] || 0) - (wear[a.id] || 0));
+  if (sort === 'forgotten') list = [...list].sort((a, b) => (last[a.id] || '0').localeCompare(last[b.id] || '0'));
+  if (sort === 'color') list = [...list].sort((a, b) => hueKey(a) - hueKey(b));
+  const laundry = st.items.filter((i) => i.status === 'laundry').length;
+  const archived = st.items.filter((i) => i.status === 'archived').length;
+  const hasDemo = st.items.some((i) => i.demo);
+  const total = st.items.filter((i) => (i.status || 'active') !== 'archived').length;
+
+  return html`<main class="view">
+    <div class="head">
+      <div>
+        <h1 class="large-title">Dressing</h1>
+        <p class="subtitle">${total} pièce${total > 1 ? 's' : ''}${laundry ? ` · ${laundry} au lavage` : ''}</p>
+      </div>
+      <div class="actions"><button class="icon-btn accent" onClick=${() => openSheet('add')} aria-label="Ajouter une pièce"><${Icon} name="plus" /></button></div>
+    </div>
+    <div class="toolbar">
+      <div class="input-wrap"><${Icon} name="search" /><input class="input search" type="search" placeholder="Rechercher (couleur, marque…)" value=${q} onInput=${(e) => setQ(e.currentTarget.value)} /></div>
+    </div>
+    <${Chips} scroll options=${[{ value: 'all', label: 'Tout', count: inStatus.length }, ...CATEGORIES.filter((c) => counts[c.id] || cat === c.id).map((c) => ({ value: c.id, label: c.label, count: counts[c.id] }))]} value=${cat} onChange=${setCat} />
+    <div style="margin-top:8px">
+      <${Chips}
+        scroll
+        small
+        options=${[...SORTS, ...(laundry || status === 'laundry' ? [{ value: 'st:laundry', label: `Au lavage (${laundry})`, icon: 'washer' }] : []), ...(archived || status === 'archived' ? [{ value: 'st:archived', label: `Archivées (${archived})` }] : [])]}
+        value=${status !== 'active' ? 'st:' + status : sort}
+        onChange=${(v) => (v.startsWith('st:') ? setStatus(status === v.slice(3) ? 'active' : v.slice(3)) : (setStatus('active'), setSort(v)))}
+      />
+    </div>
+    ${hasDemo
+      ? html`<div class="demo-banner" style="margin-top:14px"><${Icon} name="info" /><span class="grow">Ce sont des pièces d'exemple pour essayer l'app.</span>
+          <button class="btn small" onClick=${async () => { if (await askConfirm({ title: "Retirer le dressing d'exemple ?", confirm: 'Retirer', destructive: true })) store.removeDemo(); }}>Retirer</button></div>`
+      : null}
+    ${list.length
+      ? html`<div class="grid" style="margin-top:14px">${list.map((it, i) => html`<${ItemCard} key=${it.id} item=${it} index=${i} count=${wear[it.id] || 0} />`)}</div>`
+      : st.items.length
+        ? html`<${Empty} title="Rien ici" text=${q ? 'Aucune pièce ne correspond à ta recherche.' : 'Aucune pièce dans cette catégorie.'} />`
+        : html`<div class="card" style="margin-top:14px"><${Empty} item=${{ type: 'Chemise', category: 'top', colors: [{ name: 'Bleu clair', hex: '#a9c5e6' }] }} title="Ajoute ta première pièce" text="Prends-la en photo : je la détoure, je la retouche et je l'analyse.">
+            <button class="btn primary" onClick=${() => openSheet('add')}><${Icon} name="camera" />Ajouter une pièce</button>
+            <button class="btn ghost" onClick=${() => store.addDemo()}>Essayer avec un dressing d'exemple</button>
+          <//></div>`}
+  </main>`;
+}
+
+function hueKey(i) {
+  const c = i.colors?.[0];
+  if (!c) return 999;
+  const info = colorInfo(c);
+  return info.neutral ? 400 + (1 - info.l) * 100 : info.h;
+}
+
+function ItemCard({ item, index, count }) {
+  return html`<button class="item-card" style=${`animation-delay:${Math.min(index, 14) * 25}ms`} onClick=${() => openSheet('item', { itemId: item.id })}>
+    <div class=${'item-tile' + (isPhoto(item) ? ' photo' : '')}>
+      <${ItemArt} item=${item} />
+      ${item.status === 'laundry' ? html`<span class="badge tag warn"><${Icon} name="washer" />Lavage</span>` : null}
+      ${(item.rating || 0) >= 5 ? html`<${Icon} name="heartFill" class="fav" />` : null}
+    </div>
+    <div class="item-meta">
+      <div class="name">${item.name || item.type || 'Sans nom'}</div>
+      <div class="sub"><i class="dot" style=${`background:${item.colors?.[0]?.hex || '#ccc'}`}></i>${item.type || CAT[item.category]?.one}${count ? ` · ${count}×` : ''}</div>
+    </div>
+  </button>`;
+}
+
+/* ---------------- Effet relief ---------------- */
+
+let orientationGranted = false;
+
+function Relief({ item }) {
+  const ref = useRef(null);
+  const [live, setLive] = useState(false);
+  const [needPerm, setNeedPerm] = useState(typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function' && !orientationGranted);
+  const apply = (rx, ry) => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.setProperty('--rx', rx.toFixed(2) + 'deg');
+    el.style.setProperty('--ry', ry.toFixed(2) + 'deg');
+    el.style.setProperty('--gx', 50 + ry * 3 + '%');
+    el.style.setProperty('--gy', 40 - rx * 3 + '%');
+  };
+  useEffect(() => {
+    const onOri = (e) => {
+      if (e.beta == null) return;
+      setLive(true);
+      apply(Math.max(-14, Math.min(14, (e.beta - 45) * 0.45)), Math.max(-14, Math.min(14, e.gamma * 0.45)));
+    };
+    if (orientationGranted || typeof DeviceOrientationEvent?.requestPermission !== 'function') window.addEventListener('deviceorientation', onOri);
+    return () => window.removeEventListener('deviceorientation', onOri);
+  }, [needPerm]);
+  const onMove = (e) => {
+    const r = ref.current.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width - 0.5;
+    const y = (e.clientY - r.top) / r.height - 0.5;
+    setLive(true);
+    apply(-y * 22, x * 22);
+  };
+  const onLeave = () => {
+    setLive(false);
+    apply(0, 0);
+  };
+  const ask = async () => {
+    try {
+      const res = await DeviceOrientationEvent.requestPermission();
+      if (res === 'granted') {
+        orientationGranted = true;
+        setNeedPerm(false);
+      }
+    } catch (_) {
+      setNeedPerm(false);
+    }
+  };
+  return html`<div class="relief">
+    <div ref=${ref} class=${'relief-card' + (isPhoto(item) ? ' photo' : '') + (live ? ' live' : '')} onPointerMove=${onMove} onPointerLeave=${onLeave}>
+      <${ItemArt} item=${item} full />
+      <div class="sheen"></div>
+    </div>
+    ${needPerm ? html`<div class="relief-hint"><button class="btn small soft" onClick=${ask}><${Icon} name="cube" />Activer le relief (inclinaison)</button></div>` : null}
+  </div>`;
+}
+
+/* ---------------- Fiche pièce ---------------- */
+
+export function ItemSheet({ id, closing, itemId }) {
+  const st = useStore();
+  const { ctx } = useTodayContext();
+  const it = st.items.find((i) => i.id === itemId);
+  const wear = useMemo(() => wearCountMap(st.outfits), [st.outfits]);
+  const last = useMemo(() => lastWornMap(st.outfits), [st.outfits]);
+  const [showIdeas, setShowIdeas] = useState(false);
+  const ideas = useMemo(() => (showIdeas && it ? outfitsWithItem({ ...ctx, exclude: [] }, it, 3) : []), [showIdeas, it, ctx]);
+  if (!it) return html`<${Sheet} id=${id} closing=${closing} title="Pièce"><p class="muted center">Cette pièce n'existe plus.</p><//>`;
+  const n = wear[it.id] || 0;
+  const cpw = it.price ? it.price / Math.max(1, n) : null;
+  const laundry = it.status === 'laundry';
+  const del = async () => {
+    if (await askConfirm({ title: 'Supprimer cette pièce ?', message: `« ${it.name} » sera retirée de ton dressing.`, confirm: 'Supprimer', destructive: true })) {
+      closeSheet(id);
+      await store.deleteItem(it.id);
+      store.toast('Pièce supprimée', { icon: 'trash' });
+    }
+  };
+  const wearIdea = async (o) => {
+    await store.updateDay({ current: { ...toRecord(o), source: 'edit' } });
+    closeSheet(id);
+    location.hash = '#today';
+    store.toast('Tenue placée sur ta journée');
+  };
+  return html`<${Sheet} id=${id} closing=${closing} title=${CAT[it.category]?.one || 'Pièce'} full
+    left=${html`<button class="btn ghost small" onClick=${() => openSheet('edit', { itemId: it.id })}>Modifier</button>`}>
+    <${Relief} item=${it} />
+    <h2 class="item-title">${it.name || it.type}</h2>
+    <p class="muted" style="margin:4px 0 0">${[it.brand, it.type, colorsLabel(it.colors)].filter(Boolean).join(' · ')}</p>
+    <div class="stats">
+      <div class="stat"><b>${n}</b><span>${n > 1 ? 'fois portée' : 'fois portée'}</span></div>
+      <div class="stat"><b style="font-size:17px;line-height:1.6">${last[it.id] ? capitalize(agoLabel(last[it.id])) : 'Jamais'}</b><span>Dernière sortie</span></div>
+      <div class="stat">${cpw != null ? html`<b>${formatPrice(cpw < 10 ? cpw : Math.round(cpw))}</b><span>Coût par port</span>` : html`<b style="font-size:15px;line-height:1.75;letter-spacing:1px;color:#ff9f0a">${'★'.repeat(it.rating || 3)}<span style="color:var(--ink-3)">${'★'.repeat(5 - (it.rating || 3))}</span></b><span>Coup de cœur</span>`}</div>
+    </div>
+
+    <button class="voice-cta" onClick=${() => openSheet('quiz', { itemId: it.id })}>
+      <span class="ic"><${Icon} name="mic" /></span>
+      <span class="grow"><b>${it.voice?.length ? 'Compléter à la voix' : 'Raconte-moi cette pièce'}</b><span>Questionnaire vocal · 1 minute</span></span>
+      <${Icon} name="chevronRight" />
+    </button>
+
+    <div class="card" style="margin-top:14px">
+      <dl style="margin:0">
+        ${attr('Couleurs', html`<span class="row wrap" style="gap:8px">${(it.colors || []).map((c) => html`<span class="row" style="gap:5px"><i class="dot" style=${`display:inline-block;width:12px;height:12px;border-radius:50%;background:${c.hex};box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2)`}></i>${c.name}</span>`)}</span>`)}
+        ${attr('Matière', it.material)}
+        ${attr('Motif', it.pattern && it.pattern !== 'Uni' ? it.pattern : 'Uni')}
+        ${attr('Coupe', it.fit)}
+        ${attr('Chaleur', html`<${Meter} value=${Math.round(it.warmth || 0)} />`)}
+        ${attr('Élégance', html`<${Meter} value=${it.formality || 0} />`)}
+        ${attr('Saisons', (it.seasons || []).map(capitalize).join(', ') || 'Toutes')}
+        ${attr('Occasions', (it.occasions || []).map((o) => OCC[o]?.label).filter(Boolean).join(', '))}
+        ${attr('Styles', (it.styles || []).join(', '))}
+        ${attr('Taille', it.size)}
+        ${attr('Prix', it.price ? formatPrice(it.price) : '')}
+        ${attr('Pluie', it.rainOk ? 'Résiste à la pluie' : '')}
+      </dl>
+    </div>
+    ${it.notes || it.care
+      ? html`<div class="card" style="margin-top:12px">
+          ${it.notes ? html`<p style="margin:0 0 ${it.care ? 10 : 0}px;line-height:1.45">${it.notes}</p>` : null}
+          ${it.care ? html`<p class="footnote" style="margin:0"><b>Entretien :</b> ${it.care}</p>` : null}
+        </div>`
+      : null}
+
+    <section class="section">
+      <h2 class="section-title">Avec quoi la porter</h2>
+      ${showIdeas
+        ? ideas.length
+          ? html`<div class="ideas">${ideas.map((o) => html`<button class="idea card tight" onClick=${() => wearIdea(o)}>
+              <${OutfitBoard} outfit=${o} mini />
+              <div class="idea-title">${localTitle(o, ctx)}</div>
+              <div class="idea-sub">Porter aujourd'hui</div>
+            </button>`)}</div>`
+          : html`<p class="muted">Pas assez de pièces pour composer une tenue autour d'elle.</p>`
+        : html`<button class="btn block soft" onClick=${() => setShowIdeas(true)}><${Icon} name="sparkles" />Composer 3 tenues avec cette pièce</button>`}
+    </section>
+
+    <div class="group" style="margin-top:22px">
+      <${CellBtn} icon="tag" color="#ff9500" label="Scanner l'étiquette" onClick=${() => openSheet('label', { itemId: it.id })} />
+      <${CellBtn} icon="washer" color="#5ac8fa" label=${laundry ? 'Sortie du lavage' : 'Mettre au lavage'} onClick=${() => store.setItemStatus(it.id, laundry ? 'active' : 'laundry')} />
+      <${CellBtn} icon="layers" color="#8e8e93" label=${it.status === 'archived' ? 'Remettre dans le dressing' : 'Archiver (ne plus proposer)'} onClick=${() => store.setItemStatus(it.id, it.status === 'archived' ? 'active' : 'archived')} />
+      <${CellBtn} icon="trash" color="#ff3b30" label="Supprimer" danger onClick=${del} />
+    </div>
+    ${it.voice?.length
+      ? html`<details class="card" style="margin-top:12px"><summary style="font-weight:600;cursor:pointer">Tes réponses vocales</summary>
+          ${it.voice.map((x) => html`<p style="margin:10px 0 0;font-size:15px"><b>${x.q}</b><br /><span class="muted">${x.a || '—'}</span></p>`)}
+        </details>`
+      : null}
+  <//>`;
+}
+
+function attr(label, value) {
+  if (value == null || value === '' || (Array.isArray(value) && !value.length)) return null;
+  return html`<div class="attr"><dt>${label}</dt><dd>${value}</dd></div>`;
+}
+
+function CellBtn({ icon, color, label, onClick, danger }) {
+  return html`<button class=${'cell' + (danger ? ' danger' : '')} onClick=${onClick}>
+    <span class="ic" style=${`background:${color}`}><${Icon} name=${icon} /></span><span class="label">${label}</span><${Icon} name="chevronRight" class="chev" />
+  </button>`;
+}
+
+/* ---------------- Formulaire ---------------- */
+
+export function ItemForm({ value: it, onChange }) {
+  const set = (patch) => onChange({ ...it, ...patch });
+  const types = typesOf(it.category);
+  const setType = (t) => {
+    const info = TYPES[t];
+    if (!info) return set({ type: t });
+    set({ type: t, category: info.cat, warmth: Math.max(0, Math.min(5, Math.round(info.warmth + materialWarmthDelta(it.material)))), formality: info.formality, rainOk: info.rain || it.rainOk });
+  };
+  return html`<div class="form-stack">
+    <${Field} label="Nom"><input class="input" value=${it.name} placeholder="Ex. : Chemise oxford bleu ciel" onInput=${(e) => set({ name: e.currentTarget.value })} /><//>
+    <${Field} label="Catégorie"><${Chips} options=${CATEGORIES.map((c) => ({ value: c.id, label: c.one }))} value=${it.category} onChange=${(v) => set({ category: v, type: typesOf(v).includes(it.type) ? it.type : '' })} /><//>
+    <${Field} label="Type"><${Chips} options=${[...types, ...(it.type && !types.includes(it.type) ? [it.type] : [])]} value=${it.type} onChange=${setType} /><//>
+    <${Field} label="Couleurs (jusqu'à 3, la principale d'abord)"><${Swatches} value=${it.colors} onChange=${(v) => set({ colors: v })} /><//>
+    <${Field} label="Motif"><${Chips} options=${PATTERNS} value=${it.pattern} onChange=${(v) => set({ pattern: v })} /><//>
+    <${Field} label="Matière"><${Chips} scroll options=${MATERIALS} value=${it.material} onChange=${(v) => set({ material: v })} /><//>
+    <${Field} label="Chaleur"><${Scale} icon="flame" value=${Math.round(it.warmth || 0)} onChange=${(v) => set({ warmth: v })} labels=${['Très léger', 'Très chaud']} /><//>
+    <${Field} label="Élégance"><${Scale} icon="sparkles" value=${it.formality} onChange=${(v) => set({ formality: v })} labels=${['Détente', 'Cérémonie']} /><//>
+    <${Field} label="Saisons"><${Chips} multi options=${SEASONS.map((s) => ({ value: s, label: capitalize(s) }))} value=${it.seasons} onChange=${(v) => set({ seasons: v })} /><//>
+    <${Field} label="Occasions"><${Chips} multi options=${OCCASIONS.map((o) => ({ value: o.id, label: o.label }))} value=${it.occasions} onChange=${(v) => set({ occasions: v })} /><//>
+    <${Field} label="Styles"><${Chips} multi options=${STYLES} value=${it.styles} onChange=${(v) => set({ styles: v.slice(-3) })} /><//>
+    <${Field} label="Coupe"><${Chips} options=${FITS} value=${it.fit} onChange=${(v) => set({ fit: v })} /><//>
+    <${Field} label="Coup de cœur"><${Stars} value=${it.rating} onChange=${(v) => set({ rating: v })} /><//>
+    <div class="group">
+      <div class="cell no-icon"><span class="label">Résiste à la pluie</span><${Switch} checked=${it.rainOk} onChange=${(v) => set({ rainOk: v })} label="Résiste à la pluie" /></div>
+      <label class="cell no-icon"><span class="label">Marque</span><input type="text" value=${it.brand} placeholder="—" onInput=${(e) => set({ brand: e.currentTarget.value })} /></label>
+      <label class="cell no-icon"><span class="label">Taille</span><input type="text" value=${it.size} placeholder="—" onInput=${(e) => set({ size: e.currentTarget.value })} /></label>
+      <label class="cell no-icon"><span class="label">Prix payé (€)</span><input type="number" inputmode="decimal" value=${it.price ?? ''} placeholder="—" onInput=${(e) => set({ price: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })} /></label>
+    </div>
+    <${Field} label="Notes"><textarea class="textarea" placeholder="Ce qu'il faut savoir : elle gratte, taille petit, parfaite avec mon jean brut…" value=${it.notes} onInput=${(e) => set({ notes: e.currentTarget.value })}></textarea><//>
+  </div>`;
+}
+
+export function EditItemSheet({ id, closing, itemId }) {
+  const st = useStore();
+  const orig = st.items.find((i) => i.id === itemId);
+  const [draft, setDraft] = useState(orig ? { ...orig } : null);
+  if (!draft) return html`<${Sheet} id=${id} closing=${closing} title="Modifier"><p class="muted">Pièce introuvable.</p><//>`;
+  const save = async () => {
+    await store.saveItem({ ...draft, name: draft.name.trim() || draft.type || CAT[draft.category]?.one });
+    closeSheet(id);
+    store.toast('Modifications enregistrées');
+  };
+  return html`<${Sheet} id=${id} closing=${closing} title="Modifier" full
+    left=${html`<button class="btn ghost small" onClick=${() => closeSheet(id)}>Annuler</button>`}
+    right=${html`<button class="btn ghost small" style="font-weight:700" onClick=${save}>OK</button>`}>
+    <${ItemForm} value=${draft} onChange=${setDraft} />
+  <//>`;
+}

@@ -1,0 +1,152 @@
+// Conseils d'achat sans IA : ce qui manque au dressing et évaluation d'un achat envisagé.
+
+import { typeInfo, TYPES } from './taxonomy.js';
+import { colorInfo, harmony, deltaE, rgbToLab, hexToRgb, normalizeColor } from './colors.js';
+import { recommend, emptyMemory } from './engine.js';
+import { manualWeather } from './weather.js';
+
+const fOf = (it) => it.formality ?? typeInfo(it.type, it.category).formality ?? 2;
+const wOf = (it) => it.warmth ?? typeInfo(it.type, it.category).warmth ?? 2;
+
+export function searchLinks(query, department = '') {
+  const q = [query, department === 'homme' ? 'homme' : department === 'femme' ? 'femme' : ''].filter(Boolean).join(' ');
+  const e = encodeURIComponent(q);
+  return [
+    { label: 'Vinted', url: `https://www.vinted.fr/catalog?search_text=${e}`, note: 'seconde main' },
+    { label: 'Google Shopping', url: `https://www.google.com/search?tbm=shop&q=${e}` },
+    { label: 'Zalando', url: `https://www.zalando.fr/catalogue/?q=${e}` },
+  ];
+}
+
+/** Liste des manques, du plus important au moins important. */
+export function wardrobeGaps(items, prefs = {}) {
+  const active = (items || []).filter((i) => (i.status || 'active') !== 'archived');
+  const by = (cat) => active.filter((i) => i.category === cat);
+  const gaps = [];
+  const add = (g) => gaps.push({ priority: 2, ...g, id: g.id || g.title });
+  const tops = by('top'), knits = by('knit'), bottoms = by('bottom'), outers = by('outer'), shoes = by('shoes'), dresses = by('dress');
+  const occ = prefs.occasions || [];
+  const wantsSmart = occ.some((o) => ['work', 'meeting', 'event', 'evening'].includes(o));
+
+  if (!active.length) return [];
+  if (!shoes.length) add({ title: 'Des sneakers blanches', why: 'Aucune paire de chaussures pour l’instant : les sneakers blanches vont avec presque tout.', category: 'shoes', type: 'Sneakers blanches', colors: ['Blanc'], priority: 1, query: 'sneakers blanches cuir' });
+  if (!bottoms.length && !dresses.length) add({ title: 'Un jean brut', why: 'Il te faut au moins un bas polyvalent pour composer des tenues.', category: 'bottom', type: 'Jean', colors: ['Denim'], priority: 1, query: 'jean brut coupe droite' });
+  if (!tops.length && !dresses.length) add({ title: 'Des t-shirts basiques', why: 'Blanc, gris ou marine : la base de beaucoup de tenues.', category: 'top', type: 'T-shirt', colors: ['Blanc', 'Gris', 'Marine'], priority: 1, query: 't-shirt coton épais uni' });
+  if (!outers.length) add({ title: 'Une veste polyvalente', why: 'Pour les jours frais : une veste neutre se porte avec tout.', category: 'outer', type: 'Blouson', colors: ['Marine', 'Beige'], priority: 1, query: 'veste mi-saison neutre' });
+  if (outers.length && !outers.some((o) => wOf(o) >= 4)) add({ title: 'Un manteau chaud', why: 'Rien de vraiment chaud pour les jours sous 5 °C.', category: 'outer', type: 'Manteau', colors: ['Camel', 'Marine', 'Noir'], priority: 1, query: 'manteau laine' });
+  if (!outers.some((o) => o.rainOk ?? typeInfo(o.type, 'outer').rain)) add({ title: 'Une veste imperméable', why: 'Aucune pièce de dessus ne protège vraiment de la pluie.', category: 'outer', type: 'Imperméable', colors: ['Marine', 'Kaki', 'Noir'], priority: 2, query: 'veste imperméable légère' });
+  if (!knits.length) add({ title: 'Un pull en mérinos', why: 'Une couche intermédiaire chaude et fine, facile à superposer.', category: 'knit', type: 'Pull', colors: ['Marine', 'Gris', 'Écru'], priority: 2, query: 'pull laine mérinos col rond' });
+  if (wantsSmart && shoes.length && !shoes.some((s) => fOf(s) >= 4)) add({ title: 'Des chaussures habillées', why: 'Pour le bureau ou les soirées : derbies, mocassins ou bottines en cuir.', category: 'shoes', type: 'Derbies', colors: ['Marron', 'Noir'], priority: 2, query: 'derbies cuir' });
+  if (wantsSmart && tops.length && !tops.some((t) => fOf(t) >= 3)) add({ title: 'Une chemise blanche ou bleu ciel', why: 'La pièce qui rend une tenue instantanément plus soignée.', category: 'top', type: 'Chemise', colors: ['Blanc', 'Bleu clair'], priority: 2, query: 'chemise oxford' });
+  if (wantsSmart && !outers.some((o) => fOf(o) >= 4)) add({ title: 'Un blazer marine', why: 'Il habille un jean comme un pantalon, du bureau au dîner.', category: 'outer', type: 'Blazer', colors: ['Marine'], priority: 3, query: 'blazer marine non doublé' });
+  if (bottoms.length && !bottoms.some((b) => b.colors?.[0] && colorInfo(b.colors[0]).neutral)) add({ title: 'Un bas neutre', why: 'Tes bas sont tous colorés : un noir, marine ou beige ouvrirait beaucoup d’associations.', category: 'bottom', type: 'Chino', colors: ['Beige', 'Marine', 'Noir'], priority: 2, query: 'chino coupe droite' });
+  if (shoes.length >= 2 && shoes.every((s) => s.colors?.[0]?.name === 'Noir')) add({ title: 'Une paire marron ou blanche', why: 'Toutes tes chaussures sont noires : varier la couleur change toute la tenue.', category: 'shoes', type: 'Chelsea boots', colors: ['Marron', 'Blanc'], priority: 3, query: 'chelsea boots daim marron' });
+  const accentTops = tops.filter((t) => t.colors?.[0] && !colorInfo(t.colors[0]).neutral);
+  if (tops.length >= 4 && accentTops.length / tops.length > 0.7) add({ title: 'Des hauts unis neutres', why: 'Beaucoup de hauts colorés : quelques basiques les mettront en valeur.', category: 'top', type: 'T-shirt', colors: ['Blanc', 'Gris clair'], priority: 3, query: 't-shirt uni coton' });
+
+  // Pièces orphelines : difficiles à associer avec le reste
+  const partners = { top: bottoms, knit: bottoms, bottom: [...tops, ...knits], dress: shoes, outer: [...tops, ...knits], shoes: bottoms };
+  for (const it of active) {
+    const list = partners[it.category];
+    if (!list || list.length < 3 || !it.colors?.[0]) continue;
+    const good = list.filter((p) => p.colors?.[0] && harmony([it.colors[0], p.colors[0]]).score >= 0.3 && Math.abs(fOf(p) - fOf(it)) <= 1.5).length;
+    if (good <= 1) {
+      const col = it.colors[0].name.toLowerCase();
+      const need = it.category === 'bottom' ? 'un haut neutre (blanc, gris ou marine)' : 'un bas neutre (beige, noir ou marine)';
+      add({ id: 'orphan-' + it.id, title: `Associer : ${it.name}`, why: `Cette pièce ${col} va avec peu de choses. Avec ${need}, elle sortira plus souvent.`, category: it.category === 'bottom' ? 'top' : 'bottom', type: it.category === 'bottom' ? 'T-shirt' : 'Chino', colors: it.category === 'bottom' ? ['Blanc', 'Marine'] : ['Beige', 'Marine'], priority: 3, query: it.category === 'bottom' ? 't-shirt uni' : 'chino neutre', orphan: it.id });
+    }
+  }
+  return gaps.sort((a, b) => a.priority - b.priority).slice(0, 8);
+}
+
+/** Évalue un achat envisagé par rapport au dressing actuel. */
+export function evaluatePurchase(candidate, items, ctxBase = {}) {
+  const active = (items || []).filter((i) => (i.status || 'active') === 'active');
+  const info = typeInfo(candidate.type, candidate.category);
+  const cand = {
+    id: '__candidate__',
+    name: candidate.name || candidate.type || 'Pièce envisagée',
+    category: candidate.category || info.cat,
+    type: candidate.type,
+    colors: (candidate.colors || []).map(normalizeColor).filter(Boolean),
+    warmth: candidate.warmth ?? info.warmth,
+    formality: candidate.formality ?? info.formality,
+    styles: candidate.styles || [],
+    pattern: candidate.pattern || 'Uni',
+    rating: 4,
+    status: 'active',
+  };
+  // Tenues possibles dans trois situations types
+  const scenarios = [
+    { w: 'cool', occasion: 'casual' },
+    { w: 'mild', occasion: 'work' },
+    { w: 'warm', occasion: 'casual' },
+    { w: 'cold', occasion: 'evening' },
+  ];
+  const keys = new Set();
+  const pairIds = new Map();
+  const rels = [];
+  for (const sc of scenarios) {
+    const lock = cand.category === 'accessory' ? {} : { [cand.category]: cand.id };
+    const base = { date: '2030-01-01', season: '', weather: manualWeather(sc.w), occasion: sc.occasion, history: [], memory: emptyMemory(), prefs: ctxBase.prefs || {}, seedExtra: 'buy' };
+    const res = recommend({ ...base, items: [...active, cand], lock }, { count: 4 });
+    const ref = recommend({ ...base, items: active }, { count: 1 })[0];
+    if (res[0] && ref) rels.push(res[0].score - ref.score);
+    for (const o of res) {
+      if (!o.ids.includes(cand.id) || o.score < 0.9) continue;
+      keys.add(o.key);
+      for (const id of o.ids) if (id !== cand.id) pairIds.set(id, (pairIds.get(id) || 0) + 1);
+    }
+  }
+  const outfits = keys.size;
+  const pairsWith = [...pairIds.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => active.find((i) => i.id === id)).filter(Boolean);
+
+  // Doublons
+  const cLab = cand.colors[0] ? rgbToLab(hexToRgb(cand.colors[0].hex)) : null;
+  const shape = info.shape;
+  const redundant = active.filter((i) => {
+    if (i.category !== cand.category) return false;
+    const sameKind = i.type === cand.type || typeInfo(i.type, i.category).shape === shape;
+    if (!sameKind) return false;
+    if (!cLab || !i.colors?.[0]) return true;
+    return deltaE(cLab, rgbToLab(hexToRgb(i.colors[0].hex))) < 16;
+  });
+
+  const liked = ctxBase.prefs?.likedStyles || [];
+  const disliked = ctxBase.prefs?.dislikedStyles || [];
+  const styleScore = !cand.styles.length ? 0.6 : cand.styles.some((s) => disliked.includes(s)) ? 0.1 : cand.styles.some((s) => liked.includes(s)) ? 1 : 0.55;
+  const gaps = wardrobeGaps(active, ctxBase.prefs || {});
+  const fillsGap = gaps.find((g) => !g.orphan && (g.type === cand.type || (g.category === cand.category && TYPES[g.type]?.shape === shape)));
+  // Qualité des tenues obtenues comparée aux meilleures tenues actuelles
+  const rel = rels.length ? rels.reduce((a, b) => a + b, 0) / rels.length : -0.6;
+  const fitScore = Math.max(0, Math.min(1, 1 + rel / 1.2));
+  // Cohérence avec ta palette
+  const ci = cand.colors[0] ? colorInfo(cand.colors[0]) : null;
+  const accents = active.filter((i) => i.colors?.[0] && !colorInfo(i.colors[0]).neutral);
+  const neutralShare = active.length ? 1 - accents.length / active.length : 1;
+  let paletteFit = 0.6;
+  if (ci) {
+    if (ci.neutral) paletteFit = 1;
+    else if (accents.some((a) => Math.abs(((colorInfo(a.colors[0]).h - ci.h + 540) % 360) - 180) < 30)) paletteFit = 0.8;
+    else paletteFit = neutralShare >= 0.7 ? 0.3 : 0.6;
+  }
+  let versatility = Math.min(1, outfits / 10);
+  if (ci && !ci.neutral && ci.s > 0.5 && ['bottom', 'outer', 'shoes'].includes(cand.category)) versatility *= 0.75;
+  if (cand.pattern && !['Uni', 'Texturé'].includes(cand.pattern)) versatility *= 0.8;
+  const raw = 0.3 * fitScore + 0.2 * versatility + 0.15 * Math.min(1, pairsWith.length / 8) + 0.15 * styleScore + 0.15 * paletteFit + (fillsGap ? 0.2 : 0) - (redundant.length ? 0.3 : 0) + 0.05;
+  const adjusted = raw * (0.72 + 0.28 * paletteFit);
+  const score = Math.round(Math.max(0, Math.min(1, adjusted)) * 100) / 10;
+  const verdict = score >= 7 ? 'Fonce' : score >= 4.5 ? 'À réfléchir' : 'Passe ton tour';
+  const pros = [];
+  const cons = [];
+  if (outfits >= 5) pros.push(`Se combine dans au moins ${outfits} tenues avec ce que tu as déjà`);
+  else if (outfits >= 2) pros.push(`${outfits} tenues possibles avec ton dressing`);
+  else cons.push('Peu de tenues possibles avec tes pièces actuelles');
+  if (fillsGap) pros.push(`Comble un manque : ${fillsGap.title.toLowerCase()}`);
+  if (redundant.length) cons.push(`Tu as déjà une pièce très proche : ${redundant[0].name}`);
+  if (styleScore >= 1) pros.push('Colle à ton style');
+  if (paletteFit <= 0.3) cons.push('Une couleur qu’on ne retrouve pas dans ta palette : pièce audacieuse');
+  else if (paletteFit >= 1 && ci) pros.push('Couleur neutre, facile à associer');
+  if (styleScore <= 0.1) cons.push('Dans un style que tu dis ne pas aimer');
+  return { score, verdict, outfits, pairsWith: pairsWith.slice(0, 8), redundant, fillsGap: fillsGap || null, pros, cons, candidate: cand };
+}
