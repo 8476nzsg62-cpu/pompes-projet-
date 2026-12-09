@@ -2,7 +2,7 @@
 import { html, useState, useEffect, useMemo, useStore, openSheet, closeSheet, Sheet, Spinner, Field } from './kit.js';
 import { Icon } from './icons.js';
 import { ItemForm } from './wardrobe.js';
-import { processPhoto, processLabel, toAIImage } from '../core/image.js';
+import { processPhoto, processLabel, toAIImage, rotateBlob } from '../core/image.js';
 import { analyzeGarment, readLabel } from '../core/ai.js';
 import { CAT, TYPES } from '../core/taxonomy.js';
 import { isIOS } from '../core/util.js';
@@ -63,6 +63,7 @@ export function AddItemSheet({ id, closing, initial }) {
   const [aiErr, setAiErr] = useState('');
   const [labels, setLabels] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [rotating, setRotating] = useState(false);
   const ai = store.aiReady();
 
   useEffect(() => () => {
@@ -124,6 +125,21 @@ export function AddItemSheet({ id, closing, initial }) {
         setMsg('');
       }
     } else store.toast(all.length > 1 ? `${all.length} photos d'étiquette jointes` : 'Étiquette jointe à la fiche', { icon: 'tag' });
+  }
+
+  async function rotate() {
+    if (!img || rotating) return;
+    setRotating(true);
+    try {
+      const [original, display, thumb] = await Promise.all([img.original, img.display, img.thumb].map((b) => rotateBlob(b, 1)));
+      URL.revokeObjectURL(img.displayUrl);
+      URL.revokeObjectURL(img.originalUrl);
+      setImg({ ...img, original, display, thumb, displayUrl: URL.createObjectURL(display), originalUrl: URL.createObjectURL(original) });
+    } catch (e) {
+      store.toast('Rotation impossible', { tone: 'bad', icon: 'info' });
+    } finally {
+      setRotating(false);
+    }
   }
 
   async function save(thenQuiz = false) {
@@ -188,6 +204,7 @@ export function AddItemSheet({ id, closing, initial }) {
       ? html`<div class=${'preview' + (img.cutout && !showOriginal ? ' cut' : '')}>
           <img src=${shown} alt="Aperçu" />
           <button class="toggle chip glass small" onClick=${() => setShowOriginal(!showOriginal)}>${showOriginal ? 'Retouchée' : 'Originale'}</button>
+          <button class="rotate-btn chip glass small" onClick=${rotate} disabled=${rotating} aria-label="Pivoter la photo">${rotating ? html`<${Spinner} />` : html`<${Icon} name="rotate" />`}Pivoter</button>
         </div>
         <div class="row between" style="margin:10px 4px 0">
           <span class="tag good"><${Icon} name="wand" />${METHOD_LABEL[img.method]}</span>
