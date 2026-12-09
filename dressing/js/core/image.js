@@ -302,15 +302,17 @@ export function enhance(c, alphaOnly = false) {
     }
     return 255;
   };
+  // Retouche douce qui garde la luminosité d'origine : un peu de contraste autour de la
+  // luminosité moyenne, jamais d'éclaircissement global (un pull marine reste marine).
+  let sum = 0;
+  for (let v = 0; v < 256; v++) sum += v * hist[v];
+  const mean = sum / count;
   const lo = pct(0.01), hi = pct(0.99);
-  // n'étire que si la photo est vraiment terne, et sans excès
-  const range = Math.max(1, hi - lo);
-  const gain = range < 200 ? Math.min(1.25, 235 / range) : 1;
-  const offset = range < 200 ? lo - (255 - range * gain) / 2 : 0;
-  const sat = 1.07;
+  const gain = hi - lo < 200 ? 1.1 : 1.04;
+  const sat = 1.06;
   for (let i = 0; i < d.length; i += 4) {
     if (alphaOnly && d[i + 3] === 0) continue;
-    let r = (d[i] - offset) * gain, gg = (d[i + 1] - offset) * gain, b = (d[i + 2] - offset) * gain;
+    let r = (d[i] - mean) * gain + mean, gg = (d[i + 1] - mean) * gain + mean, b = (d[i + 2] - mean) * gain + mean;
     const y = 0.299 * r + 0.587 * gg + 0.114 * b;
     r = y + (r - y) * sat;
     gg = y + (gg - y) * sat;
