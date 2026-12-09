@@ -325,6 +325,140 @@ export function enhance(c, alphaOnly = false) {
   return c;
 }
 
+/**
+ * Retouche « studio » : bords nettoyés (plus de liseré du fond), bruit lissé dans les tons
+ * foncés, relief du tissu et netteté renforcés. La couleur moyenne ne bouge pas.
+ */
+export function studio(c) {
+  const W = c.width, H = c.height, n = W * H;
+  const g = ctx2d(c);
+  const img = g.getImageData(0, 0, W, H);
+  const d = img.data;
+  const A = new Uint8Array(n);
+  let transparent = false;
+  for (let p = 0; p < n; p++) {
+    A[p] = d[p * 4 + 3];
+    if (A[p] < 250) transparent = true;
+  }
+  // 1. Bords : la couleur des pixels semi-transparents est reprise de l'intérieur de la pièce
+  if (transparent) {
+    const src = new Uint8ClampedArray(d);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const p = y * W + x;
+        if (A[p] === 0 || A[p] >= 250) continue;
+        let r = 0, gg = 0, b = 0, k = 0;
+        for (let dy = -3; dy <= 3; dy++)
+          for (let dx = -3; dx <= 3; dx++) {
+            const xx = x + dx, yy = y + dy;
+            if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+            const q = yy * W + xx;
+            if (A[q] < 250) continue;
+            r += src[q * 4]; gg += src[q * 4 + 1]; b += src[q * 4 + 2]; k++;
+          }
+        if (k) { d[p * 4] = r / k; d[p * 4 + 1] = gg / k; d[p * 4 + 2] = b / k; }
+      }
+  }
+  // 2. Exposition : une pièce très sombre est éclaircie en gardant sa teinte (les trois
+  //    canaux sont multipliés ensemble : un marine reste marine, juste plus lisible)
+  {
+    let sum = 0, k = 0;
+    for (let p = 0; p < n; p++) if (A[p] >= 128) { sum += 0.299 * d[p * 4] + 0.587 * d[p * 4 + 1] + 0.114 * d[p * 4 + 2]; k++; }
+    const mean = k ? sum / k : 128;
+    if (mean > 4 && mean < 62) {
+      const target = Math.min(64, mean * 1.6 + 6);
+      const gamma = Math.log(target / 255) / Math.log(mean / 255);
+      for (let p = 0; p < n; p++) {
+        if (!A[p]) continue;
+        const i = p * 4;
+        const l = Math.max(1, 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+        const ratio = Math.min(2.6, (Math.pow(l / 255, gamma) * 255) / l);
+        d[i] *= ratio; d[i + 1] *= ratio; d[i + 2] *= ratio;
+      }
+    }
+  }
+  // 3. Luminance, lissage du bruit (filtre bilatéral léger, préserve les contours et la maille)
+  const L = new Float32Array(n);
+  for (let p = 0; p < n; p++) L[p] = 0.299 * d[p * 4] + 0.587 * d[p * 4 + 1] + 0.114 * d[p * 4 + 2];
+  const den = new Float32Array(n);
+  const R = W > 700 ? 2 : 1, sr2 = 2 * 9 * 9;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const p = y * W + x;
+      if (!A[p]) { den[p] = L[p]; continue; }
+      let s = 0, ws = 0;
+      for (let dy = -R; dy <= R; dy++)
+        for (let dx = -R; dx <= R; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+          const q = yy * W + xx;
+          if (A[q] < 128) continue;
+          const dl = L[q] - L[p];
+          const w = Math.exp(-(dl * dl) / sr2 - (dx * dx + dy * dy) / 4.5);
+          s += L[q] * w; ws += w;
+        }
+      den[p] = ws ? s / ws : L[p];
+    }
+  // 4. Flou large (relief du tissu) et flou fin (netteté), pondérés par l'opacité
+  const blur = (arr, r) => {
+    const tmp = new Float32Array(n), out = new Float32Array(n), wt = new Float32Array(n), wt2 = new Float32Array(n);
+    for (let y = 0; y < H; y++) {
+      let s = 0, w = 0;
+      for (let x = -r; x < W + r; x++) {
+        const xa = x + r, xr = x - r - 1;
+        if (xa >= 0 && xa < W) { const q = y * W + xa, a = A[q] / 255; s += arr[q] * a; w += a; }
+        if (xr >= 0 && xr < W) { const q = y * W + xr, a = A[q] / 255; s -= arr[q] * a; w -= a; }
+        if (x >= 0 && x < W) { tmp[y * W + x] = s; wt[y * W + x] = w; }
+      }
+    }
+    for (let x = 0; x < W; x++) {
+      let s = 0, w = 0;
+      for (let y = -r; y < H + r; y++) {
+        const ya = y + r, yr = y - r - 1;
+        if (ya >= 0 && ya < H) { s += tmp[ya * W + x]; w += wt[ya * W + x]; }
+        if (yr >= 0 && yr < H) { s -= tmp[yr * W + x]; w -= wt[yr * W + x]; }
+        if (y >= 0 && y < H) { out[y * W + x] = s; wt2[y * W + x] = w; }
+      }
+    }
+    for (let p = 0; p < n; p++) out[p] = wt2[p] > 1e-3 ? out[p] / wt2[p] : arr[p];
+    return out;
+  };
+  const big = blur(den, Math.max(6, Math.round(W / 40)));
+  const fine = blur(den, 1);
+  const wide = blur(den, 3);
+  // 5. Peluches : petits points clairs isolés sur un tissu foncé, fondus dans la maille
+  for (let p = 0; p < n; p++) {
+    if (A[p] < 250 || big[p] > 110) continue;
+    if (den[p] - wide[p] > 16 && fine[p] - wide[p] > 6) { den[p] = wide[p]; fine[p] = wide[p]; }
+  }
+  for (let p = 0; p < n; p++) {
+    if (!A[p]) continue;
+    const clarity = Math.max(-14, Math.min(14, (den[p] - big[p]) * 0.22));
+    const sharp = Math.max(-18, Math.min(18, (den[p] - fine[p]) * 0.7));
+    const delta = den[p] - L[p] + clarity + sharp;
+    const i = p * 4;
+    d[i] = d[i] + delta; d[i + 1] = d[i + 1] + delta; d[i + 2] = d[i + 2] + delta;
+  }
+  // 6. Contour légèrement resserré pour un détourage net
+  if (transparent) for (let p = 0; p < n; p++) if (A[p] && A[p] < 255) d[p * 4 + 3] = Math.max(0, Math.min(255, (A[p] - 30) * 1.15));
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
+/** Ré-encode une image retouchée au même format (transparence gardée si besoin). */
+export async function encodeLike(c, type) {
+  return /png|webp/.test(type || '') ? encodeAlpha(c) : toBlob(c, 'image/jpeg', 0.9);
+}
+
+/** Embellit une image déjà enregistrée : renvoie { display, thumb }. */
+export async function studioBlob(blob) {
+  const bmp = await loadBitmap(blob);
+  const c = drawScaled(bmp, 1024);
+  bmp.close?.();
+  studio(c);
+  return { display: await encodeLike(c, blob.type), thumb: await encodeLike(drawScaled(c, 360), blob.type) };
+}
+
 /* ---------------- Couleurs dominantes ---------------- */
 
 export function dominantColors(c, { alphaOnly = false, center = false } = {}) {
@@ -408,12 +542,12 @@ export async function processPhoto(file, { mode = 'local', onStep } = {}) {
   onStep?.('Retouche');
   let display, thumb, colors;
   if (cut) {
-    const framed = enhance(frameCutout(cut, 1024), true);
+    const framed = studio(enhance(frameCutout(cut, 1024), true));
     display = await encodeAlpha(framed);
     thumb = await encodeAlpha(drawScaled(framed, 360));
     colors = dominantColors(framed, { alphaOnly: true });
   } else {
-    const sq = enhance(squareCrop(base, 1024), false);
+    const sq = studio(enhance(squareCrop(base, 1024), false));
     display = await toBlob(sq, 'image/jpeg', 0.88);
     thumb = await toBlob(drawScaled(sq, 360), 'image/jpeg', 0.84);
     colors = dominantColors(sq, { center: true });

@@ -9,6 +9,7 @@ import { formatShortDate, parseDayKey, isStandalone, isIOS } from '../core/util.
 import { enablePush, sendTest, notifierStatus, requestPermission, syncNotifier, wakeLink, NOTIFIER_DEPLOY_URL } from '../core/notify.js';
 import * as idb from '../core/idb.js';
 import * as store from '../core/store.js';
+import { embellishItem } from './wardrobe.js';
 
 export function Profile() {
   const st = useStore();
@@ -122,7 +123,7 @@ export function Profile() {
       <${Cell} icon="bell" color="#ff3b30" label="Réveil et notifications" value=${st.settings.notifier.enabled ? st.settings.wakeTime : 'Désactivées'} onClick=${() => openSheet('notif')} />
       <${Cell} icon="sparkles" color="#7b61ff" label="Claude (intelligence artificielle)" value=${store.aiReady() ? 'Activé' : 'Désactivé'} onClick=${() => openSheet('aiSettings')} />
       <${Cell} icon="speaker" color="#34c759" label="Voix" value=${st.settings.voice.speak ? 'Questions lues' : 'Muette'} onClick=${() => openSheet('voice')} />
-      <${Cell} icon="wand" color="#ff9500" label="Détourage des photos" value=${{ local: 'Sur l’appareil', ai: 'Modèle IA', none: 'Désactivé' }[st.settings.cutout]} onClick=${() => openSheet('cutout')} />
+      <${Cell} icon="wand" color="#ff9500" label="Photos : détourage et retouche" value=${{ local: 'Sur l’appareil', ai: 'Modèle IA', none: 'Désactivé' }[st.settings.cutout]} onClick=${() => openSheet('cutout')} />
       <${Cell} icon="download" color="#8e8e93" label="Sauvegarde et données" onClick=${() => openSheet('data')} />
     </div>
     <p class="group-foot">Tes vêtements, photos et réglages restent sur cet appareil. Seules les demandes à Claude (si tu l'actives) quittent ton téléphone.</p>
@@ -321,17 +322,44 @@ export function VoiceSheet({ id, closing }) {
 
 export function CutoutSheet({ id, closing }) {
   const st = useStore();
+  const [prog, setProg] = useState(null);
+  const todo = st.items.filter((i) => i.cutout && !i.studio);
+  const runAll = async () => {
+    const list = todo.slice();
+    let done = 0;
+    setProg({ done, total: list.length });
+    for (const it of list) {
+      try {
+        await embellishItem(it);
+      } catch (e) {
+        console.warn(e);
+      }
+      setProg({ done: ++done, total: list.length });
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    setProg(null);
+    store.toast(list.length > 1 ? `${list.length} photos embellies` : 'Photo embellie', { icon: 'wand' });
+  };
   const opts = [
     { value: 'local', label: 'Sur l’appareil', text: 'Gratuit, instantané, hors ligne. Idéal si la pièce est photographiée sur un fond uni (drap, mur, sol).' },
     { value: 'ai', label: 'Modèle IA', text: 'Plus précis sur les fonds chargés. Télécharge une fois un modèle d’environ 40 Mo (Wi-Fi conseillé), puis fonctionne sur le téléphone.' },
     { value: 'none', label: 'Désactivé', text: 'La photo est seulement recadrée et retouchée.' },
   ];
-  return html`<${Sheet} id=${id} closing=${closing} title="Détourage">
+  return html`<${Sheet} id=${id} closing=${closing} title="Photos">
     <div class="group">${opts.map((o) => html`<button class="cell no-icon" onClick=${() => store.updateSettings({ cutout: o.value })}>
       <span class="label"><div style="font-weight:600">${o.label}</div><div class="footnote">${o.text}</div></span>
       ${st.settings.cutout === o.value ? html`<${Icon} name="check" style="width:20px;height:20px;color:var(--accent)" />` : null}
     </button>`)}</div>
     <p class="group-foot">Sur iPhone, le meilleur détourage reste celui de Photos : appui long sur le vêtement › Partager › enregistrer, puis importer l'image ici. Il est conservé tel quel.</p>
+    <h3 class="group-title" style="margin-top:22px">Retouche studio</h3>
+    <div class="card">
+      <p style="margin:0 0 12px;line-height:1.45">Bords nettoyés, grain lissé, tissu plus net et plus de relief, sans changer la couleur. Appliquée automatiquement aux nouvelles photos.</p>
+      ${prog
+        ? html`<div class="row" style="gap:8px"><${Spinner} />Retouche ${prog.done} / ${prog.total}…</div>`
+        : todo.length
+          ? html`<button class="btn primary block" onClick=${runAll}><${Icon} name="wand" />${todo.length > 1 ? `Embellir mes ${todo.length} photos` : 'Embellir ma photo'}</button>`
+          : html`<p class="footnote" style="margin:0">Toutes tes photos sont déjà embellies.</p>`}
+    </div>
   <//>`;
 }
 
