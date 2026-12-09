@@ -361,7 +361,9 @@ export function dominantColors(c, { alphaOnly = false, center = false } = {}) {
   for (const gr of groups) {
     if (!gr.n) continue;
     const rgb = { r: gr.r / gr.n, g: gr.g / gr.n, b: gr.b / gr.n };
-    const near = nearestColor(rgb);
+    let near = nearestColor(rgb);
+    // Un marine très foncé photographié en intérieur ressemble à du noir : on regarde la teinte.
+    if (near.name === 'Noir' && rgb.b - rgb.r >= 7 && rgb.b - rgb.g >= 3) near = { name: 'Marine', hex: '#1e2a45' };
     const prev = byName.get(near.name);
     if (prev) prev.share += gr.n / total;
     else byName.set(near.name, { name: near.name, hex: rgbToHex(rgb), share: gr.n / total });

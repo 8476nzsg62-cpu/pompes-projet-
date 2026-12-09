@@ -179,7 +179,7 @@ export async function saveItem(item) {
 export async function deleteItem(id) {
   const it = state.items.find((i) => i.id === id);
   await safe(() => idb.del('items', id));
-  if (it) for (const img of [it.photo, it.cutout, it.label]) if (img) await safe(() => idb.deleteImage(img));
+  if (it) for (const img of new Set([it.photo, it.cutout, it.thumb, it.label, ...(it.labels || [])])) if (img) await safe(() => idb.deleteImage(img));
   state.items = state.items.filter((i) => i.id !== id);
   emit();
 }
