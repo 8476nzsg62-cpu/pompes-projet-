@@ -365,6 +365,15 @@ export function studio(c) {
     let sum = 0, k = 0;
     for (let p = 0; p < n; p++) if (A[p] >= 128) { sum += 0.299 * d[p * 4] + 0.587 * d[p * 4 + 1] + 0.114 * d[p * 4 + 2]; k++; }
     const mean = k ? sum / k : 128;
+    if (mean > 140 && k) {
+      // Pièce claire photographiée à l'ombre : on remonte les hautes lumières (un blanc reste blanc)
+      const hist = new Uint32Array(256);
+      for (let p = 0; p < n; p++) if (A[p] >= 128) hist[Math.min(255, Math.round(0.299 * d[p * 4] + 0.587 * d[p * 4 + 1] + 0.114 * d[p * 4 + 2]))]++;
+      let acc = 0, p95 = 255;
+      for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= k * 0.95) { p95 = v; break; } }
+      const gain = Math.min(1.25, 246 / Math.max(1, p95));
+      if (gain > 1.01) for (let p = 0; p < n; p++) if (A[p]) { const i = p * 4; d[i] *= gain; d[i + 1] *= gain; d[i + 2] *= gain; }
+    }
     if (mean > 4 && mean < 62) {
       const target = Math.min(64, mean * 1.6 + 6);
       const gamma = Math.log(target / 255) / Math.log(mean / 255);
