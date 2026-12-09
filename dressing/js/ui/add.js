@@ -154,6 +154,7 @@ export function AddItemSheet({ id, closing, initial }) {
         thumb: img ? await store.saveImage(img.thumb) : null,
         labels: await Promise.all(labels.map((b) => store.saveImage(b))),
         isCutout: !!img?.cutout,
+        studio: !!img,
         aiQuestions: analysis?.questions || [],
         createdAt: Date.now(),
       };

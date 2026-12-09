@@ -8,7 +8,7 @@ import { wearCountMap, lastWornMap, outfitsWithItem } from '../core/engine.js';
 import { colorInfo, colorsLabel } from '../core/colors.js';
 import { agoLabel, normalize, capitalize, formatPrice } from '../core/util.js';
 import * as store from '../core/store.js';
-import { rotateBlob } from '../core/image.js';
+import { rotateBlob, studioBlob } from '../core/image.js';
 
 const SORTS = [
   { value: 'recent', label: 'Récentes' },
@@ -168,6 +168,19 @@ async function rotateItemPhotos(item) {
   for (const id of old) await store.deleteImage(id);
 }
 
+/** Applique la retouche studio à une pièce déjà enregistrée (une seule fois). */
+export async function embellishItem(item) {
+  if (!item?.cutout || item.studio) return false;
+  const blob = await store.imageBlob(item.cutout);
+  if (!blob) return false;
+  const { display, thumb } = await studioBlob(blob);
+  const patch = { cutout: await store.saveImage(display), thumb: await store.saveImage(thumb), studio: true };
+  const cur = store.getState().items.find((i) => i.id === item.id) || item;
+  await store.saveItem({ ...cur, ...patch });
+  for (const id of new Set([item.cutout, item.thumb])) if (id && id !== item.photo) await store.deleteImage(id);
+  return true;
+}
+
 function RotateButton({ item }) {
   const [busy, setBusy] = useState(false);
   if (!item.photo && !item.cutout && !item.thumb) return null;
@@ -194,6 +207,18 @@ export function ItemSheet({ id, closing, itemId }) {
   const wear = useMemo(() => wearCountMap(st.outfits), [st.outfits]);
   const last = useMemo(() => lastWornMap(st.outfits), [st.outfits]);
   const [showIdeas, setShowIdeas] = useState(false);
+  const [beautifying, setBeautifying] = useState(false);
+  const beautify = async () => {
+    if (beautifying) return;
+    setBeautifying(true);
+    try {
+      if (await embellishItem(it)) store.toast('Photo embellie', { icon: 'wand' });
+    } catch (e) {
+      store.toast('Retouche impossible', { tone: 'bad', icon: 'info' });
+    } finally {
+      setBeautifying(false);
+    }
+  };
   const ideas = useMemo(() => (showIdeas && it ? outfitsWithItem({ ...ctx, exclude: [] }, it, 3) : []), [showIdeas, it, ctx]);
   if (!it) return html`<${Sheet} id=${id} closing=${closing} title="Pièce"><p class="muted center">Cette pièce n'existe plus.</p><//>`;
   const n = wear[it.id] || 0;
@@ -266,6 +291,7 @@ export function ItemSheet({ id, closing, itemId }) {
     </section>
 
     <div class="group" style="margin-top:22px">
+      ${it.cutout && !it.studio ? html`<${CellBtn} icon="wand" color="#af52de" label=${beautifying ? 'Retouche en cours…' : 'Embellir la photo'} onClick=${beautify} />` : null}
       <${CellBtn} icon="tag" color="#ff9500" label="Scanner l'étiquette" onClick=${() => openSheet('label', { itemId: it.id })} />
       <${CellBtn} icon="washer" color="#5ac8fa" label=${laundry ? 'Sortie du lavage' : 'Mettre au lavage'} onClick=${() => store.setItemStatus(it.id, laundry ? 'active' : 'laundry')} />
       <${CellBtn} icon="layers" color="#8e8e93" label=${it.status === 'archived' ? 'Remettre dans le dressing' : 'Archiver (ne plus proposer)'} onClick=${() => store.setItemStatus(it.id, it.status === 'archived' ? 'active' : 'archived')} />
