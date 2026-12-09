@@ -343,12 +343,13 @@ function cleanGarment(r) {
   };
 }
 
-export async function readLabel(label, { signal } = {}) {
+export async function readLabel(labels, { signal } = {}) {
+  const list = Array.isArray(labels) ? labels : [labels];
   const r = await askJSON({
     system: "Tu lis les étiquettes de vêtements (marque, taille, composition, symboles d'entretien). Réponds en français, sans rien inventer.",
     content: [
-      { type: 'image', source: { type: 'base64', media_type: label.mediaType, data: label.data } },
-      { type: 'text', text: "Lis cette étiquette de vêtement. Traduis les symboles d'entretien en phrases simples." },
+      ...list.map((l) => ({ type: 'image', source: { type: 'base64', media_type: l.mediaType, data: l.data } })),
+      { type: 'text', text: (list.length > 1 ? `Ces ${list.length} photos sont les différentes pages d'une même étiquette (ou plusieurs étiquettes du même vêtement). Combine leurs informations. ` : 'Lis cette étiquette de vêtement. ') + "Traduis les symboles d'entretien en phrases simples." },
     ],
     schema: LABEL_SCHEMA,
     effort: 'low',

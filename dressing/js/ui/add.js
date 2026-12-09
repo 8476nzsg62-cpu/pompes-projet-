@@ -1,5 +1,5 @@
 // Ajout d'une pièce : photo → détourage & retouche → analyse → fiche. Et lecture d'étiquette.
-import { html, useState, useEffect, useStore, openSheet, closeSheet, Sheet, Spinner, Field } from './kit.js';
+import { html, useState, useEffect, useMemo, useStore, openSheet, closeSheet, Sheet, Spinner, Field } from './kit.js';
 import { Icon } from './icons.js';
 import { ItemForm } from './wardrobe.js';
 import { processPhoto, processLabel, toAIImage } from '../core/image.js';
@@ -61,7 +61,7 @@ export function AddItemSheet({ id, closing, initial }) {
   const [draft, setDraft] = useState(() => store.newItem(initial || {}));
   const [analysis, setAnalysis] = useState(null);
   const [aiErr, setAiErr] = useState('');
-  const [label, setLabel] = useState(null);
+  const [labels, setLabels] = useState([]);
   const [saving, setSaving] = useState(false);
   const ai = store.aiReady();
 
@@ -81,7 +81,7 @@ export function AddItemSheet({ id, closing, initial }) {
       if (ai) {
         setMsg('Claude analyse la pièce');
         try {
-          const a = await analyzeGarment({ photo: await toAIImage(res.display), label: label ? await toAIImage(label, 1400) : null });
+          const a = await analyzeGarment({ photo: await toAIImage(res.display), label: labels[0] ? await toAIImage(labels[0], 1400) : null });
           setAnalysis(a);
           d = mergeAnalysis(d, a);
         } catch (e) {
@@ -98,14 +98,16 @@ export function AddItemSheet({ id, closing, initial }) {
     }
   }
 
-  async function onLabel(file) {
-    if (!file) return;
-    const blob = await processLabel(file);
-    setLabel(blob);
+  async function onLabel(files) {
+    if (!files?.length) return;
+    const added = [];
+    for (const f of files) added.push(await processLabel(f));
+    const all = [...labels, ...added];
+    setLabels(all);
     if (ai) {
       try {
         setMsg("Lecture de l'étiquette");
-        const r = await readLabel(await toAIImage(blob, 1400));
+        const r = await readLabel(await Promise.all(all.map((b) => toAIImage(b, 1400))));
         setDraft((d) => ({
           ...d,
           brand: r.brand || d.brand,
@@ -113,7 +115,7 @@ export function AddItemSheet({ id, closing, initial }) {
           material: r.material || d.material,
           care: r.care || d.care,
           warmth: r.warmthHint || d.warmth,
-          notes: [d.notes, r.composition ? `Composition : ${r.composition}.` : ''].filter(Boolean).join(' '),
+          notes: [String(d.notes || '').replace(/ ?Composition : [^.]*\./g, ''), r.composition ? `Composition : ${r.composition}.` : ''].filter(Boolean).join(' ').trim(),
         }));
         store.toast('Étiquette lue', { icon: 'tag' });
       } catch (e) {
@@ -121,7 +123,7 @@ export function AddItemSheet({ id, closing, initial }) {
       } finally {
         setMsg('');
       }
-    } else store.toast('Étiquette jointe à la fiche', { icon: 'tag' });
+    } else store.toast(all.length > 1 ? `${all.length} photos d'étiquette jointes` : 'Étiquette jointe à la fiche', { icon: 'tag' });
   }
 
   async function save(thenQuiz = false) {
@@ -133,11 +135,12 @@ export function AddItemSheet({ id, closing, initial }) {
         photo: img ? await store.saveImage(img.original) : null,
         cutout: img ? await store.saveImage(img.display) : null,
         thumb: img ? await store.saveImage(img.thumb) : null,
-        label: label ? await store.saveImage(label) : null,
+        labels: await Promise.all(labels.map((b) => store.saveImage(b))),
         isCutout: !!img?.cutout,
         aiQuestions: analysis?.questions || [],
         createdAt: Date.now(),
       };
+      item.label = item.labels[0] || null;
       if (TYPES[item.type]) item.category = TYPES[item.type].cat;
       const saved = await store.saveItem(item);
       closeSheet(id);
@@ -203,8 +206,8 @@ export function AddItemSheet({ id, closing, initial }) {
         <${Icon} name="chevronRight" />
       </button>
       <label class="btn soft block" style="position:relative">
-        <${Icon} name="tag" />${label ? 'Étiquette ajoutée ✓' : "Photographier l'étiquette"}
-        <input type="file" accept="image/*" capture="environment" style="position:absolute;inset:0;opacity:0" onChange=${(e) => { onLabel(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
+        <${Icon} name="tag" />${labels.length ? `Étiquette : ${labels.length} photo${labels.length > 1 ? 's' : ''} · en ajouter une` : "Photographier l'étiquette"}
+        <input type="file" accept="image/*" multiple style="position:absolute;inset:0;opacity:0" onChange=${(e) => { onLabel([...(e.currentTarget.files || [])]); e.currentTarget.value = ''; }} />
       </label>
     </div>
     <${ItemForm} value=${draft} onChange=${setDraft} />
@@ -216,19 +219,20 @@ export function LabelSheet({ id, closing, itemId }) {
   const it = st.items.find((i) => i.id === itemId);
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState(null);
-  const [blob, setBlob] = useState(null);
-  const [url, setUrl] = useState(null);
+  const [blobs, setBlobs] = useState([]);
   const ai = store.aiReady();
+  const urls = useMemo(() => blobs.map((b) => URL.createObjectURL(b)), [blobs]);
   if (!it) return null;
-  const onFile = async (file) => {
-    if (!file) return;
-    const b = await processLabel(file);
-    setBlob(b);
-    setUrl(URL.createObjectURL(b));
+  const onFiles = async (files) => {
+    if (!files?.length) return;
+    const added = [];
+    for (const f of files) added.push(await processLabel(f));
+    const all = [...blobs, ...added];
+    setBlobs(all);
     if (!ai) return;
     setBusy(true);
     try {
-      setRes(await readLabel(await toAIImage(b, 1400)));
+      setRes(await readLabel(await Promise.all(all.map((b) => toAIImage(b, 1400)))));
     } catch (e) {
       store.toast(e.message, { tone: 'bad', icon: 'info' });
     } finally {
@@ -236,33 +240,40 @@ export function LabelSheet({ id, closing, itemId }) {
     }
   };
   const apply = async () => {
-    const labelId = blob ? await store.saveImage(blob) : it.label;
-    const patch = { label: labelId };
+    const ids = await Promise.all(blobs.map((b) => store.saveImage(b)));
+    const labels = [...(it.labels || (it.label ? [it.label] : [])), ...ids];
+    const patch = { labels, label: labels[0] || null };
     if (res) {
       if (res.brand) patch.brand = res.brand;
       if (res.size) patch.size = res.size;
       if (res.material) patch.material = res.material;
       if (res.care) patch.care = res.care;
       if (res.warmthHint) patch.warmth = res.warmthHint;
-      if (res.composition) patch.notes = [it.notes, `Composition : ${res.composition}.`].filter(Boolean).join(' ');
+      if (res.composition) patch.notes = [String(it.notes || '').replace(/ ?Composition : [^.]*\./g, ''), `Composition : ${res.composition}.`].filter(Boolean).join(' ').trim();
     }
     await store.saveItem({ ...it, ...patch });
     closeSheet(id);
     store.toast('Fiche mise à jour', { icon: 'tag' });
   };
+  const picker = (label, capture) => html`<label class="btn soft block" style="position:relative">
+    <${Icon} name=${capture ? 'camera' : 'photo'} />${label}
+    <input type="file" accept="image/*" multiple=${!capture} capture=${capture ? 'environment' : undefined} style="position:absolute;inset:0;opacity:0" onChange=${(e) => { onFiles([...(e.currentTarget.files || [])]); e.currentTarget.value = ''; }} />
+  </label>`;
   return html`<${Sheet} id=${id} closing=${closing} title="Étiquette"
-    footer=${blob ? html`<button class="btn primary block" onClick=${apply}>Appliquer à la fiche</button>` : null}>
-    ${!blob
-      ? html`<div class="pick-grid">
-          <${PhotoPick} icon="camera" title="Photographier" sub="Étiquette bien à plat et nette" capture onFile=${onFile} />
-          <${PhotoPick} icon="photo" title="Mes photos" sub="Photo déjà prise" onFile=${onFile} />
-        </div>
-        <div class="hint" style="margin-top:14px"><${Icon} name="info" /><span>${ai ? 'Claude lit la marque, la taille, la composition et traduit les symboles d’entretien.' : 'Active Claude dans Profil pour lire l’étiquette automatiquement. Sans lui, la photo est simplement jointe à la fiche.'}</span></div>`
-      : html`<div class="preview"><img src=${url} alt="Étiquette" style="object-fit:cover" />${busy ? html`<div class="scan"></div><div class="step glass row" style="gap:8px"><${Spinner} />Lecture…</div>` : null}</div>
-        ${res
-          ? html`<div class="card" style="margin-top:14px"><dl style="margin:0">
-              ${[['Marque', res.brand], ['Taille', res.size], ['Composition', res.composition], ['Entretien', res.care], ['Fabriqué en', res.madeIn], ['Référence', res.reference]].filter(([, v]) => v).map(([k, v]) => html`<div class="attr"><dt>${k}</dt><dd>${v}</dd></div>`)}
-            </dl></div>`
-          : null}`}
+    footer=${blobs.length ? html`<button class="btn primary block" onClick=${apply} disabled=${busy}>Appliquer à la fiche</button>` : null}>
+    <div class="hint"><${Icon} name="info" /><span>Une étiquette a souvent plusieurs pages : ajoute-les toutes (composition, entretien, marque, taille).${ai ? ' Claude les lit ensemble.' : ' Active Claude dans Profil pour les lire automatiquement ; sinon les photos sont jointes à la fiche.'}</span></div>
+    ${blobs.length
+      ? html`<div class="thumbs" style="margin-top:14px">${urls.map((u) => html`<div class="thumb photo" style="width:96px;height:96px"><div class="art"><img src=${u} alt="Étiquette" /></div></div>`)}</div>`
+      : null}
+    ${busy ? html`<div class="thinking" style="margin:14px 0 0"><span class="orb-mini"></span>Lecture de ${blobs.length > 1 ? blobs.length + ' photos' : "l'étiquette"}…</div>` : null}
+    <div class="stack" style="margin-top:14px">
+      ${picker(blobs.length ? 'Photographier une autre page' : "Photographier l'étiquette", true)}
+      ${picker('Choisir dans mes photos (plusieurs possibles)', false)}
+    </div>
+    ${res
+      ? html`<div class="card" style="margin-top:14px"><dl style="margin:0">
+          ${[['Marque', res.brand], ['Taille', res.size], ['Composition', res.composition], ['Entretien', res.care], ['Fabriqué en', res.madeIn], ['Référence', res.reference]].filter(([, v]) => v).map(([k, v]) => html`<div class="attr"><dt>${k}</dt><dd>${v}</dd></div>`)}
+        </dl></div>`
+      : null}
   <//>`;
 }
