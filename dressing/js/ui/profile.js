@@ -284,7 +284,7 @@ export function CutoutSheet({ id, closing }) {
     <p class="group-foot">Sur iPhone, le meilleur détourage reste celui de Photos : appui long sur le vêtement › Partager › enregistrer, puis importer l'image ici. Il est conservé tel quel.</p>
     <h3 class="group-title" style="margin-top:22px">Modèles 3D</h3>
     <div class="card">
-      <p style="margin:0 0 12px;line-height:1.45">Chaque vêtement est reconstruit en 3D, déplié, avec ses couleurs et ses détails (col, fermeture, poches). Les chaussures et accessoires gardent leur photo.</p>
+      <p style="margin:0 0 12px;line-height:1.45">Chaque vêtement est reconstruit en 3D, déplié, avec ses couleurs et ses détails (col, fermeture, poches). Les chaussures et les accessoires ont aussi leur modèle.</p>
       <${Segmented} options=${[{ value: '3d', label: 'Modèle 3D' }, { value: 'photo', label: 'Photo' }]} value=${st.settings.visual || '3d'} onChange=${(v) => store.updateSettings({ visual: v })} />
       <div style="margin-top:12px">
         ${prog3d
