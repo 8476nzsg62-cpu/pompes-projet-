@@ -79,8 +79,8 @@ Deux possibilités :
 
 Chaque pièce reçoit automatiquement une illustration 3D épurée (vue de trois quarts, volumes
 doux, ombre légère), calculée sur ton téléphone à partir du type, de la couleur, du motif et
-de la matière. Elle est refaite si tu changes ces informations. Les chaussures, accessoires
-et robes gardent leur photo. Pour tout afficher en photo : *Profil* › *Photos*.
+de la matière. Elle est refaite si tu changes ces informations. Les chaussures (en paire) et les
+accessoires ont aussi le leur. Pour tout afficher en photo : *Profil* › *Photos*.
 
 ## Bon à savoir
 
