@@ -2,7 +2,6 @@
 import { html, useState, useEffect, useMemo, useRef, useStore, closeSheet, Sheet, ItemArt, Spinner } from './kit.js';
 import { Icon } from './icons.js';
 import { buildQuestions, speak, stopSpeaking, listen, voiceSupport, applyAnswerLocal } from '../core/voice.js';
-import { parseVoiceAnswers, applyVoiceResult } from '../core/ai.js';
 import { OCC } from '../core/taxonomy.js';
 import * as store from '../core/store.js';
 import { formatPrice } from '../core/util.js';
@@ -26,7 +25,7 @@ function fmt(k, v) {
 export function QuizSheet({ id, closing, itemId }) {
   const st = useStore();
   const item = st.items.find((i) => i.id === itemId);
-  const questions = useMemo(() => buildQuestions(item?.aiQuestions), [itemId]);
+  const questions = useMemo(() => buildQuestions(), [itemId]);
   const support = voiceSupport();
   const speakOn = st.settings.voice.speak && support.speak;
   const [idx, setIdx] = useState(-1);
@@ -105,19 +104,7 @@ export function QuizSheet({ id, closing, itemId }) {
     stopSpeaking();
     setPhase('thinking');
     let updated = { ...item, voice: all.map(({ q, a }) => ({ q, a })) };
-    const useAI = store.aiReady() && all.some((x) => x.a);
-    let done = false;
-    if (useAI) {
-      try {
-        const r = await parseVoiceAnswers(item, all);
-        updated = applyVoiceResult(updated, r);
-        if (r.profileNotes) await store.updateProfile({ notes: [st.profile.notes, r.profileNotes].filter(Boolean).join(' ').slice(-1500) });
-        done = true;
-      } catch (e) {
-        store.toast(e.message, { tone: 'bad', icon: 'info' });
-      }
-    }
-    if (!done) for (const x of all) updated = applyAnswerLocal(updated, x.key, x.a);
+    for (const x of all) updated = applyAnswerLocal(updated, x.key, x.a);
     await store.saveItem(updated);
     if (!alive.current) return;
     setChanges(FIELDS.filter(([k]) => JSON.stringify(item[k] ?? null) !== JSON.stringify(updated[k] ?? null)).map(([k, label]) => ({ label, value: fmt(k, updated[k]) })));

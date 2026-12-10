@@ -1,8 +1,7 @@
-// Onglet « Profil » : portrait de style, statistiques, journal, préférences et réglages.
+// Onglet « Profil » : style, statistiques, journal, préférences et réglages.
 import { html, useState, useEffect, useMemo, useStore, openSheet, closeSheet, Sheet, Chips, Segmented, Swatches, Field, Switch, Thumb, Cell, Spinner, askConfirm } from './kit.js';
 import { Icon } from './icons.js';
 import { computeProfile } from '../core/profile.js';
-import { stylePortraitAI, testKey, MODELS } from '../core/ai.js';
 import { STYLES, OCCASIONS, OCC } from '../core/taxonomy.js';
 import { frenchVoices, speak, voiceSupport } from '../core/voice.js';
 import { formatShortDate, parseDayKey, isStandalone, isIOS } from '../core/util.js';
@@ -16,30 +15,15 @@ export function Profile() {
   const st = useStore();
   const prof = useMemo(() => computeProfile(st.items, st.outfits, st.memory, st.profile), [st.items, st.outfits, st.memory, st.profile]);
   const itemsById = useMemo(() => Object.fromEntries(st.items.map((i) => [i.id, i])), [st.items]);
-  const [busy, setBusy] = useState(false);
   const p = st.profile;
-  const portrait = p.portrait;
   const worn = st.outfits.filter((o) => o.status === 'worn').slice(0, 12);
   const initial = (p.name || '?').trim().charAt(0).toUpperCase();
-
-  async function refreshPortrait() {
-    if (!store.aiReady()) return openSheet('aiSettings');
-    setBusy(true);
-    try {
-      const r = await stylePortraitAI({ local: prof });
-      await store.updateProfile({ portrait: r });
-    } catch (e) {
-      store.toast(e.message, { tone: 'bad', icon: 'info', duration: 4200 });
-    } finally {
-      setBusy(false);
-    }
-  }
 
   return html`<main class="view">
     <div class="profile-head">
       <div class="avatar">${initial}</div>
       <h1>${p.name || 'Mon profil'}</h1>
-      <div class="archetype">${portrait?.archetype || prof.title}</div>
+      <div class="archetype">${prof.title}</div>
       <div class="footnote">${[prof.paletteLabel, prof.formalityLabel].filter(Boolean).join(' · ')}</div>
     </div>
 
@@ -48,26 +32,6 @@ export function Profile() {
       <div class="bar"><i style=${`width:${Math.max(4, prof.confidence * 100)}%;background:var(--accent)`}></i></div>
       <p class="footnote" style="margin:0">Chaque tenue portée, chaque « j'aime », chaque pièce changée ou racontée à la voix affine mes propositions.</p>
     </div>
-
-    <section class="section">
-      <h2 class="section-title">Portrait de style ${portrait ? html`<button class="link btn ghost small" onClick=${refreshPortrait} disabled=${busy}>Actualiser</button>` : null}</h2>
-      ${busy ? html`<div class="thinking"><span class="orb-mini"></span>Claude rédige ton portrait…</div>` : null}
-      ${portrait
-        ? html`<div class="card">
-            <span class="ai-badge"><${Icon} name="sparkles" />Claude</span>
-            <h3 style="font-size:22px;letter-spacing:-0.02em;margin:10px 0 6px">${portrait.headline}</h3>
-            <p style="margin:0;line-height:1.5">${portrait.portrait}</p>
-            <div class="chips" style="margin-top:12px">${(portrait.keywords || []).map((k) => html`<span class="tag accent">${k}</span>`)}</div>
-            ${portrait.signature?.length ? html`<div class="group-title" style="margin:16px 0 8px">Tes pièces signature</div><div class="thumbs">${portrait.signature.map((id) => itemsById[id]).filter(Boolean).map((it) => html`<${Thumb} item=${it} onClick=${() => openSheet('item', { itemId: it.id })} />`)}</div>` : null}
-            ${portrait.dos?.length ? html`<div class="group-title" style="margin:16px 0 6px">Pour aller plus loin</div><ul class="reasons" style="margin:0">${portrait.dos.map((d) => html`<li><${Icon} name="check" style="color:var(--good)" />${d}</li>`)}</ul>` : null}
-            ${portrait.donts?.length ? html`<div class="group-title" style="margin:14px 0 6px">À éviter</div><ul class="reasons" style="margin:0">${portrait.donts.map((d) => html`<li><${Icon} name="xmark" style="color:var(--bad)" />${d}</li>`)}</ul>` : null}
-            ${portrait.nextStep ? html`<div class="tip info" style="margin-top:14px"><${Icon} name="sparkles" />${portrait.nextStep}</div>` : null}
-          </div>`
-        : !busy
-          ? html`<div class="card stack"><p class="muted" style="margin:0">${prof.stats.pieces ? 'Claude peut rédiger ton portrait de style à partir de ton dressing et de ce que tu portes vraiment.' : 'Ajoute des pièces pour révéler ton style.'}</p>
-              <button class="btn primary" onClick=${refreshPortrait} disabled=${!prof.stats.pieces}><${Icon} name="sparkles" />${store.aiReady() ? 'Révéler mon style' : 'Activer Claude'}</button></div>`
-          : null}
-    </section>
 
     ${prof.stats.pieces
       ? html`<section class="section">
@@ -122,12 +86,11 @@ export function Profile() {
     <div class="group-title">Réglages</div>
     <div class="group">
       <${Cell} icon="bell" color="#ff3b30" label="Réveil et notifications" value=${st.settings.notifier.enabled ? st.settings.wakeTime : 'Désactivées'} onClick=${() => openSheet('notif')} />
-      <${Cell} icon="sparkles" color="#7b61ff" label="Claude (intelligence artificielle)" value=${store.aiReady() ? 'Activé' : 'Désactivé'} onClick=${() => openSheet('aiSettings')} />
       <${Cell} icon="speaker" color="#34c759" label="Voix" value=${st.settings.voice.speak ? 'Questions lues' : 'Muette'} onClick=${() => openSheet('voice')} />
       <${Cell} icon="wand" color="#ff9500" label="Photos : détourage et retouche" value=${{ local: 'Sur l’appareil', ai: 'Modèle IA', none: 'Désactivé' }[st.settings.cutout]} onClick=${() => openSheet('cutout')} />
       <${Cell} icon="download" color="#8e8e93" label="Sauvegarde et données" onClick=${() => openSheet('data')} />
     </div>
-    <p class="group-foot">Tes vêtements, photos et réglages restent sur cet appareil. Seules les demandes à Claude (si tu l'actives) quittent ton téléphone.</p>
+    <p class="group-foot">Tes vêtements, photos et réglages restent sur cet appareil. Tout est gratuit, sans compte ni abonnement.</p>
   </main>`;
 }
 
@@ -162,57 +125,6 @@ export function PrefsSheet({ id, closing }) {
         <label class="cell no-icon"><span class="label">Budget habituel</span><input type="text" value=${d.budget} placeholder="Ex. : 50 € par pièce" onInput=${(e) => set({ budget: e.currentTarget.value })} /></label>
       </div>
     </div>
-  <//>`;
-}
-
-export function AISettingsSheet({ id, closing }) {
-  const st = useStore();
-  const a = st.settings.ai;
-  const [key, setKey] = useState(a.apiKey);
-  const [show, setShow] = useState(false);
-  const [testing, setTesting] = useState(false);
-  const saveKey = async () => {
-    const k = key.trim();
-    await store.updateSettings({ ai: { apiKey: k, enabled: !!k || a.enabled } });
-    if (!k) return;
-    setTesting(true);
-    try {
-      await testKey();
-      store.toast('Claude est connecté', { icon: 'sparkles' });
-    } catch (e) {
-      store.toast(e.message, { tone: 'bad', icon: 'info', duration: 5000 });
-    } finally {
-      setTesting(false);
-    }
-  };
-  return html`<${Sheet} id=${id} closing=${closing} title="Claude" full>
-    <div class="card" style="text-align:center">
-      <span class="ai-badge" style="height:30px"><${Icon} name="sparkles" />Intelligence artificielle</span>
-      <p style="margin:12px 0 0;line-height:1.5">Avec Claude, chaque photo est reconnue automatiquement, tes réponses vocales sont comprises, et tu reçois des tenues, un portrait de style et des conseils d'achat personnalisés.</p>
-      <p class="footnote" style="margin:8px 0 0">Sans Claude, l'app reste complète grâce à son moteur local, gratuit et hors ligne.</p>
-    </div>
-    <div class="group" style="margin-top:16px">
-      <div class="cell no-icon"><span class="label">Activer Claude</span><${Switch} checked=${a.enabled} onChange=${(v) => store.updateSettings({ ai: { enabled: v } })} label="Activer Claude" /></div>
-      <div class="cell no-icon"><span class="label">Proposer la tenue chaque matin</span><${Switch} checked=${a.autoDaily} onChange=${(v) => store.updateSettings({ ai: { autoDaily: v } })} label="Tenue quotidienne par Claude" /></div>
-    </div>
-    <div class="group-title">Clé API</div>
-    <div class="input-wrap">
-      <${Icon} name="key" />
-      <input class="input" type=${show ? 'text' : 'password'} autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…" value=${key} onInput=${(e) => setKey(e.currentTarget.value)} />
-    </div>
-    <div class="btn-row" style="margin-top:10px">
-      <button class="btn small" onClick=${() => setShow(!show)}><${Icon} name="eye" />${show ? 'Masquer' : 'Afficher'}</button>
-      <button class="btn small primary" onClick=${saveKey} disabled=${testing}>${testing ? html`<${Spinner} />` : null}Enregistrer et tester</button>
-    </div>
-    <p class="group-foot" style="margin-left:4px">Crée une clé sur <a href="https://platform.claude.com/" target="_blank" rel="noopener">platform.claude.com</a> (Settings › API keys). Elle reste sur ce téléphone. Conseil : fixe une limite de dépense mensuelle dans la console.</p>
-    <div class="group-title">Modèle</div>
-    <div class="group">
-      ${MODELS.map((m) => html`<button class="cell no-icon" onClick=${() => store.updateSettings({ ai: { model: m.id } })}>
-        <span class="label"><div style="font-weight:600">${m.label}</div><div class="footnote">${m.note} · ${m.cost}</div></span>
-        ${a.model === m.id ? html`<${Icon} name="check" style="width:20px;height:20px;color:var(--accent)" />` : null}
-      </button>`)}
-    </div>
-    <p class="group-foot" style="margin-left:4px">Ordre de grandeur pour une tenue par jour et quelques ajouts : environ 1 à 3 € par mois avec Opus, beaucoup moins avec Haiku. Les montants exacts dépendent de la taille de ton dressing.</p>
   <//>`;
 }
 

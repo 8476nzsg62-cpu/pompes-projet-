@@ -22,20 +22,20 @@ tes goûts. Elle apprend de chacun de tes choix.
 - Fiche complète : type, couleurs, matière, chaleur, élégance, saisons, occasions, styles,
   coupe, marque, taille, prix (coût par port calculé), notes, entretien.
 - **Questionnaire vocal** pour chaque pièce : l'app pose ses questions à voix haute et
-  comprend tes réponses. Avec Claude, les questions sont adaptées à la pièce.
-- **Étiquette** : photographie-la, Claude lit la marque, la taille, la composition et
-  traduit les symboles d'entretien.
-- Effet « relief » 3D sur chaque pièce (incline le téléphone).
+  comprend tes réponses.
+- **Étiquette** : photographie-la (toutes les pages), les photos sont jointes à la fiche.
+- **Modèle 3D** épuré de chaque pièce, créé automatiquement sur ton téléphone (bouton
+  *Photo / 3D* sur chaque fiche), et effet « relief » (incline le téléphone).
 
 **Shopping**
 - Ce qui manque à ton dressing (manteau chaud, chaussures habillées, pièces orphelines…),
   avec des liens de recherche (Vinted en premier, Google Shopping, Zalando).
 - **Évaluer un achat** : photo ou description → note sur 10, verdict (« Fonce »,
   « À réfléchir », « Passe ton tour »), tenues possibles, doublons, avec quoi la porter.
-- Idées d'achat de Claude, liste d'envies.
+- Liste d'envies.
 
 **Profil**
-- Portrait de style, palette, styles dominants, statistiques (taux d'utilisation du
+- Style dominant, palette, styles dominants, statistiques (taux d'utilisation du
   dressing, série, pièces favorites, pièces oubliées), journal des tenues.
 - Préférences : styles et couleurs aimés ou évités, « ce que je ne porte jamais »…
 
@@ -55,21 +55,13 @@ tes goûts. Elle apprend de chacun de tes choix.
 Tes données (pièces, photos, journal) restent **uniquement sur ton téléphone**. Pense à
 faire une sauvegarde de temps en temps : *Profil* › *Sauvegarde et données* › *Exporter*.
 
-## Activer Claude (facultatif, recommandé)
+## 100 % gratuit
 
-Sans IA, l'app est complète grâce à son moteur local. Avec Claude, elle reconnaît les
-photos et les étiquettes, comprend tes réponses vocales, compose des tenues plus fines,
-rédige ton portrait de style et donne des conseils d'achat détaillés.
-
-1. Crée une clé sur **https://platform.claude.com** (*Settings* › *API keys*) et ajoute un
-   peu de crédit. Conseil : fixe une limite de dépense mensuelle.
-2. Dans l'app : *Profil* › *Claude* › colle la clé › *Enregistrer et tester*.
-3. Choisis le modèle : **Opus 5.5** (le plus fin, par défaut), **Sonnet 5.5** (deux fois
-   moins cher) ou **Haiku 5.5** (le plus économique).
-
-Ordre de grandeur : quelques centimes par demande avec Opus ; pour une tenue par jour et
-quelques ajouts, environ 1 à 3 € par mois (beaucoup moins avec Haiku). La clé reste sur ton
-téléphone ; seules les demandes à Claude quittent l'appareil.
+Aucun compte, aucun abonnement, aucune clé payante : l'hébergement (GitHub Pages), la météo
+(Open-Meteo), le moteur de tenues, le détourage, la retouche et les modèles 3D sont gratuits,
+et tout le calcul se fait sur ton téléphone. Le service de notifications utilise l'offre
+gratuite de Cloudflare, sans carte bancaire : au-delà de ses limites, il refuse simplement
+les requêtes, il ne facture rien.
 
 ## Notifications au réveil
 
@@ -83,22 +75,12 @@ Deux possibilités :
   est dans [`notifier/LISEZMOI.md`](notifier/LISEZMOI.md). Il permet aussi de relier ton agenda
   (lien iCal) pour que l'app devine l'occasion de chaque journée.
 
-## Et le modèle 3D de chaque vêtement ?
+## Les modèles 3D
 
-Bonne idée, mais voici la réalité aujourd'hui :
-
-- Générer un vrai modèle 3D à partir d'**une seule photo** est possible avec des services
-  d'IA (Meshy, Tripo…, quelques crédits gratuits puis payants) ou des modèles libres
-  (TRELLIS, Hunyuan3D) qui demandent un ordinateur avec une grosse carte graphique.
-  Pour un vêtement posé à plat, le résultat reste approximatif.
-- Le scan 3D gratuit existe sur iPhone (app *Reality Composer* d'Apple, « Object Capture »,
-  en tournant autour de l'objet), mais c'est long pour chaque pièce.
-- Surtout, la 3D n'aide pas à choisir une tenue : ce qui compte, ce sont les couleurs, les
-  matières, la coupe, la chaleur et le style — que l'app analyse déjà.
-
-L'app propose donc un **effet relief** (la pièce détourée bouge avec l'inclinaison du
-téléphone, avec reflet et ombre) et des tenues composées à plat. L'import de vrais modèles
-3D pourra être ajouté plus tard si tu le souhaites.
+Chaque pièce reçoit automatiquement une illustration 3D épurée (vue de trois quarts, volumes
+doux, ombre légère), calculée sur ton téléphone à partir du type, de la couleur, du motif et
+de la matière. Elle est refaite si tu changes ces informations. Les chaussures, accessoires
+et robes gardent leur photo. Pour tout afficher en photo : *Profil* › *Photos*.
 
 ## Bon à savoir
 
@@ -108,7 +90,7 @@ téléphone, avec reflet et ombre) et des tenues composées à plat. L'import de
   Pour une voix plus naturelle : *Réglages* › *Accessibilité* › *Contenu énoncé* › *Voix* ›
   *Français*, télécharge une voix « améliorée ».
 - **Détourage** : il marche le mieux sur un fond uni (drap, mur, sol). Pour les fonds
-  chargés : *Profil* › *Détourage* › *Modèle IA* (téléchargé une fois, environ 40 Mo).
+  chargés : *Profil* › *Photos* › *Modèle IA* (téléchargé une fois, environ 40 Mo).
 - **Plusieurs appareils** : les données ne se synchronisent pas toutes seules ; utilise
   *Exporter* / *Restaurer* pour les transférer.
 
@@ -123,7 +105,7 @@ dressing/
 ├── css/app.css                                le design (verre, bulles, feuilles, mode sombre)
 ├── js/core/                                   la logique
 │   ├── engine.js     moteur de tenues : météo, occasion, couleurs, goûts, apprentissage
-│   ├── ai.js         Claude (SDK officiel) : photos, étiquettes, voix, tenues, shopping, portrait
+│   ├── iso.js        modèles 3D des vêtements (dessinés sur l'appareil)
 │   ├── image.js      détourage, cadrage, retouche, couleurs dominantes (sur l'appareil)
 │   ├── voice.js      lecture des questions, dictée, compréhension locale des réponses
 │   ├── weather.js    météo Open-Meteo   ·  ics.js  lecture d'agenda

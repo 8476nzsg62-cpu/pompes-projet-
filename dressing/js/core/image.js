@@ -588,26 +588,3 @@ export async function processLabel(file) {
   return toBlob(c, 'image/jpeg', 0.9);
 }
 
-/** Image prête pour Claude : JPEG ≤ max px, transparence remplacée par un gris clair. */
-export async function toAIImage(blob, max = 1024) {
-  const bmp = await loadBitmap(blob);
-  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
-  const c = makeCanvas(bmp.width * k, bmp.height * k);
-  const g = ctx2d(c);
-  g.fillStyle = '#f1f1f1';
-  g.fillRect(0, 0, c.width, c.height);
-  g.drawImage(bmp, 0, 0, c.width, c.height);
-  bmp.close?.();
-  const jpeg = await toBlob(c, 'image/jpeg', 0.85);
-  const data = await blobToBase64(jpeg);
-  return { mediaType: 'image/jpeg', data };
-}
-
-export function blobToBase64(blob) {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result).split(',')[1]);
-    r.onerror = () => reject(r.error);
-    r.readAsDataURL(blob);
-  });
-}

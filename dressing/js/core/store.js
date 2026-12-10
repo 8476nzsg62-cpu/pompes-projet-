@@ -10,7 +10,6 @@ import { suggestOccasions } from './taxonomy.js';
 export const DEFAULT_SETTINGS = {
   location: null, // { name, region, lat, lon, auto }
   wakeTime: '07:30',
-  ai: { enabled: false, apiKey: '', model: 'claude-opus-5-5', autoDaily: true },
   notifier: { url: '', ownerKey: '', enabled: false, ical: '', useAlarm: false },
   voice: { speak: true, voiceURI: '', rate: 1 },
   cutout: 'local', // 'local' (gratuit, hors ligne) | 'ai' (modèle de détourage téléchargé) | 'none'
@@ -31,7 +30,6 @@ export const DEFAULT_PROFILE = {
   budget: '',
   onboarded: false,
   avatar: null,
-  portrait: null, // portrait de style rédigé par l'IA
 };
 
 const freshDay = (date) => ({ date, occasion: null, note: '', variant: 0, shown: [], exclude: [], ai: null, events: [], current: null });
@@ -116,6 +114,11 @@ export async function init() {
     state.outfits = (outfits || []).sort(byDate);
     state.wishlist = (wishlist || []).sort(byCreated);
     state.settings = merge(DEFAULT_SETTINGS, settings);
+    if (state.settings.ai) {
+      // L'option payante Claude a été retirée : on efface son réglage et toute clé enregistrée.
+      delete state.settings.ai;
+      await safe(() => idb.put('kv', 'settings', state.settings));
+    }
     state.profile = merge(DEFAULT_PROFILE, profile);
     state.memory = memory || emptyMemory();
     state.weather = weather || null;
@@ -316,8 +319,6 @@ export async function updateProfile(patch) {
   await safe(() => idb.put('kv', 'profile', state.profile));
 }
 
-export const aiReady = () => !!(state.settings.ai.enabled && state.settings.ai.apiKey);
-
 /* ---------------- Météo ---------------- */
 
 const locKey = (l) => (l ? `${l.lat.toFixed(2)},${l.lon.toFixed(2)}` : '');
@@ -381,7 +382,7 @@ export async function exportAll() {
     items: state.items,
     outfits: state.outfits,
     wishlist: state.wishlist,
-    settings: { ...state.settings, ai: { ...state.settings.ai, apiKey: '' } },
+    settings: state.settings,
     profile: state.profile,
     memory: state.memory,
     images: images.map(([id, rec]) => ({ id, type: rec.type, data: bufToB64(rec.data) })),
@@ -390,14 +391,13 @@ export async function exportAll() {
 
 export async function importAll(data) {
   if (!data || data.app !== 'dressing' || !Array.isArray(data.items)) throw new Error("Ce fichier n'est pas une sauvegarde Dressing.");
-  const keepKey = state.settings.ai.apiKey;
   for (const s of idb.STORES) await idb.clear(s);
   await idb.putMany('items', data.items.map((i) => [i.id, i]));
   await idb.putMany('outfits', (data.outfits || []).map((o) => [o.id, o]));
   await idb.putMany('wishlist', (data.wishlist || []).map((w) => [w.id, w]));
   await idb.putMany('images', (data.images || []).map((im) => [im.id, { type: im.type, data: b64ToBuf(im.data) }]));
   const settings = merge(DEFAULT_SETTINGS, data.settings);
-  if (!settings.ai.apiKey && keepKey) settings.ai.apiKey = keepKey;
+  delete settings.ai;
   await idb.put('kv', 'settings', settings);
   await idb.put('kv', 'profile', merge(DEFAULT_PROFILE, data.profile));
   await idb.put('kv', 'memory', data.memory || emptyMemory());

@@ -7,7 +7,7 @@ import { Wardrobe, ItemSheet, EditItemSheet } from './wardrobe.js';
 import { AddItemSheet, LabelSheet } from './add.js';
 import { QuizSheet } from './quiz.js';
 import { Shop, EvaluateSheet, WishSheet } from './shop.js';
-import { Profile, PrefsSheet, AISettingsSheet, NotifSheet, VoiceSheet, CutoutSheet, DataSheet } from './profile.js';
+import { Profile, PrefsSheet, NotifSheet, VoiceSheet, CutoutSheet, DataSheet } from './profile.js';
 import { Onboarding } from './onboarding.js';
 import { syncNotifier } from '../core/notify.js';
 import * as store from '../core/store.js';
@@ -15,7 +15,7 @@ import * as store from '../core/store.js';
 const SHEETS = {
   swap: SwapSheet, day: DaySheet, weather: WeatherSheet, location: LocationSheet, outfit: OutfitSheet,
   item: ItemSheet, edit: EditItemSheet, add: AddItemSheet, label: LabelSheet, quiz: QuizSheet,
-  evaluate: EvaluateSheet, wish: WishSheet, prefs: PrefsSheet, aiSettings: AISettingsSheet, notif: NotifSheet,
+  evaluate: EvaluateSheet, wish: WishSheet, prefs: PrefsSheet, notif: NotifSheet,
   voice: VoiceSheet, cutout: CutoutSheet, data: DataSheet, confirm: ConfirmSheet,
 };
 
@@ -50,7 +50,7 @@ function PreviewNote() {
   if (!PREVIEW || hidden) return null;
   return html`<div class="hint" style="margin:10px 16px 0;align-items:center">
     <${Icon} name="info" />
-    <span class="grow">Aperçu pour découvrir l'app. Météo en direct, Claude, micro, notifications et données conservées : dans l'app installée sur ton iPhone (voir le guide).</span>
+    <span class="grow">Aperçu pour découvrir l'app. Météo en direct, micro, notifications et données conservées : dans l'app installée sur ton iPhone (voir le guide).</span>
     <button class="icon-btn" style="width:30px;height:30px" onClick=${() => setHidden(true)} aria-label="Masquer"><${Icon} name="xmark" /></button>
   </div>`;
 }

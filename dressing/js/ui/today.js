@@ -6,7 +6,6 @@ import { recommend, alternativesFor, describeOutfit, lastWornMap } from '../core
 import { OCCASIONS, OCC, CAT, detectOccasions, dominantOccasion } from '../core/taxonomy.js';
 import { weatherAdvice, manualWeather, searchCity, geolocate } from '../core/weather.js';
 import * as store from '../core/store.js';
-import { suggestOutfitsAI } from '../core/ai.js';
 import { listen, voiceSupport } from '../core/voice.js';
 import { dayKey, addDays, formatLongDate, greeting, seasonOf, agoLabel, parseDayKey, debounce } from '../core/util.js';
 import { fetchTodayEvents } from '../core/notify.js';
@@ -59,7 +58,6 @@ export function Today() {
   const { st, ctx, occasion, itemsById } = useTodayContext();
   const { items, outfits, weather, day, profile, settings } = st;
   const [wxError, setWxError] = useState(null);
-  const [aiBusy, setAiBusy] = useState(false);
   const active = items.filter((i) => (i.status || 'active') === 'active');
 
   // Nouvelle journée quand on revient sur l'app
@@ -93,44 +91,14 @@ export function Today() {
   const main = useMemo(() => {
     if (worn) return hydrate(worn, ctx, itemsById);
     if (day.current) return hydrate(day.current, ctx, itemsById);
-    if (day.ai?.outfits?.[0] && !day.aiSkipped) return hydrate({ ...day.ai.outfits[0], source: 'ai' }, ctx, itemsById);
     return recs[0] || null;
-  }, [worn, day.current, day.ai, day.aiSkipped, recs, ctx, itemsById]);
+  }, [worn, day.current, recs, ctx, itemsById]);
 
   const ideas = useMemo(() => {
     const list = [];
-    if (day.ai?.outfits?.length) {
-      day.ai.outfits.forEach((o, i) => {
-        const h = hydrate({ ...o, source: 'ai' }, ctx, itemsById);
-        if (h && h.key !== main?.key && !(i === 0 && !day.aiSkipped && !day.current && !worn)) list.push(h);
-      });
-    }
     for (const r of recs) if (r.key !== main?.key && !list.some((x) => x.key === r.key)) list.push(r);
     return list.slice(0, 3);
-  }, [recs, day.ai, main, ctx, itemsById]);
-
-  async function askAI() {
-    if (!store.aiReady()) return openSheet('aiSettings');
-    setAiBusy(true);
-    try {
-      const r = await suggestOutfitsAI({ weather, place: settings.location?.name, occasion, note: day.note, events: day.events, engineIdeas: recs });
-      if (!r.outfits.length) throw new Error("Claude n'a pas trouvé de tenue complète avec ton dressing.");
-      await store.updateDay({ ai: r, aiSkipped: false, current: null });
-    } catch (e) {
-      store.toast(e.message || 'Claude est indisponible', { tone: 'bad', icon: 'info', duration: 4200 });
-    } finally {
-      setAiBusy(false);
-    }
-  }
-
-  // Une proposition de Claude par jour, automatiquement, si activé
-  const autoRef = useRef(false);
-  useEffect(() => {
-    if (autoRef.current || worn || day.ai || day.aiTried || !store.aiReady() || !settings.ai.autoDaily || active.length < 4) return;
-    if (settings.location && !weather) return;
-    autoRef.current = true;
-    store.updateDay({ aiTried: true }).then(askAI);
-  }, [weather?.at, day.date, items.length]);
+  }, [recs, main, ctx, itemsById]);
 
   const sky = !weather ? 'none' : !weather.isDay && ['clear', 'partly'].includes(weather.sky) ? 'night' : weather.sky || 'cloudy';
   const S = SKIES[sky] || SKIES.none;
@@ -144,7 +112,7 @@ export function Today() {
     return () => metas.forEach((m, i) => m.setAttribute('content', prev[i]));
   }, [S.a]);
 
-  const setOccasion = (id) => store.updateDay({ occasion: id, variant: 0, shown: [], current: null, ai: null, aiSkipped: false });
+  const setOccasion = (id) => store.updateDay({ occasion: id, variant: 0, shown: [], current: null });
 
   async function wear() {
     if (!main) return;
@@ -176,12 +144,10 @@ export function Today() {
   async function another(dislike = false) {
     if (!main) return;
     if (dislike) await store.learn({ type: 'dislike', ids: main.ids });
-    const fromAI = main.source === 'ai' && !day.current;
     await store.updateDay({
       shown: [...new Set([...(day.shown || []), main.key])],
       variant: (day.variant || 0) + 1,
       current: null,
-      aiSkipped: fromAI ? true : day.aiSkipped,
       liked: null,
     });
     if (dislike) store.toast('Compris, je te propose autre chose', { icon: 'refresh' });
@@ -205,7 +171,7 @@ export function Today() {
           if (p.role === 'dress' && picked) { slots.top = null; slots.bottom = null; }
         }
         const o = describeOutfit(ctx, slots, accessories);
-        await store.updateDay({ current: { ...toRecord(o), source: main.source === 'ai' ? 'ai-edit' : 'edit', title: '', why: '' } });
+        await store.updateDay({ current: { ...toRecord(o), source: 'edit', title: '', why: '' } });
         await store.learn({ type: 'swap', out: p.item.id, in: picked?.id || null, ids: o.ids });
       },
       onSkip: async () => {
@@ -244,7 +210,7 @@ export function Today() {
             ...OCCASIONS.map((o) => ({ value: o.id, label: o.label, icon: o.icon })),
           ]}
           value=${occasion}
-          onChange=${(v) => (v === '__day' ? openSheet('day', { onSaved: () => store.aiReady() && askAI() }) : setOccasion(v))}
+          onChange=${(v) => (v === '__day' ? openSheet('day') : setOccasion(v))}
         />
         ${day.events?.length
           ? html`<div class="chips scroll" style="margin-top:8px">${day.events.slice(0, 6).map((e) => html`<span class="tag"><${Icon} name="calendar" />${e.time ? e.time + ' · ' : ''}${e.title}</span>`)}</div>`
@@ -262,14 +228,12 @@ export function Today() {
               ctx=${ctx}
               worn=${worn}
               liked=${day.liked === main.key}
-              aiBusy=${aiBusy}
               onPiece=${onPiece}
               onWear=${wear}
               onUnwear=${unwear}
               onLike=${like}
               onAnother=${() => another(false)}
               onDislike=${() => another(true)}
-              onAskAI=${askAI}
             />`}
 
       ${main && ideas.length && !worn
@@ -280,7 +244,7 @@ export function Today() {
                 (o) => html`<button class="idea card tight" onClick=${() => store.updateDay({ current: toRecord(o), liked: null })}>
                   <${OutfitBoard} outfit=${o} mini />
                   <div class="idea-title">${o.title || localTitle(o, ctx)}</div>
-                  <div class="idea-sub">${o.source === 'ai' ? 'Proposée par Claude' : o.harmony?.label || ''}</div>
+                  <div class="idea-sub">${o.harmony?.label || ''}</div>
                 </button>`,
               )}
             </div>
@@ -292,20 +256,17 @@ export function Today() {
   </main>`;
 }
 
-function OutfitCard({ main, ctx, worn, liked, aiBusy, onPiece, onWear, onUnwear, onLike, onAnother, onDislike, onAskAI }) {
-  const st = store.getState();
-  const isAI = main.source === 'ai' || main.source === 'ai-edit';
+function OutfitCard({ main, ctx, worn, liked, onPiece, onWear, onUnwear, onLike, onAnother, onDislike }) {
   const title = main.title || localTitle(main, ctx);
   return html`<article class="card outfit-card">
     <div class="outfit-top">
       <h2>${worn ? 'Ta tenue du jour · portée' : 'Ta tenue du jour'}</h2>
-      ${isAI ? html`<span class="ai-badge"><${Icon} name="sparkles" />Claude</span>` : html`<span class="tag">${OCC[ctx.occasion]?.label || ''}</span>`}
+      <span class="tag">${OCC[ctx.occasion]?.label || ''}</span>
     </div>
     <${OutfitBoard} outfit=${main} onPiece=${onPiece} />
     ${worn ? null : html`<p class="caption center" style="margin:8px 0 0"><${Icon} name="shuffle" style="width:13px;height:13px;vertical-align:-2px" /> Touche une pièce pour l'échanger</p>`}
     <h3 class="outfit-title">${title}</h3>
     ${main.why ? html`<p class="outfit-why">${main.why}</p>` : null}
-    ${aiBusy ? html`<div class="thinking"><span class="orb-mini"></span>Claude compose ta tenue…</div>` : null}
     <ul class="reasons">
       ${(main.reasons || []).map((r) => html`<li><${Icon} name=${r.icon === 'occasion' ? 'checkCircle' : r.icon} />${r.text}</li>`)}
     </ul>
@@ -328,11 +289,8 @@ function OutfitCard({ main, ctx, worn, liked, aiBusy, onPiece, onWear, onUnwear,
           <button class=${'btn icon' + (liked ? ' soft' : '')} onClick=${onLike} aria-label="J'aime"><${Icon} name=${liked ? 'heartFill' : 'heart'} /></button>
           <button class="btn primary" onClick=${onWear}><${Icon} name="check" />Je la porte</button>
         </div>
-        <div class="row between" style="margin-top:12px;padding:0 4px">
+        <div class="row" style="margin-top:12px;justify-content:center">
           <button class="btn ghost small" onClick=${onDislike}><${Icon} name="xmark" />Pas pour moi</button>
-          <button class="btn ghost small" onClick=${onAskAI} disabled=${aiBusy}>
-            <${Icon} name="sparkles" />${st.settings.ai.enabled && st.settings.ai.apiKey ? (isAI ? 'Relancer Claude' : 'Demander à Claude') : 'Activer Claude'}
-          </button>
         </div>`}
   </article>`;
 }
@@ -449,7 +407,7 @@ export function DaySheet({ id, closing, onSaved }) {
   const save = async () => {
     rec?.stop();
     const occasions = detectOccasions(note);
-    await store.updateDay({ note: note.trim(), occasion: occ, variant: 0, shown: [], current: null, ai: null, aiSkipped: false });
+    await store.updateDay({ note: note.trim(), occasion: occ, variant: 0, shown: [], current: null });
     closeSheet(id);
     store.toast(occasions.length || occ ? `Compris : ${OCC[occ || dominantOccasion(occasions)].label.toLowerCase()}` : 'Journée notée');
     onSaved?.();

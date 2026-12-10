@@ -164,13 +164,9 @@ export const BASE_QUESTIONS = [
   { key: 'extra', q: 'Autre chose à savoir ? Elle gratte, se froisse, taille petit ?' },
 ];
 
-/** Questions de l'IA complétées par les indispensables (note d'amour et remarques). */
-export function buildQuestions(aiQuestions) {
-  if (!aiQuestions?.length) return BASE_QUESTIONS;
-  const qs = aiQuestions.slice(0, 4).map((q, i) => ({ key: 'ai' + i, q }));
-  qs.push(BASE_QUESTIONS.find((q) => q.key === 'rating'));
-  qs.push(BASE_QUESTIONS.find((q) => q.key === 'extra'));
-  return qs;
+/** Les questions du questionnaire vocal. */
+export function buildQuestions() {
+  return BASE_QUESTIONS;
 }
 
 const NUMBERS = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5 };
