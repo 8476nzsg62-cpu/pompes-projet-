@@ -9,7 +9,8 @@ import { formatShortDate, parseDayKey, isStandalone, isIOS } from '../core/util.
 import { enablePush, sendTest, notifierStatus, requestPermission, syncNotifier, wakeLink, NOTIFIER_DEPLOY_URL } from '../core/notify.js';
 import * as idb from '../core/idb.js';
 import * as store from '../core/store.js';
-import { embellishItem } from './wardrobe.js';
+import { embellishItem, makeIso } from './wardrobe.js';
+import { isoSpecFor } from '../core/iso.js';
 
 export function Profile() {
   const st = useStore();
@@ -324,6 +325,24 @@ export function CutoutSheet({ id, closing }) {
   const st = useStore();
   const [prog, setProg] = useState(null);
   const todo = st.items.filter((i) => i.cutout && !i.studio);
+  const todo3d = st.items.filter((i) => !i.iso && isoSpecFor(i));
+  const [prog3d, setProg3d] = useState(null);
+  const run3d = async () => {
+    const list = todo3d.slice();
+    let done = 0;
+    setProg3d({ done, total: list.length });
+    for (const it of list) {
+      try {
+        await makeIso(it);
+      } catch (e) {
+        console.warn(e);
+      }
+      setProg3d({ done: ++done, total: list.length });
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    setProg3d(null);
+    store.toast(list.length > 1 ? `${list.length} modèles 3D créés` : 'Modèle 3D créé', { icon: 'cube' });
+  };
   const runAll = async () => {
     const list = todo.slice();
     let done = 0;
@@ -351,6 +370,18 @@ export function CutoutSheet({ id, closing }) {
       ${st.settings.cutout === o.value ? html`<${Icon} name="check" style="width:20px;height:20px;color:var(--accent)" />` : null}
     </button>`)}</div>
     <p class="group-foot">Sur iPhone, le meilleur détourage reste celui de Photos : appui long sur le vêtement › Partager › enregistrer, puis importer l'image ici. Il est conservé tel quel.</p>
+    <h3 class="group-title" style="margin-top:22px">Modèles 3D</h3>
+    <div class="card">
+      <p style="margin:0 0 12px;line-height:1.45">Chaque vêtement est reconstruit en 3D, déplié, avec ses couleurs et ses détails (col, fermeture, poches). Les chaussures et accessoires gardent leur photo.</p>
+      <${Segmented} options=${[{ value: '3d', label: 'Modèle 3D' }, { value: 'photo', label: 'Photo' }]} value=${st.settings.visual || '3d'} onChange=${(v) => store.updateSettings({ visual: v })} />
+      <div style="margin-top:12px">
+        ${prog3d
+          ? html`<div class="row" style="gap:8px"><${Spinner} />Création ${prog3d.done} / ${prog3d.total}…</div>`
+          : todo3d.length
+            ? html`<button class="btn soft block" onClick=${run3d}><${Icon} name="cube" />${todo3d.length > 1 ? `Créer ${todo3d.length} modèles 3D` : 'Créer le modèle 3D manquant'}</button>`
+            : html`<p class="footnote" style="margin:0">Toutes tes pièces compatibles ont leur modèle 3D.</p>`}
+      </div>
+    </div>
     <h3 class="group-title" style="margin-top:22px">Retouche studio</h3>
     <div class="card">
       <p style="margin:0 0 12px;line-height:1.45">Bords nettoyés, grain lissé, tissu plus net et plus de relief, sans changer la couleur. Appliquée automatiquement aux nouvelles photos.</p>

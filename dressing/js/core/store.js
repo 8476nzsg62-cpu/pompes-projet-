@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS = {
   notifier: { url: '', ownerKey: '', enabled: false, ical: '', useAlarm: false },
   voice: { speak: true, voiceURI: '', rate: 1 },
   cutout: 'local', // 'local' (gratuit, hors ligne) | 'ai' (modèle de détourage téléchargé) | 'none'
+  visual: '3d', // affichage des pièces : '3d' (modèle 3D quand il existe) | 'photo'
 };
 
 export const DEFAULT_PROFILE = {
@@ -186,7 +187,7 @@ export async function saveItem(item) {
 export async function deleteItem(id) {
   const it = state.items.find((i) => i.id === id);
   await safe(() => idb.del('items', id));
-  if (it) for (const img of new Set([it.photo, it.cutout, it.thumb, it.label, ...(it.labels || [])])) if (img) await safe(() => idb.deleteImage(img));
+  if (it) for (const img of new Set([it.photo, it.cutout, it.thumb, it.iso, it.isoThumb, it.label, ...(it.labels || [])])) if (img) await safe(() => idb.deleteImage(img));
   state.items = state.items.filter((i) => i.id !== id);
   emit();
 }
