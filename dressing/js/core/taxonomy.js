@@ -84,6 +84,7 @@ export const TYPES = {
   'Escarpins': { cat: 'shoes', warmth: 1, formality: 5, shape: 'heel' },
   'Sandales': { cat: 'shoes', warmth: 0, formality: 1, shape: 'sandal' },
   'Espadrilles': { cat: 'shoes', warmth: 0, formality: 2, shape: 'loafer' },
+  'Claquettes': { cat: 'shoes', warmth: 0, formality: 1, shape: 'sandal' },
   // Accessoires
   'Écharpe': { cat: 'accessory', warmth: 1, formality: 2, shape: 'scarf', cold: true },
   'Bonnet': { cat: 'accessory', warmth: 1, formality: 1, shape: 'beanie', cold: true },
@@ -96,6 +97,13 @@ export const TYPES = {
   'Sac': { cat: 'accessory', warmth: 0, formality: 3, shape: 'bag' },
   'Sac à dos': { cat: 'accessory', warmth: 0, formality: 1, shape: 'backpack' },
   'Cravate': { cat: 'accessory', warmth: 0, formality: 5, shape: 'tie' },
+  'Nœud papillon': { cat: 'accessory', warmth: 0, formality: 5, shape: 'tie' },
+  'Sacoche': { cat: 'accessory', warmth: 0, formality: 2, shape: 'bag' },
+  'Chaîne': { cat: 'accessory', warmth: 0, formality: 2, shape: 'jewel' },
+  'Bracelet': { cat: 'accessory', warmth: 0, formality: 2, shape: 'jewel' },
+  'Bague': { cat: 'accessory', warmth: 0, formality: 3, shape: 'jewel' },
+  'Chevalière': { cat: 'accessory', warmth: 0, formality: 3, shape: 'jewel' },
+  "Boucles d'oreilles": { cat: 'accessory', warmth: 0, formality: 2, shape: 'jewel' },
   'Bijou': { cat: 'accessory', warmth: 0, formality: 3, shape: 'jewel' },
 };
 

@@ -19,7 +19,7 @@ const ribs = (x0, x1, y0, y1, step = 4) => {
   return d;
 };
 
-export const SHAPES = {
+const SHAPES = {
   tshirt: { b: [TEE], d: ['M40 15.5 Q50 23 60 15.5', 'M31 84 L69 84'] },
   longsleeve: { b: [LONG_SLEEVE], d: ['M40 15.5 Q50 23 60 15.5', 'M82 70.5 L92 69', 'M18 70.5 L8 69'] },
   tank: { b: ['M38 9 L44 9 Q46 22 50 22 Q54 22 56 9 L62 9 Q63 24 70 30 L70 87 Q70 90 67 90 L33 90 Q30 90 30 87 L30 30 Q37 24 38 9 Z'], d: ['M31 85 L69 85'] },
@@ -111,7 +111,7 @@ export const SHAPES = {
   jewel: { d: [], b: ['M50 62 L58 72 L50 86 L42 72 Z'], line: ['M22 16 Q50 74 78 16'] },
 };
 
-export const ALIAS = { blouse: 'shirt', leggings: 'joggers' };
+const ALIAS = { blouse: 'shirt', leggings: 'joggers' };
 
 let counter = 0;
 
