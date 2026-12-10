@@ -3,7 +3,7 @@
 // Tout est dessiné sur l'appareil, sans téléchargement.
 
 import { TYPES } from './taxonomy.js';
-import { SHAPES as PROFILES, ALIAS } from '../ui/garments.js';
+import { MESH_OF_TYPE } from './mesh-types.js';
 
 // Vue 3/4 douce (20°) : plus « produit » qu'une isométrie stricte à 30°.
 const ANG = (20 * Math.PI) / 180;
@@ -57,38 +57,12 @@ const SHAPE_SPEC = {
   shorts: { kind: 'bottom', waist: 'trouser', leg: 'straight', length: 520 },
 };
 
-// Chaussures, accessoires et autres formes : silhouette de profil (repère 100 × 100) extrudée
-// avec un volume arrondi. depth = épaisseur, taper = arrondi du dessus, pair = paire.
-const PROFILE_SPEC = {
-  shoes: { depth: 24, taper: 0.35, pair: true },
-  heel: { depth: 22, taper: 0.25, pair: true },
-  sandal: { depth: 28, taper: 0.15, pair: true },
-  tallboot: { depth: 26, taper: 0.2, pair: true },
-  cap: { depth: 46, taper: 0.45 },
-  beanie: { depth: 40, taper: 0.45 },
-  hat: { depth: 44, taper: 0.35 },
-  bag: { depth: 20, taper: 0.12 },
-  backpack: { depth: 26, taper: 0.2 },
-  watch: { depth: 7, taper: 0.1 },
-  belt: { depth: 3, taper: 0 },
-  tie: { depth: 2.5, taper: 0 },
-  scarf: { depth: 5, taper: 0.1 },
-  gloves: { depth: 8, taper: 0.2 },
-  sunglasses: { depth: 3, taper: 0 },
-  jewel: { depth: 2, taper: 0 },
-};
-
-function profileSpec(shape, cat) {
-  const name = ALIAS[shape] || shape;
-  if (!PROFILES[name]) return null;
-  const conf = PROFILE_SPEC[name] || (cat === 'shoes' ? PROFILE_SPEC.shoes : { depth: 3, taper: 0 });
-  return { kind: 'profile', shape: name, ...conf };
-}
-
 /** Spécification du modèle d'une pièce (type + couleurs + réglages enregistrés). Null si non géré. */
 export function isoSpecFor(item) {
   const shape = TYPES[item?.type]?.shape;
-  const base = SHAPE_SPEC[shape] || profileSpec(shape, TYPES[item?.type]?.cat);
+  const model = MESH_OF_TYPE[item?.type];
+  if (model && !item?.isoSpec) return { kind: 'mesh', model, color: item?.colors?.[0]?.hex || '#8e8e93', color2: item?.colors?.[1]?.hex || null, leather: /Cuir/i.test(item?.material || ''), suede: /Daim/i.test(item?.material || '') };
+  const base = SHAPE_SPEC[shape];
   if (!base && !item?.isoSpec) return null;
   const colors = item?.colors || [];
   const spec = { color: colors[0]?.hex || '#8e8e93', ...base };
@@ -689,7 +663,7 @@ function volume(g, part, geo, sp) {
 export function renderIso(item, { size = 1024 } = {}) {
   const sp = isoSpecFor(item);
   if (!sp) return null;
-  if (sp.kind === 'profile') return renderProfile(sp, size);
+  if (sp.kind === 'mesh') return null; // rendu WebGL asynchrone : voir isoBlobs
   const geo = sp.kind === 'bottom' ? buildBottom(sp) : buildTop(sp);
   const shapes = [...(geo.hood ? [geo.hood] : []), ...geo.parts.map((p) => p.shape)];
   const pts = shapes.flatMap((s) => s.pts);
@@ -806,177 +780,12 @@ export function renderIso(item, { size = 1024 } = {}) {
   return c;
 }
 
-/* ---------------- Chaussures & accessoires ---------------- */
-
-function renderProfile(sp, size) {
-  const def = PROFILES[sp.shape];
-  const hex = sp.color;
-  const l = lum(hex);
-  const P = (list) => (list || []).map((d) => new Path2D(d));
-  const layers = {
-    line: P(def.line),
-    s: P(def.s),
-    b: P(def.b),
-    w: P(def.w),
-    k: P(def.k),
-    d: P(def.d),
-  };
-  const ty = def.t ? Number((def.t.match(/translate\(\s*[-\d.]+\s+([-\d.]+)/) || [])[1] || 0) : 0;
-  const solid = [...layers.s, ...layers.b, ...layers.w, ...layers.k];
-  const sole = sp.soleColor || (l > 0.86 ? '#e4e2dc' : '#f4f2ed');
-  const dark = sp.darkColor || (l < 0.2 ? '#3c3c42' : tone(hex, -0.5));
-
-  // Boîte englobante approximative : on rend la silhouette une fois hors champ pour la mesurer.
-  const probe = document.createElement('canvas');
-  probe.width = probe.height = 200;
-  const pg = probe.getContext('2d', { willReadFrequently: true });
-  pg.translate(50, 50 + ty);
-  pg.fillStyle = '#000';
-  for (const p of solid) pg.fill(p);
-  pg.lineWidth = 3.2;
-  for (const p of layers.line) pg.stroke(p);
-  const data = pg.getImageData(0, 0, 200, 200).data;
-  let x0 = 200, y0 = 200, x1 = 0, y1 = 0;
-  for (let y = 0; y < 200; y++) for (let x = 0; x < 200; x++) if (data[(y * 200 + x) * 4 + 3] > 20) {
-    if (x < x0) x0 = x;
-    if (x > x1) x1 = x;
-    if (y < y0) y0 = y;
-    if (y > y1) y1 = y;
-  }
-  x0 -= 50; x1 -= 50; y0 -= 50; y1 -= 50;
-  if (x1 < x0) { x0 = 0; x1 = 100; y0 = 0; y1 = 100; }
-
-  const depth = sp.depth;
-  const gap = sp.pair ? depth * 0.35 : 0;
-  const shift = sp.pair ? -(x1 - x0) * 0.1 : 0; // la chaussure arrière est un peu en retrait
-  const total = sp.pair ? depth * 2 + gap : depth;
-  const proj = (x, y, d) => [A * x + A * d, B * x + y - B * d];
-  const pts = [];
-  for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) {
-    pts.push(proj(x, y, 0), proj(x, y, total), proj(x + shift, y, total));
-  }
-  const px = pts.map((p) => p[0]), py = pts.map((p) => p[1]);
-  const bx0 = Math.min(...px), bx1 = Math.max(...px), by0 = Math.min(...py), by1 = Math.max(...py) + 6;
-  const margin = size * 0.1;
-  const s = Math.min((size - 2 * margin) / (bx1 - bx0), (size - 2 * margin) / (by1 - by0));
-  const ox = (size - (bx1 - bx0) * s) / 2 - bx0 * s;
-  const oy = (size - (by1 - by0) * s) / 2 - by0 * s;
-
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const g = c.getContext('2d');
-  // Repère d'un plan situé à la profondeur d, silhouette resserrée vers le haut (volume arrondi).
-  const plane = (d, dx, t) => {
-    const k = 1 - sp.taper * t * t; // hauteur relative
-    const kx = 1 - 0.05 * t * t;
-    const cx = (x0 + x1) / 2;
-    g.setTransform(s * A * kx, s * B * kx, 0, s * k, ox + (A * (d + cx * (1 - kx) + dx)) * s, oy + (B * (cx * (1 - kx) + dx) - B * d + y1 * (1 - k)) * s);
-    g.translate(0, ty * 1);
-  };
-
-  // ombre au sol
-  g.save();
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.filter = `blur(${Math.round(size * 0.022)}px)`;
-  g.fillStyle = 'rgba(0,0,0,0.2)';
-  const F = (x, d) => { const [a, b] = proj(x, y1 + 1.5, d); return [ox + a * s, oy + b * s]; };
-  const fp = [F(x0 + 4, -2), F(x1 - 2, -2), F(x1 - 2 + shift, total + 2), F(x0 + 4 + shift, total + 2)];
-  g.beginPath();
-  fp.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-  g.closePath();
-  g.fill();
-  g.restore();
-
-  const drawOne = (d0, dx) => {
-    // épaisseur : plans successifs de l'arrière vers l'avant
-    const steps = Math.max(2, Math.ceil(depth * s * 0.8));
-    for (let i = steps; i >= 1; i--) {
-      const d = (depth * i) / steps;
-      plane(d0 + d, dx, d / depth);
-      const sh = -0.22 - 0.12 * (d / depth);
-      g.fillStyle = tone(sole, -0.12 - 0.06 * (d / depth));
-      for (const p of layers.s) g.fill(p);
-      g.fillStyle = tone(hex, sh);
-      for (const p of layers.b) g.fill(p);
-      g.fillStyle = tone(sole, sh * 0.4);
-      for (const p of layers.w) g.fill(p);
-      g.fillStyle = dark;
-      for (const p of layers.k) g.fill(p);
-      if (layers.line.length) {
-        g.lineWidth = 3.2;
-        g.strokeStyle = tone(hex, sh);
-        for (const p of layers.line) g.stroke(p);
-      }
-    }
-    // face visible (côté extérieur)
-    plane(d0, dx, 0);
-    g.lineJoin = 'round';
-    g.lineCap = 'round';
-    if (layers.line.length) {
-      g.lineWidth = 3.2;
-      g.strokeStyle = hex;
-      for (const p of layers.line) g.stroke(p);
-    }
-    for (const p of layers.s) {
-      g.fillStyle = sole;
-      g.fill(p);
-      g.lineWidth = 0.6;
-      g.strokeStyle = tone(sole, -0.18);
-      g.stroke(p);
-    }
-    for (const p of layers.b) {
-      g.fillStyle = hex;
-      g.fill(p);
-      g.save();
-      g.clip(p);
-      const gr = g.createLinearGradient(x0, y0, x1 * 0.7, y1);
-      gr.addColorStop(0, 'rgba(255,255,255,0.22)');
-      gr.addColorStop(0.45, 'rgba(255,255,255,0)');
-      gr.addColorStop(1, `rgba(0,0,0,${l > 0.7 ? 0.1 : 0.18})`);
-      g.fillStyle = gr;
-      g.fillRect(x0 - 10, y0 - 10, x1 - x0 + 20, y1 - y0 + 20);
-      if (sp.finish === 'leather') {
-        const sh = g.createLinearGradient(x0, y0, x1, y1);
-        sh.addColorStop(0.25, 'rgba(255,255,255,0)');
-        sh.addColorStop(0.35, 'rgba(255,255,255,0.16)');
-        sh.addColorStop(0.45, 'rgba(255,255,255,0)');
-        g.fillStyle = sh;
-        g.fillRect(x0 - 10, y0 - 10, x1 - x0 + 20, y1 - y0 + 20);
-      }
-      g.restore();
-      g.lineWidth = 0.7;
-      g.strokeStyle = tone(hex, -0.25, 0.6);
-      g.stroke(p);
-    }
-    for (const p of layers.w) {
-      g.fillStyle = '#f6f6f3';
-      g.fill(p);
-      g.lineWidth = 0.6;
-      g.strokeStyle = tone(hex, -0.25, 0.5);
-      g.stroke(p);
-    }
-    for (const p of layers.k) {
-      g.fillStyle = dark;
-      g.fill(p);
-    }
-    g.lineWidth = 0.9;
-    g.strokeStyle = l < 0.28 ? 'rgba(255,255,255,0.28)' : l > 0.86 ? 'rgba(0,0,0,0.2)' : tone(hex, -0.38, 0.8);
-    for (const p of layers.d) g.stroke(p);
-    // liseré lumineux
-    g.lineWidth = 1.2;
-    g.strokeStyle = 'rgba(255,255,255,0.18)';
-    for (const p of layers.b) g.stroke(p);
-  };
-
-  if (sp.pair) drawOne(depth + gap, shift);
-  drawOne(0, 0);
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  return c;
-}
-
 /** Modèle 3D d'une pièce prêt à enregistrer : { display, thumb } en PNG/WebP, ou null. */
 export async function isoBlobs(item) {
-  const c = renderIso(item, { size: 1024 });
+  const sp = isoSpecFor(item);
+  let c = null;
+  if (sp?.kind === 'mesh') c = await (await import('./models3d.js')).renderMesh(sp, { size: 1024 });
+  else c = renderIso(item, { size: 1024 });
   if (!c) return null;
   const t = document.createElement('canvas');
   t.width = t.height = 360;

@@ -286,7 +286,7 @@ function pickAccessories(c, accessories, ctx, P, scores) {
       if (info.sun) {
         if (P.known && P.sunny && (P.uv >= 4 || P.t >= 20)) { s += 0.6; functional = true; } else s -= 1.2;
       }
-      if (a.type === 'Cravate') s += (OCC[ctx.occasion]?.target ?? 2) >= 4 ? 0.4 : -1.5;
+      if (a.type === 'Cravate' || a.type === 'Nœud papillon') s += (OCC[ctx.occasion]?.target ?? 2) >= 4 ? 0.4 : -1.5;
       if (info.shape === 'belt') {
         if (!bottomShape || ['joggers', 'leggings', 'skirt', 'longskirt'].includes(bottomShape)) s -= 2;
         const bc = a.colors?.[0]?.name || '';
