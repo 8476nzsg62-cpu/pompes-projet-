@@ -167,11 +167,14 @@ export function useImage(id) {
   return url;
 }
 
-export const isPhoto = (item) => !!(item && (item.thumb || item.cutout) && !item.isCutout);
+/** La pièce s'affiche-t-elle en modèle 3D ? (mode : '3d' | 'photo' pour forcer) */
+export const show3d = (item, mode) => !!item?.iso && (mode ? mode === '3d' : getState().settings.visual !== 'photo');
+export const isPhoto = (item, mode) => !!(item && (item.thumb || item.cutout) && !item.isCutout) && !show3d(item, mode);
 
-/** Visuel d'une pièce : photo détourée, photo, ou illustration teintée. */
-export function ItemArt({ item, full = false }) {
-  const imgId = full ? item?.cutout || item?.thumb : item?.thumb || item?.cutout;
+/** Visuel d'une pièce : modèle 3D, photo détourée, photo, ou illustration teintée. */
+export function ItemArt({ item, full = false, mode }) {
+  const iso = show3d(item, mode);
+  const imgId = iso ? (full ? item.iso : item.isoThumb || item.iso) : full ? item?.cutout || item?.thumb : item?.thumb || item?.cutout;
   const url = useImage(imgId);
   const shape = typeInfo(item?.type, item?.category).shape;
   const hex = item?.colors?.[0]?.hex;

@@ -1,7 +1,7 @@
 // Ajout d'une pièce : photo → détourage & retouche → analyse → fiche. Et lecture d'étiquette.
 import { html, useState, useEffect, useMemo, useStore, openSheet, closeSheet, Sheet, Spinner, Field } from './kit.js';
 import { Icon } from './icons.js';
-import { ItemForm } from './wardrobe.js';
+import { ItemForm, makeIso } from './wardrobe.js';
 import { processPhoto, processLabel, toAIImage, rotateBlob } from '../core/image.js';
 import { analyzeGarment, readLabel } from '../core/ai.js';
 import { CAT, TYPES } from '../core/taxonomy.js';
@@ -161,6 +161,7 @@ export function AddItemSheet({ id, closing, initial }) {
       item.label = item.labels[0] || null;
       if (TYPES[item.type]) item.category = TYPES[item.type].cat;
       const saved = await store.saveItem(item);
+      makeIso(saved).catch((e) => console.warn('Modèle 3D', e));
       closeSheet(id);
       store.toast('Ajoutée à ton dressing', { icon: 'hanger' });
       if (thenQuiz) setTimeout(() => openSheet('quiz', { itemId: saved.id }), 380);

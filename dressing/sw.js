@@ -1,6 +1,6 @@
 // Service worker : fonctionnement hors ligne + notifications du matin.
 // Après une modification de l'app, change VERSION pour que tous les fichiers soient renouvelés.
-const VERSION = 'dressing-v9';
+const VERSION = 'dressing-v10';
 const SHELL = [
   './',
   'index.html',
@@ -10,7 +10,7 @@ const SHELL = [
   'js/vendor/preact-htm.js',
   'js/core/util.js', 'js/core/idb.js', 'js/core/taxonomy.js', 'js/core/colors.js', 'js/core/weather.js',
   'js/core/engine.js', 'js/core/demo.js', 'js/core/profile.js', 'js/core/shopping.js', 'js/core/store.js',
-  'js/core/ai.js', 'js/core/voice.js', 'js/core/image.js', 'js/core/ics.js', 'js/core/notify.js',
+  'js/core/ai.js', 'js/core/voice.js', 'js/core/image.js', 'js/core/ics.js', 'js/core/notify.js', 'js/core/iso.js',
   'js/ui/app.js', 'js/ui/kit.js', 'js/ui/icons.js', 'js/ui/garments.js', 'js/ui/outfit.js', 'js/ui/today.js',
   'js/ui/wardrobe.js', 'js/ui/add.js', 'js/ui/quiz.js', 'js/ui/shop.js', 'js/ui/profile.js', 'js/ui/onboarding.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',

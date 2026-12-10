@@ -1,5 +1,5 @@
 // Onglet « Dressing », fiche d'une pièce et formulaire d'édition.
-import { html, useState, useEffect, useMemo, useRef, useStore, openSheet, closeSheet, Sheet, Chips, ItemArt, isPhoto, Empty, Scale, Stars, Swatches, Field, Switch, Meter, askConfirm } from './kit.js';
+import { html, useState, useEffect, useMemo, useRef, useStore, openSheet, closeSheet, Sheet, Chips, ItemArt, isPhoto, show3d, Spinner, Empty, Scale, Stars, Swatches, Field, Switch, Meter, askConfirm } from './kit.js';
 import { Icon } from './icons.js';
 import { OutfitBoard, toRecord, localTitle } from './outfit.js';
 import { useTodayContext } from './today.js';
@@ -9,6 +9,7 @@ import { colorInfo, colorsLabel } from '../core/colors.js';
 import { agoLabel, normalize, capitalize, formatPrice } from '../core/util.js';
 import * as store from '../core/store.js';
 import { rotateBlob, studioBlob } from '../core/image.js';
+import { isoBlobs, isoSpecFor } from '../core/iso.js';
 
 const SORTS = [
   { value: 'recent', label: 'Récentes' },
@@ -98,7 +99,7 @@ function ItemCard({ item, index, count }) {
 
 let orientationGranted = false;
 
-function Relief({ item }) {
+function Relief({ item, mode, onMode }) {
   const ref = useRef(null);
   const [live, setLive] = useState(false);
   const [needPerm, setNeedPerm] = useState(typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function' && !orientationGranted);
@@ -142,11 +143,14 @@ function Relief({ item }) {
     }
   };
   return html`<div class="relief">
-    <div ref=${ref} class=${'relief-card' + (isPhoto(item) ? ' photo' : '') + (live ? ' live' : '')} onPointerMove=${onMove} onPointerLeave=${onLeave}>
-      <${ItemArt} item=${item} full />
+    <div ref=${ref} class=${'relief-card' + (isPhoto(item, mode) ? ' photo' : '') + (live ? ' live' : '')} onPointerMove=${onMove} onPointerLeave=${onLeave}>
+      <${ItemArt} item=${item} full mode=${mode} />
       <div class="sheen"></div>
     </div>
-    <${RotateButton} item=${item} />
+    ${!show3d(item, mode) ? html`<${RotateButton} item=${item} />` : null}
+    ${item.iso && (item.cutout || item.thumb)
+      ? html`<button class="view-btn chip glass small" onClick=${() => onMode(show3d(item, mode) ? 'photo' : '3d')}>${show3d(item, mode) ? 'Photo' : '3D'}</button>`
+      : null}
     ${needPerm ? html`<div class="relief-hint"><button class="btn small soft" onClick=${ask}><${Icon} name="cube" />Activer le relief (inclinaison)</button></div>` : null}
   </div>`;
 }
@@ -166,6 +170,18 @@ async function rotateItemPhotos(item) {
   const cur = store.getState().items.find((i) => i.id === item.id) || item;
   await store.saveItem({ ...cur, ...patch });
   for (const id of old) await store.deleteImage(id);
+}
+
+/** Crée (ou recrée) le modèle 3D d'une pièce. Renvoie false si son type n'en a pas. */
+export async function makeIso(item) {
+  if (!isoSpecFor(item)) return false;
+  const res = await isoBlobs(item);
+  if (!res) return false;
+  const cur = store.getState().items.find((i) => i.id === item.id) || item;
+  const patch = { iso: await store.saveImage(res.display), isoThumb: await store.saveImage(res.thumb) };
+  await store.saveItem({ ...cur, ...patch });
+  for (const id of [cur.iso, cur.isoThumb]) if (id) await store.deleteImage(id);
+  return true;
 }
 
 /** Applique la retouche studio à une pièce déjà enregistrée (une seule fois). */
@@ -208,6 +224,22 @@ export function ItemSheet({ id, closing, itemId }) {
   const last = useMemo(() => lastWornMap(st.outfits), [st.outfits]);
   const [showIdeas, setShowIdeas] = useState(false);
   const [beautifying, setBeautifying] = useState(false);
+  const [mode, setMode] = useState(null);
+  const [making, setMaking] = useState(false);
+  const make3d = async () => {
+    if (making) return;
+    setMaking(true);
+    try {
+      if (await makeIso(it)) {
+        setMode('3d');
+        store.toast('Modèle 3D créé', { icon: 'cube' });
+      }
+    } catch (e) {
+      store.toast('Modèle 3D impossible', { tone: 'bad', icon: 'info' });
+    } finally {
+      setMaking(false);
+    }
+  };
   const beautify = async () => {
     if (beautifying) return;
     setBeautifying(true);
@@ -239,7 +271,7 @@ export function ItemSheet({ id, closing, itemId }) {
   };
   return html`<${Sheet} id=${id} closing=${closing} title=${CAT[it.category]?.one || 'Pièce'} full
     left=${html`<button class="btn ghost small" onClick=${() => openSheet('edit', { itemId: it.id })}>Modifier</button>`}>
-    <${Relief} item=${it} />
+    <${Relief} item=${it} mode=${mode} onMode=${setMode} />
     <h2 class="item-title">${it.name || it.type}</h2>
     <p class="muted" style="margin:4px 0 0">${[it.brand, it.type, colorsLabel(it.colors)].filter(Boolean).join(' · ')}</p>
     <div class="stats">
@@ -291,6 +323,7 @@ export function ItemSheet({ id, closing, itemId }) {
     </section>
 
     <div class="group" style="margin-top:22px">
+      ${!it.iso && isoSpecFor(it) ? html`<${CellBtn} icon="cube" color="#0a84ff" label=${making ? 'Création du modèle 3D…' : 'Créer le modèle 3D'} onClick=${make3d} />` : null}
       ${it.cutout && !it.studio ? html`<${CellBtn} icon="wand" color="#af52de" label=${beautifying ? 'Retouche en cours…' : 'Embellir la photo'} onClick=${beautify} />` : null}
       <${CellBtn} icon="tag" color="#ff9500" label="Scanner l'étiquette" onClick=${() => openSheet('label', { itemId: it.id })} />
       <${CellBtn} icon="washer" color="#5ac8fa" label=${laundry ? 'Sortie du lavage' : 'Mettre au lavage'} onClick=${() => store.setItemStatus(it.id, laundry ? 'active' : 'laundry')} />
@@ -364,7 +397,9 @@ export function EditItemSheet({ id, closing, itemId }) {
   const [draft, setDraft] = useState(orig ? { ...orig } : null);
   if (!draft) return html`<${Sheet} id=${id} closing=${closing} title="Modifier"><p class="muted">Pièce introuvable.</p><//>`;
   const save = async () => {
-    await store.saveItem({ ...draft, name: draft.name.trim() || draft.type || CAT[draft.category]?.one });
+    const saved = await store.saveItem({ ...draft, name: draft.name.trim() || draft.type || CAT[draft.category]?.one });
+    const look = (x) => JSON.stringify([x.type, x.colors, x.pattern, x.material]);
+    if (orig.iso && look(orig) !== look(saved)) makeIso(saved).catch(() => {});
     closeSheet(id);
     store.toast('Modifications enregistrées');
   };
