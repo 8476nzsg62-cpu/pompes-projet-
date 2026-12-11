@@ -120,6 +120,7 @@ export function typeInfo(type, cat) {
 export const OCCASIONS = [
   { id: 'casual', label: 'Décontracté', icon: 'leaf', lo: 1, hi: 3, target: 2 },
   { id: 'work', label: 'Bureau', icon: 'briefcase', lo: 2, hi: 4, target: 3 },
+  { id: 'school', label: 'Cours', icon: 'book', lo: 1, hi: 3, target: 2.2 },
   { id: 'meeting', label: 'Réunion importante', icon: 'star', lo: 3, hi: 5, target: 4 },
   { id: 'date', label: 'Rendez-vous', icon: 'heart', lo: 2, hi: 4, target: 3.2 },
   { id: 'evening', label: 'Soirée', icon: 'moon', lo: 3, hi: 5, target: 3.6 },
@@ -150,6 +151,22 @@ export function suggestOccasions(item) {
   // Un vêtement de pluie ou très chaud sert aussi bien au bureau qu'en week-end.
   if (cat === 'outer' && (info.rain || (item?.warmth || info.warmth) >= 4)) out.push('casual', 'work');
   return [...new Set(out)];
+}
+
+// Version de la liste des occasions : 2 = ajout de « Cours ».
+export const OCC_V = 2;
+
+/** Pièce sans occasion : on les remplit automatiquement (sans toucher à celles choisies). */
+export function withOccasions(it) {
+  if (!it.type) return it;
+  if (!it.occasions?.length && it.occasionsAuto !== false) return { ...it, occasions: suggestOccasions(it), occasionsAuto: true, occV: OCC_V };
+  if ((it.occV || 1) >= OCC_V) return it;
+  // Pièce enregistrée avant « Cours » : automatique, on recalcule ; choisie à la main, on ajoute « Cours »
+  // là où elle allait déjà en décontracté ou au bureau (et seulement si son élégance s'y prête).
+  if (it.occasionsAuto === true) return { ...it, occasions: suggestOccasions(it), occV: OCC_V };
+  const fits = suggestOccasions(it).includes('school');
+  const add = fits && !it.occasions.includes('school') && it.occasions.some((o) => o === 'casual' || o === 'work');
+  return { ...it, occasions: add ? [...it.occasions, 'school'] : it.occasions, occV: OCC_V };
 }
 
 export const STYLES = [
@@ -187,10 +204,11 @@ export function fearsRain(item) {
 const OCC_WORDS = [
   ['event', ['mariage', 'ceremonie', 'bapteme', 'gala', 'communion', 'enterrement', 'obseques', 'remise de diplome']],
   ['meeting', ['entretien', 'reunion importante', 'client', 'presentation', 'oral', 'jury', 'conference', 'board', 'comite', 'signature']],
-  ['sport', ['sport', 'salle', 'muscu', 'footing', 'running', 'courir', 'yoga', 'pilates', 'foot', 'tennis', 'velo', 'randonnee', 'rando', 'crossfit', 'pompes']],
+  ['sport', ['sport', 'salle', 'muscu', 'footing', 'running', 'courir', 'yoga', 'pilates', 'foot', 'tennis', 'velo', 'randonnee', 'rando', 'crossfit', 'pompes', 'escalade', 'boxe', 'danse', 'natation', 'piscine', 'judo', 'karate', 'badminton', 'padel', 'squash', 'golf', 'ski']],
   ['date', ['rencard', 'rendez-vous galant', 'premier rendez-vous', 'date', 'diner a deux', 'tete a tete', 'en amoureux']],
   ['evening', ['soiree', 'apero', 'aperitif', 'bar', 'diner', 'concert', 'anniversaire', 'fete', 'club', 'theatre', 'opera', 'vernissage']],
-  ['work', ['bureau', 'travail', 'boulot', 'taf', 'reunion', 'meeting', 'job', 'cours', 'fac', 'ecole', 'stage', 'teletravail']],
+  ['work', ['bureau', 'travail', 'boulot', 'taf', 'reunion', 'meeting', 'job', 'stage', 'teletravail']],
+  ['school', ['cours', 'fac', 'ecole', 'lycee', 'college', 'universite', 'univ', 'campus', 'amphi', 'classe', 'td', 'tp', 'partiel', 'examen', 'exam', 'controle', 'revision', 'prepa', 'iut', 'bts', 'etudes', 'bibliotheque']],
   ['travel', ['voyage', 'train', 'avion', 'aeroport', 'gare', 'road trip', 'valise']],
   ['home', ['maison', 'chez moi', 'canape', 'repos', 'glande', 'flemme']],
   ['casual', ['balade', 'courses', 'shopping', 'brunch', 'cafe', 'amis', 'promenade', 'marche', 'cine', 'cinema', 'musee', 'week-end', 'weekend', 'tous les jours', 'quotidien']],
@@ -201,14 +219,17 @@ const OCC_RE = OCC_WORDS.map(([id, words]) => [
   new RegExp('\\b(' + words.map((w) => w.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')).join('|') + ')s?\\b'),
 ]);
 
+// « cours de yoga », « cours de tennis » : c'est du sport, pas l'école.
+const SPORT_CLASS_RE = new RegExp("\\bcours (?:de |d'|du )(?:la |l')?(?=(?:" + OCC_WORDS.find(([id]) => id === 'sport')[1].join('|') + ')s?\\b)', 'g');
+
 export function detectOccasions(text) {
-  const t = (text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const t = (text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’]/g, "'").replace(SPORT_CLASS_RE, '');
   return OCC_RE.filter(([, re]) => re.test(t)).map(([id]) => id);
 }
 
 /** Choisit l'occasion qui guide la tenue quand la journée en combine plusieurs. */
 export function dominantOccasion(ids) {
-  const order = ['event', 'meeting', 'evening', 'date', 'work', 'travel', 'casual', 'sport', 'home'];
+  const order = ['event', 'meeting', 'evening', 'date', 'work', 'school', 'travel', 'casual', 'sport', 'home'];
   for (const o of order) if (ids.includes(o)) return o;
   return 'casual';
 }

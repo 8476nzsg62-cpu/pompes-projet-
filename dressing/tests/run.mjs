@@ -15,6 +15,7 @@ const R = await import(new URL('js/core/rating.js', here));
 const I = await import(new URL('js/core/ideas.js', here));
 const C = await import(new URL('js/core/compose.js', here));
 const { summarize } = await import(new URL('js/core/weather.js', here));
+const T = await import(new URL('js/core/taxonomy.js', here));
 
 let failed = 0;
 const check = (name, ok, detail = '') => {
@@ -307,6 +308,25 @@ check('Notifications : chiffrement conforme à la RFC 8291', W.b64url(out) === '
   check('Météo : demain résumé à part', w.tomorrow?.date === day('12') && w.tomorrow.rain && Math.round(w.tomorrow.dressTemp) <= 1 && !w.rain, JSON.stringify(w.tomorrow).slice(0, 160));
   const evening = summarize(data, new Date(2026, 11, 11, 21));
   check('Météo : le soir, la journée affichée est demain', evening.forTomorrow && evening.tomorrow.date === day('12'));
+}
+
+// Occasion « Cours »
+{
+  const dom = (t) => T.dominantOccasion(T.detectOccasions(t));
+  check('Cours : reconnus dans la journée', ['Cours de 8h à 12h', 'TD de maths puis TP', 'Partiel de droit', 'Amphi puis bibliothèque', 'Lycée', 'Fac'].every((t) => dom(t) === 'school'), ['Cours de 8h à 12h', 'TD de maths', 'Partiel', 'Lycée'].map(dom).join(','));
+  check('Cours : un cours de sport reste du sport', dom('Cours de yoga') === 'sport' && dom("Cours d'escalade") === 'sport' && dom('cours de tennis') === 'sport', [dom('Cours de yoga'), dom("Cours d'escalade")].join(','));
+  check('Cours : la soirée ou la réunion passent avant', dom('Soirée après les cours') === 'evening' && dom('Réunion importante puis fac') === 'meeting' && dom('Bureau') === 'work');
+  const auto = T.withOccasions({ type: 'Jean', formality: 2, occasions: ['casual', 'work', 'travel'], occasionsAuto: true });
+  const hand = T.withOccasions({ type: 'Chemise', formality: 3, occasions: ['casual', 'date'], occasionsAuto: false });
+  const evening = T.withOccasions({ type: 'Chemise', formality: 3, occasions: ['evening'], occasionsAuto: false });
+  const suit = T.withOccasions({ type: 'Pantalon de costume', formality: 5, occasions: ['meeting', 'event'] });
+  check('Cours : ajouté aux pièces déjà rangées', auto.occasions.includes('school') && hand.occasions.includes('school') && auto.occV === T.OCC_V && hand.occV === T.OCC_V, JSON.stringify([auto.occasions, hand.occasions]));
+  check('Cours : pas sur les pièces de soirée ou trop habillées', !evening.occasions.includes('school') && !suit.occasions.includes('school'));
+  const removed = T.withOccasions({ ...hand, occasions: ['casual', 'date'] });
+  check('Cours : retiré à la main, il ne revient pas', !removed.occasions.includes('school'));
+  const school = recommend({ ...base, weather: manualWeather('cool'), occasion: 'school' }, { count: 3 });
+  check('Cours : tenue complète, pas de tenue de cérémonie', school.length && school.every((o) => ['bottom', 'shoes'].every((c) => cats(o).includes(c)) && o.items.every((i) => (i.formality || 2) <= 4)), school.map((o) => o.items.map((i) => i.name).join(' + ')).join(' | '));
+  check('Cours : expliqué dans les raisons', school[0].reasons?.some((r) => /cours/.test(r.text)), JSON.stringify(school[0].reasons));
 }
 
 // Service : image de la tenue pour Raccourcis
