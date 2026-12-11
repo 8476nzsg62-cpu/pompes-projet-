@@ -8,6 +8,7 @@ const { eventsOn } = await import(new URL('js/core/ics.js', here));
 const { evaluatePurchase, wardrobeGaps } = await import(new URL('js/core/shopping.js', here));
 const W = await import(new URL('notifier/worker.js', here));
 const { styleAnalysis } = await import(new URL('js/core/style.js', here));
+const { parseRef, splitRefs } = await import(new URL('js/core/refs.js', here));
 
 let failed = 0;
 const check = (name, ok, detail = '') => {
@@ -45,6 +46,14 @@ check('Style : pas de chaussures habillées avec un jogging', sa({ top: tee, bot
 check('Style : chaussures marron et pantalon noir déconseillés', sa({ top: tee, bottom: P('Pantalon', 'bottom', 'Noir'), shoes: P('Derbies', 'shoes', 'Marron') }) < sa({ top: tee, bottom: P('Pantalon', 'bottom', 'Noir'), shoes: P('Derbies', 'shoes', 'Noir') }));
 check('Style : haut net + pantalon large mieux que tout ample', sa({ top: P('T-shirt', 'top', 'Blanc', { fit: 'Ajustée' }), bottom: P('Pantalon large', 'bottom', 'Gris') }) > sa({ top: P('Hoodie', 'top', 'Blanc', { fit: 'Oversize' }), bottom: P('Pantalon large', 'bottom', 'Gris', { fit: 'Oversize' }) }) + 0.3);
 check('Style : denim sur denim de même délavage évité', sa({ outer: P('Veste en jean', 'outer', 'Denim'), top: tee, bottom: P('Jean', 'bottom', 'Denim') }) < sa({ outer: P('Veste en jean', 'outer', 'Denim'), top: tee, bottom: P('Chino', 'bottom', 'Beige') }));
+
+// Ajout par référence
+const refs = splitRefs('New balance 2002r grise, Nike killshot 2 blanche avec le logo Nike bleu marine, derby noir en cuir, adidas gazelle grise avec lacet blanc').map(parseRef);
+check('Référence : 4 fiches reconnues', refs.length === 4 && refs.every((r) => r.ok), JSON.stringify(refs.map((r) => r.item?.name)));
+check('Référence : 2002R grise', refs[0].item.brand === 'New Balance' && refs[0].item.colors[0].name === 'Gris' && refs[0].item.mesh.model === 'runner');
+check('Référence : logo bleu marine sur la Killshot', refs[1].item.colors[0].name === 'Blanc' && refs[1].item.mesh.accentColor === refs[1].item.colors[1].hex && refs[1].item.colors[1].name === 'Marine');
+check('Référence : derbies noires en cuir', refs[2].item.type === 'Derbies' && refs[2].item.material === 'Cuir' && refs[2].item.colors[0].name === 'Noir', refs[2].item.name);
+check('Référence : lacets blancs sur la Gazelle', refs[3].item.colors.length === 1 && !!refs[3].item.mesh.laces && refs[3].item.mesh.accent === 'stripes');
 
 // Shopping
 const bold = evaluatePurchase({ type: 'Pantalon', category: 'bottom', colors: ['Fuchsia'], pattern: 'Imprimé' }, items, {});
