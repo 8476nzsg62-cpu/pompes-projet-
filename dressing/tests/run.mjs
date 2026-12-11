@@ -74,6 +74,10 @@ check('Référence : lacets blancs sur la Gazelle', refs[3].item.colors.length =
 const bold = evaluatePurchase({ type: 'Pantalon', category: 'bottom', colors: ['Fuchsia'], pattern: 'Imprimé' }, items, {});
 check('Achat audacieux hors palette : pas « Fonce »', bold.verdict !== 'Fonce', `${bold.score} ${bold.verdict}`);
 const dup = evaluatePurchase({ type: 'T-shirt', category: 'top', colors: ['Blanc'] }, items, {});
+const casualGaps = wardrobeGaps(items.filter((i) => i.category !== 'outer' || i.warmth >= 4), { likedStyles: ['Casual', 'Minimaliste'], occasions: ['casual', 'work'] });
+check('Conseils : pas de blazer pour un style décontracté', !casualGaps.some((g) => g.type === 'Blazer'), casualGaps.map((g) => g.title).join(', '));
+const smartGaps = wardrobeGaps(items.filter((i) => i.category !== 'outer' || i.warmth >= 4), { likedStyles: ['Business'], occasions: ['work', 'meeting'] });
+check('Conseils : blazer proposé à qui s’habille', smartGaps.some((g) => g.type === 'Blazer'), smartGaps.map((g) => g.title).join(', '));
 check('Doublon détecté', dup.redundant.some((i) => i.name === 'T-shirt blanc'));
 check('Manques : dressing minimal → chaussures', wardrobeGaps(items.filter((i) => i.category === 'top'), {}).some((g) => g.category === 'shoes'));
 
