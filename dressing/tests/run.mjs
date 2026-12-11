@@ -63,6 +63,8 @@ check('Référence : 4 fiches reconnues', refs.length === 4 && refs.every((r) =>
 check('Référence : 2002R grise', refs[0].item.brand === 'New Balance' && refs[0].item.colors[0].name === 'Gris' && refs[0].item.mesh.model === 'runner');
 check('Référence : logo bleu marine sur la Killshot', refs[1].item.colors[0].name === 'Blanc' && refs[1].item.mesh.accentColor === refs[1].item.colors[1].hex && refs[1].item.colors[1].name === 'Marine');
 check('Référence : derbies noires en cuir', refs[2].item.type === 'Derbies' && refs[2].item.material === 'Cuir' && refs[2].item.colors[0].name === 'Noir', refs[2].item.name);
+const pp = parseRef('New Balance 2002R Protection Pack Rain Cloud');
+check('Référence : coloris Protection Pack Rain Cloud', pp.item.name === 'New Balance 2002R Protection Pack Rain Cloud' && pp.item.mesh.layered && pp.item.colors[0].name === 'Gris', pp.item.name);
 check('Référence : lacets blancs sur la Gazelle', refs[3].item.colors.length === 1 && !!refs[3].item.mesh.laces && refs[3].item.mesh.accent === 'stripes');
 
 // Shopping

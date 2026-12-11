@@ -34,7 +34,10 @@ tes goûts. Elle apprend de chacun de tes choix.
   Killshot 2 blanche avec le logo bleu marine, derbies noires en cuir » et les fiches se
   créent d'un coup, avec un modèle 3D fidèle (semelle gomme, couleur du logo et des lacets,
   bandes, virgule…). Les modèles courants sont reconnus (2002R, 550, Killshot, Air Force 1,
-  Dunk, Gazelle, Samba, Stan Smith, Achilles, Chuck 70, Dr. Martens…).
+  Dunk, Gazelle, Samba, Stan Smith, Achilles, Chuck 70, Dr. Martens…) ainsi que des coloris
+  (Protection Pack, Rain Cloud, Phantom, Sea Salt…). Sur une fiche existante, « Préciser le
+  modèle exact » met à jour la fiche et son modèle 3D ; « Ajouter une photo » ajoute une
+  photo à une pièce créée sans.
 - **Questionnaire vocal** pour chaque pièce : l'app pose ses questions à voix haute et
   comprend tes réponses.
 - **Étiquette** : photographie-la (toutes les pages), les photos sont jointes à la fiche.

@@ -8,7 +8,7 @@ import { wearCountMap, lastWornMap, outfitsWithItem } from '../core/engine.js';
 import { colorInfo, colorsLabel } from '../core/colors.js';
 import { agoLabel, normalize, capitalize, formatPrice } from '../core/util.js';
 import * as store from '../core/store.js';
-import { rotateBlob, studioBlob } from '../core/image.js';
+import { rotateBlob, studioBlob, processPhoto } from '../core/image.js';
 import { isoBlobs, isoSpecFor, ISO_VERSION } from '../core/iso.js';
 
 const SORTS = [
@@ -264,6 +264,24 @@ export function ItemSheet({ id, closing, itemId }) {
       setBeautifying(false);
     }
   };
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const addPhoto = async (file) => {
+    if (!file || photoBusy) return;
+    setPhotoBusy(true);
+    try {
+      const res = await processPhoto(file, { mode: st.settings.cutout });
+      const cur = store.getState().items.find((i) => i.id === itemId) || it;
+      const patch = { photo: await store.saveImage(res.original), cutout: await store.saveImage(res.display), thumb: await store.saveImage(res.thumb), isCutout: !!res.cutout, studio: true };
+      if (!cur.colors?.length) patch.colors = res.colors.map(({ name, hex }) => ({ name, hex }));
+      await store.saveItem({ ...cur, ...patch });
+      setMode('photo');
+      store.toast('Photo ajoutée à la fiche', { icon: 'photo' });
+    } catch (e) {
+      store.toast('Impossible de lire cette photo', { tone: 'bad', icon: 'info' });
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
   const ideas = useMemo(() => (showIdeas && it ? outfitsWithItem({ ...ctx, exclude: [] }, it, 3) : []), [showIdeas, it, ctx]);
   if (!it) return html`<${Sheet} id=${id} closing=${closing} title="Pièce"><p class="muted center">Cette pièce n'existe plus.</p><//>`;
   const n = wear[it.id] || 0;
@@ -337,6 +355,13 @@ export function ItemSheet({ id, closing, itemId }) {
 
     <div class="group" style="margin-top:22px">
       ${!it.iso && isoSpecFor(it) ? html`<${CellBtn} icon="cube" color="#0a84ff" label=${making ? 'Création du modèle 3D…' : 'Créer le modèle 3D'} onClick=${make3d} />` : null}
+      ${['shoes', 'accessory'].includes(it.category) ? html`<${CellBtn} icon="search" color="#34c759" label="Préciser le modèle exact" onClick=${() => openSheet('itemref', { itemId: it.id })} />` : null}
+      ${!it.photo && !it.cutout
+        ? html`<label class="cell" style="cursor:pointer">
+            <span class="ic" style="background:#5856d6"><${Icon} name="photo" /></span><span class="label">${photoBusy ? 'Préparation de la photo…' : 'Ajouter une photo'}</span><${Icon} name="chevronRight" class="chev" />
+            <input type="file" accept="image/*" style="position:absolute;inset:0;opacity:0" onChange=${(e) => { addPhoto(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
+          </label>`
+        : null}
       ${it.cutout && !it.studio ? html`<${CellBtn} icon="wand" color="#af52de" label=${beautifying ? 'Retouche en cours…' : 'Embellir la photo'} onClick=${beautify} />` : null}
       <${CellBtn} icon="tag" color="#ff9500" label="Scanner l'étiquette" onClick=${() => openSheet('label', { itemId: it.id })} />
       <${CellBtn} icon="washer" color="#5ac8fa" label=${laundry ? 'Sortie du lavage' : 'Mettre au lavage'} onClick=${() => store.setItemStatus(it.id, laundry ? 'active' : 'laundry')} />

@@ -246,3 +246,58 @@ export function LabelSheet({ id, closing, itemId }) {
     </div>
   <//>`;
 }
+
+/** Préciser le modèle exact d'une pièce existante (« 2002R Protection Pack Rain Cloud ») : fiche et modèle 3D mis à jour. */
+export function ItemRefSheet({ id, closing, itemId }) {
+  const st = useStore();
+  const it = st.items.find((i) => i.id === itemId);
+  const fromNotes = (it?.notes || '').match(/référence « (.+?) »/)?.[1];
+  const [text, setText] = useState(() => it?.ref || fromNotes || it?.name || '');
+  const [busy, setBusy] = useState(false);
+  const parsed = useMemo(() => parseRef(text), [text]);
+  if (!it) return html`<${Sheet} id=${id} closing=${closing} title="Modèle exact"><p class="muted">Pièce introuvable.</p><//>`;
+  async function apply() {
+    if (!parsed?.ok || busy) return;
+    setBusy(true);
+    try {
+      const cur = store.getState().items.find((i) => i.id === itemId) || it;
+      const prevRef = cur.ref || fromNotes;
+      const prevAuto = cur.refName || (prevRef ? parseRef(prevRef)?.item?.name : null);
+      const p = parsed.item;
+      const next = {
+        ...cur,
+        brand: p.brand || cur.brand,
+        type: p.type || cur.type,
+        category: p.category || cur.category,
+        colors: p.colors?.length ? p.colors : cur.colors,
+        material: p.material || cur.material,
+        styles: cur.styles?.length ? cur.styles : p.styles,
+        name: !cur.name || cur.name === prevAuto ? p.name : cur.name,
+        ref: p.ref,
+        refName: p.refName,
+        notes: /Ajoutée depuis la référence « .+? »\./.test(cur.notes || '') ? cur.notes.replace(/Ajoutée depuis la référence « .+? »\./, p.notes) : cur.notes,
+      };
+      if (p.mesh) next.mesh = p.mesh;
+      else delete next.mesh;
+      const saved = await store.saveItem(next);
+      await makeIso(saved).catch((e) => console.warn('Modèle 3D', e));
+      closeSheet(id);
+      store.toast('Fiche et modèle 3D mis à jour', { icon: 'cube' });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return html`<${Sheet} id=${id} closing=${closing} title="Modèle exact"
+    footer=${html`<button class="btn primary block" disabled=${busy || !parsed?.ok} onClick=${apply}>${busy ? html`<${Spinner} />Mise à jour du modèle 3D` : html`<${Icon} name="check" />Appliquer`}</button>`}>
+    <p class="muted" style="margin:0 2px 10px">Écris la référence exacte, avec le nom du coloris si tu l'as (ex. : « New Balance 2002R Protection Pack Rain Cloud »).</p>
+    <textarea class="textarea" rows="3" value=${text} onInput=${(e) => setText(e.currentTarget.value)}></textarea>
+    ${parsed?.ok
+      ? html`<div class="group" style="margin-top:14px"><div class="cell static">
+          <span class="ic" style=${`background:${parsed.item.colors?.[0]?.hex || '#8e8e93'};box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2)`}></span>
+          <span class="label"><b style="font-weight:600">${parsed.item.name}</b><br /><span class="caption">${[parsed.item.type, parsed.item.material, parsed.ref ? 'modèle reconnu' : null].filter(Boolean).join(' · ')}</span></span>
+        </div></div>`
+      : text.trim()
+        ? html`<p class="footnote" style="margin:12px 4px 0">Type non reconnu : précise baskets, derbies, boots…</p>`
+        : null}
+  <//>`;
+}

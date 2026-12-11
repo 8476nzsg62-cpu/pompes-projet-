@@ -218,6 +218,8 @@ const SHOE = {
 };
 
 function shoe(sp, style) {
+  // dessus en mesh d'une autre teinte que les empiècements (ex. 2002R Protection Pack)
+  if (sp.base) sp = { ...sp, color: sp.base };
   const g = new THREE.Group();
   const conf = SHOE[style];
   const formal = ['loafer', 'derby', 'oxford', 'boot', 'chelsea'].includes(style);
@@ -249,6 +251,31 @@ function shoe(sp, style) {
   }
   if (style === 'runner') {
     g.add(mesh(loft({ w: (u) => FOOT(u) * 1.035, h: () => 0.032, base: () => soleH - 0.012, n: 7, endExp: 7 }), rubber(sp.mid || sp.color2 || '#e6e4df')));
+    if (sp.pod) {
+      // capsule d'amorti visible sur le flanc, au talon
+      const podMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(sp.pod), roughness: 0.35, clearcoat: 0.5 });
+      for (const sd of [-1, 1]) {
+        const pts = [];
+        for (let k = 0; k <= 10; k++) {
+          const u = 0.07 + (k / 10) * 0.16;
+          const e = Math.sqrt(clamp01(1 - Math.pow(Math.abs(2 * u - 1), 7)));
+          pts.push(V3(-0.5 + u, soleH * 0.5, sd * (FOOT(u) * 1.06 * e + 0.004)));
+        }
+        g.add(tube(pts, 0.014, podMat));
+      }
+    }
+    if (sp.stripe) {
+      // fin liseré coloré le long de la semelle
+      for (const sd of [-1, 1]) {
+        const pts = [];
+        for (let k = 0; k <= 12; k++) {
+          const u = 0.3 + (k / 12) * 0.22;
+          const e = Math.sqrt(clamp01(1 - Math.pow(Math.abs(2 * u - 1), 7)));
+          pts.push(V3(-0.5 + u, soleH * 0.72, sd * (FOOT(u) * 1.06 * e + 0.006)));
+        }
+        g.add(tube(pts, 0.004, rubber(sp.stripe)));
+      }
+    }
   }
   if (lift) {
     const heel = loft({ L: 0.27, w: (u) => 0.125 * Math.sqrt(clamp01(1 - Math.pow(2 * u - 1, 8))), h: () => lift + 0.005, base: () => -lift, n: 8 });
@@ -392,12 +419,14 @@ function decorate(g, sp, upperGeo, base, n, up) {
   };
   const HS = 0.2; // une unité de hauteur relative ≈ 0,2 de longueur de chaussure
   // keys : [u, s, demi-largeur] le long d'une ligne médiane ; mirror : écriture lisible des deux côtés
-  const decal = (keys, mat, off, mirror = false) => {
+  const decal = (keys, mat, off, mirror = false, rough = 0) => {
     for (const sd of [-1, 1]) {
+      // bruit déterministe pour des bords de daim brut, différent de chaque côté
+      const jag = (i, e) => (rough ? 1 + rough * (Math.sin(i * 2.7 + e * 5.1 + sd) * 0.6 + Math.sin(i * 7.3 + e * 1.7) * 0.4) : 1);
       const ks = mirror && sd < 0 ? keys.map(([u, s2, w]) => [2 * 0.45 - u, s2, w]) : keys;
       const curve = new THREE.CatmullRomCurve3(ks.map(([u, s2]) => V3(u, s2 * HS, 0)), false, 'centripetal');
       const wf = smooth(ks.map(([, , w], i) => [i / (ks.length - 1), w]));
-      const N = 40, M = 6;
+      const N = rough ? 64 : 40, M = 6;
       const pos = [];
       const idx = [];
       for (let i = 0; i <= N; i++) {
@@ -406,7 +435,7 @@ function decorate(g, sp, upperGeo, base, n, up) {
         const tg = curve.getTangent(t);
         const w = wf(t);
         for (let j = 0; j <= M; j++) {
-          const f = (j / M) * 2 - 1;
+          const f = ((j / M) * 2 - 1) * jag(i, j < M / 2 ? 0 : 1);
           const q = sidePt(p.x - tg.y * w * f, (p.y + tg.x * w * f) / HS, sd, off);
           pos.push(q.x, q.y, q.z);
         }
@@ -424,7 +453,15 @@ function decorate(g, sp, upperGeo, base, n, up) {
     }
   };
   const tone = (hex, k) => new THREE.Color(hex).lerp(new THREE.Color(k > 0 ? '#ffffff' : '#000000'), Math.abs(k)).getStyle();
-  if (sp.overlay) {
+  if (sp.layered) {
+    // daim superposé aux bords bruts : pare-boue, aile centrale, renforts plus foncés
+    const light = suede(sp.overlayColor || tone(sp.color, 0.25));
+    const deep = suede(sp.darkColor || tone(sp.color, -0.25));
+    decal([[0.08, 0.48, 0.045], [0.17, 0.44, 0.045]], deep, 0.003, false, 0.15);
+    decal([[0.05, 0.3, 0.05], [0.28, 0.21, 0.056], [0.58, 0.19, 0.056], [0.86, 0.25, 0.05], [0.985, 0.36, 0.035]], light, 0.0036, false, 0.32);
+    decal([[0.1, 0.66, 0.03], [0.24, 0.6, 0.04], [0.4, 0.52, 0.036], [0.52, 0.42, 0.02]], light, 0.0044, false, 0.3);
+    decal([[0.62, 0.36, 0.022], [0.74, 0.3, 0.024], [0.82, 0.3, 0.014]], deep, 0.0048, false, 0.25);
+  } else if (sp.overlay) {
     const oc = sp.overlayColor || (lc > 0.8 ? '#d6d7d9' : tone(sp.color, lc > 0.35 ? -0.16 : 0.12));
     const om = sp.suede || /runner/.test(sp.model) ? suede(oc) : leather(oc, 0.4);
     decal([[0.07, 0.3, 0.045], [0.25, 0.2, 0.05], [0.55, 0.17, 0.05], [0.85, 0.24, 0.05], [0.97, 0.34, 0.035]], om, 0.0035);
@@ -437,9 +474,13 @@ function decorate(g, sp, upperGeo, base, n, up) {
     for (let k = 0; k < 3; k++) decal([[0.5 + k * 0.058, 0.7, 0.012], [0.33 + k * 0.058, 0.04, 0.012]], am, 0.006);
   } else if (sp.accent === 'nlogo') {
     const L = 0.37, R = 0.53, B = 0.2, T = 0.62, w = 0.011;
-    decal([[L, B, w], [L, T, w]], am, 0.007, true);
-    decal([[L, T, w], [R, B, w]], am, 0.007, true);
-    decal([[R, B, w], [R, T, w]], am, 0.007, true);
+    const strokes = [[[L, B], [L, T]], [[L, T], [R, B]], [[R, B], [R, T]]];
+    if (sp.accentOutline) {
+      // contour foncé du « N »
+      const om = leather(sp.accentOutline, 0.3);
+      for (const [a, b] of strokes) decal([[a[0], a[1] - 0.02, w + 0.007], [b[0], b[1] + (b[1] > a[1] ? 0.02 : -0.02), w + 0.007]], om, 0.0066, true);
+    }
+    for (const [a, b] of strokes) decal([[a[0], a[1], w], [b[0], b[1], w]], am, 0.0076, true);
   }
   void up;
 }
