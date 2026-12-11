@@ -662,3 +662,18 @@ a { color: var(--accent); text-decoration: none; }
 .btn.danger-fill { background: var(--bad); color: #fff; }
 .hidden-row { gap: 12px; }
 .hidden-row .btn { flex: none; }
+
+/* Idées pour toi : conseils qui se renouvellent */
+.gap-head { align-items: flex-start; gap: 12px; }
+.gap-head .grow { min-width: 0; display: grid; gap: 5px; justify-items: start; }
+.gap-art { width: 56px; height: 56px; flex: none; border-radius: 16px; background: var(--tile); display: grid; place-items: center; overflow: hidden; }
+.gap-art .art { width: 84%; height: 84%; }
+.gap-art img, .gap-art svg { width: 100%; height: 100%; object-fit: contain; }
+.gap-head .gap-x { margin: -2px -6px 0 0; }
+.gap-card.idea { animation: viewIn 0.45s var(--ease) both; }
+.idea-tag { flex: none; }
+.ideas-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.ideas-head .section-title { margin: 0; }
+.section-sub { color: var(--ink-2); font-size: 14px; line-height: 1.4; margin: 0 2px 12px; }
+.spin-once { animation: spin 0.6s var(--ease); }
+.more-ideas { margin-top: 12px; }
