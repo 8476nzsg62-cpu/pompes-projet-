@@ -9,7 +9,8 @@ const { eventsOn } = await import(new URL('js/core/ics.js', here));
 const { evaluatePurchase, wardrobeGaps, hideEntry } = await import(new URL('js/core/shopping.js', here));
 const W = await import(new URL('notifier/worker.js', here));
 const { styleAnalysis } = await import(new URL('js/core/style.js', here));
-const { parseRef, splitRefs } = await import(new URL('js/core/refs.js', here));
+const { parseRef, splitRefs, refMeshUpdate } = await import(new URL('js/core/refs.js', here));
+const ISO = await import(new URL('js/core/iso.js', here));
 const R = await import(new URL('js/core/rating.js', here));
 const I = await import(new URL('js/core/ideas.js', here));
 const C = await import(new URL('js/core/compose.js', here));
@@ -125,6 +126,32 @@ check('Référence : derbies noires en cuir', refs[2].item.type === 'Derbies' &&
 const pp = parseRef('New Balance 2002R Protection Pack Rain Cloud');
 check('Référence : coloris Protection Pack Rain Cloud', pp.item.name === 'New Balance 2002R Protection Pack Rain Cloud' && pp.item.mesh.layered && pp.item.colors[0].name === 'Gris', pp.item.name);
 check('Référence : lacets blancs sur la Gazelle', refs[3].item.colors.length === 1 && !!refs[3].item.mesh.laces && refs[3].item.mesh.accent === 'stripes');
+
+// Modèles 3D revus d'après de vraies photos (pièces déjà ajoutées)
+{
+  const old = {
+    gazelle: { ref: 'adidas gazelle grise avec lacet blanc', colors: [{ name: 'Gris', hex: '#8a8b8f' }], mesh: { model: 'sneaker', soleH: 0.05, accent: 'stripes', accentColor: '#f6f5f1', laces: '#f6f5f1', sole: '#f1efe9' } },
+    killshot: { ref: 'Nike killshot 2 blanche avec le logo Nike bleu marine', colors: [{ name: 'Blanc' }, { name: 'Marine' }], mesh: { model: 'sneaker', soleH: 0.058, sole: 'gum', accent: 'swoosh', accentColor: '#1f2a44', laces: '#f4f3ef' } },
+    nb: { ref: 'New Balance 2002R Protection Pack Rain Cloud', colors: [{ name: 'Gris' }], mesh: { model: 'runner', layered: true, base: '#6e6c68', overlayColor: '#86817a', darkColor: '#55534f', mid: '#d6d4cd', sole: '#47474a', accent: 'nlogo', accentColor: '#7f8285', accentOutline: '#3b3b3d', pod: '#2c6f6a', stripe: '#7a4652', laces: '#e9e6de' } },
+  };
+  const g = refMeshUpdate(old.gazelle), k = refMeshUpdate(old.killshot), n = refMeshUpdate(old.nb);
+  check('Modèle revu : Gazelle gris foncé, lacets noirs, patte de talon blanche et nom doré', g?.meshRev === 2 && g.mesh.laces === '#1f2023' && g.mesh.heelTab && g.mesh.text?.[0]?.t === 'GAZELLE' && g.mesh.serrated, JSON.stringify(g?.mesh));
+  check('Modèle revu : Killshot avec daim gris clair et étiquette NIKE', k?.mesh.toeCap && k.mesh.eyestay && k.mesh.heelCap && k.mesh.tongueLabel?.text === 'NIKE' && k.mesh.accentColor === '#1f2a44');
+  check('Modèle revu : 2002R avec « N » foncé cerné de clair et capsules vertes', n?.mesh.accentColor === '#2a2d32' && n.mesh.accentOutline === '#e6e4de' && n.mesh.pods === 3 && !String(n.mesh.stripe).startsWith('#7a'));
+  const custom = refMeshUpdate({ ...old.killshot, mesh: { ...old.killshot.mesh, accentColor: '#b3261e' } });
+  check('Modèle revu : une couleur précisée par la personne est gardée', custom.mesh.accentColor === '#b3261e');
+  check('Modèle revu : rien à refaire une fois à jour', refMeshUpdate({ ...old.gazelle, ...g }) === null && refMeshUpdate({ ref: 'derby noir en cuir', mesh: { model: 'derby' } }) === null);
+  const blue = refMeshUpdate({ ref: 'gazelle bleue', colors: [{ name: 'Bleu' }], mesh: old.gazelle.mesh });
+  check('Modèle revu : une Gazelle bleue garde sa couleur et ses lacets blancs', blue && !blue.mesh.base && blue.mesh.laces === '#f6f5f1');
+  check('Référence : nouvelles fiches déjà à jour', parseRef('adidas gazelle grise').item.meshRev === 2 && refMeshUpdate(parseRef('adidas gazelle grise').item) === null);
+  const coat = { type: 'Manteau', colors: [{ hex: '#1d1d1f' }], notes: 'Manteau court à capuche, fermeture zippée sous patte à pressions.', isoSpec: { kind: 'outer', collar: 'hood', opening: 'zip', finish: 'nylon', length: 560 } };
+  const wind = { type: 'Coupe-vent', colors: [{ hex: '#1d1d1f' }], isoSpec: { kind: 'outer', collar: 'hood', opening: 'zip', cuffs: 'elastic', hem: 'elastic', finish: 'nylon', length: 500 } };
+  const cs = ISO.isoSpecFor(coat), ws = ISO.isoSpecFor(wind);
+  check('Manteau : épais, mat, patte à pressions et col montant', cs.depth >= 34 && cs.finish === 'matte' && cs.placket === 'snaps' && cs.stand, JSON.stringify(cs));
+  check('Coupe-vent : fin, nylon brillant, resserré en bas et aux poignets', ws.depth <= 14 && ws.finish === 'nylon' && ws.crinkle && ws.gather && ws.cuffs === 'elastic', JSON.stringify(ws));
+  check('Rendu : manteau, coupe-vent et baskets refaits automatiquement', ISO.isoOutdated({ ...coat, isoV: 3 }) && ISO.isoOutdated({ ...wind, isoV: 3 }) && ISO.isoOutdated({ type: 'Baskets', ...g, isoV: 3 }) && !ISO.isoOutdated({ ...coat, isoV: 4 }));
+  check('Rendu : les autres pièces ne sont pas refaites', !ISO.isoOutdated({ type: 'T-shirt', colors: [{ hex: '#ffffff' }], isoV: 3 }) && !ISO.isoOutdated({ type: 'Derbies', colors: [{ hex: '#1c1c1e' }], isoV: 3 }));
+}
 
 // Note des tenues
 {

@@ -31,15 +31,18 @@ const lum = (hex) => {
 };
 
 /** Version du rendu : les modèles plus anciens sont recréés automatiquement. */
-export const ISO_VERSION = 3;
+export const ISO_VERSION = 4;
 
 /** Le modèle enregistré d'une pièce date-t-il d'un rendu plus ancien qui a changé pour elle ? */
 export function isoOutdated(item) {
   const v = item?.isoV || 1;
   if (v >= ISO_VERSION) return false;
   if (v < 2) return true;
-  // v3 : nouvelle capuche ; les autres pièces n'ont pas changé
-  return isoSpecFor(item)?.collar === 'hood';
+  const sp = isoSpecFor(item);
+  // v3 : nouvelle capuche
+  if (v < 3 && sp?.collar === 'hood') return true;
+  // v4 : baskets plus détaillées (languette, laçage croisé) ; manteaux et coupe-vent bien distincts
+  return sp?.kind === 'mesh' ? sp.model === 'sneaker' || sp.model === 'runner' : !!TYPE_LOOK[item?.type];
 }
 
 /* ---------------- Spécification ---------------- */
@@ -69,6 +72,26 @@ const SHAPE_SPEC = {
   shorts: { kind: 'bottom', waist: 'trouser', leg: 'straight', length: 520 },
 };
 
+/**
+ * Caractère propre à un type, appliqué après l'analyse de la photo, pour qu'on reconnaisse la pièce
+ * d'un coup d'œil : un manteau est épais et mat, un coupe-vent fin, brillant et resserré.
+ */
+const TYPE_LOOK = {
+  Manteau: (sp) => ({ depth: Math.max(sp.depth || 0, 38), finish: !sp.finish || sp.finish === 'nylon' ? 'matte' : sp.finish, gather: false }),
+  Parka: (sp) => ({ depth: Math.max(sp.depth || 0, 34), finish: sp.finish === 'nylon' ? 'matte' : sp.finish }),
+  Doudoune: (sp) => ({ depth: Math.max(sp.depth || 0, 40) }),
+  'Coupe-vent': (sp) => ({ depth: 12, finish: !sp.finish || sp.finish === 'nylon' ? 'nylon' : sp.finish, crinkle: true, gather: sp.hem !== 'plain', hem: sp.hem === 'plain' ? 'plain' : 'elastic', cuffs: sp.cuffs && sp.cuffs !== 'plain' ? sp.cuffs : 'elastic' }),
+};
+
+function refine(item, spec) {
+  const look = TYPE_LOOK[item?.type];
+  const sp = look ? { ...spec, ...look(spec) } : spec;
+  // fermeture sous une patte à pressions (dite dans la fiche ou les notes)
+  if (sp.kind === 'outer' && !sp.placket && /patte|pressions?\b|rabat de fermeture/i.test(item?.notes || '')) sp.placket = 'snaps';
+  if (sp.placket === 'snaps' && sp.collar === 'hood' && sp.stand !== false) sp.stand = true;
+  return sp;
+}
+
 /** Spécification du modèle d'une pièce (type + couleurs + réglages enregistrés). Null si non géré. */
 export function isoSpecFor(item) {
   const shape = TYPES[item?.type]?.shape;
@@ -85,7 +108,7 @@ export function isoSpecFor(item) {
   if (item?.pattern === 'Rayé' && colors[1]) spec.stripes = { color: colors[1].hex };
   if (/Denim/i.test(item?.material || '') || shape === 'jeans') spec.finish = 'denim';
   if (/Cuir/i.test(item?.material || '')) spec.finish = 'leather';
-  return { ...spec, ...(item?.isoSpec || {}) };
+  return refine(item, { ...spec, ...(item?.isoSpec || {}) });
 }
 
 /* ---------------- Géométrie ---------------- */
@@ -163,23 +186,36 @@ function buildTop(sp) {
       const n = [-side * Math.cos(ang), Math.sin(ang)];
       const C1 = [Sx + d[0] * len, sy + d[1] * len];
       const C2 = [C1[0] + n[0] * w, C1[1] + n[1] * w];
-      pts = [[Sx, sy], [Sx + d[0] * 40 + side * 8, sy + 40], C1, C2, [Ax, sy + arm]];
-      sleeves.push({ side, end: [C1, C2], dir: d, n });
+      if (sp.gather) {
+        // manche bouffante resserrée au poignet élastique
+        const A2 = [Ax, sy + arm];
+        const k = 52 / Math.hypot(A2[0] - C2[0], A2[1] - C2[1]);
+        const B1 = [Sx + d[0] * (len - 52) - n[0] * 8, sy + d[1] * (len - 52) - n[1] * 8];
+        const B2 = [C2[0] + (A2[0] - C2[0]) * k + n[0] * 8, C2[1] + (A2[1] - C2[1]) * k + n[1] * 8];
+        const E1 = [C1[0] + n[0] * w * 0.13, C1[1] + n[1] * w * 0.13], E2 = [C1[0] + n[0] * w * 0.87, C1[1] + n[1] * w * 0.87];
+        pts = [[Sx, sy], [Sx + d[0] * 40 + side * 8, sy + 40], B1, E1, E2, B2, A2];
+        sleeves.push({ side, end: [E1, E2], dir: d, n });
+      } else {
+        pts = [[Sx, sy], [Sx + d[0] * 40 + side * 8, sy + 40], C1, C2, [Ax, sy + arm]];
+        sleeves.push({ side, end: [C1, C2], dir: d, n });
+      }
     }
     parts.push({ role: 'sleeve', side, shape: poly(pts, 18) });
   }
+  // blouson : le corps gonfle au-dessus d'un bas élastique resserré
+  const hemPts = (side) => (sp.gather ? [[cx + side * (bw / 2 + 8), L - 84], [cx + side * (bw / 2 - 30), L]] : [[cx + side * (bw / 2 - hemIn), L]]);
   const body = poly(
     [
       [cx - neckW / 2, 0],
       [cx - sh / 2, sy],
       [cx - bw / 2, sy + arm],
-      [cx - bw / 2 + hemIn, L],
-      [cx + bw / 2 - hemIn, L],
+      ...hemPts(-1),
+      ...hemPts(1).reverse(),
       [cx + bw / 2, sy + arm],
       [cx + sh / 2, sy],
       [cx + neckW / 2, 0],
     ],
-    14,
+    sp.gather ? 22 : 14,
   );
   parts.push({ role: 'body', shape: body });
   let hood = null;
@@ -295,6 +331,32 @@ function zip(g, x, y0, y1, sp, pull = true) {
   }
 }
 
+/** Bouton-pression : anneau sombre et reflet, sur une patte. */
+function snap(g, x, y, sp) {
+  dot(g, x, y, 7.5, tone(sp.color, -0.45), tone(sp.color, 0.25, 0.5));
+  dot(g, x, y, 3.6, tone(sp.color, 0.18));
+  dot(g, x - 2.2, y - 2.2, 1.6, 'rgba(255,255,255,0.45)');
+}
+
+/** Patte de boutonnage à pressions qui cache la fermeture éclair (manteau, parka). */
+function snapPlacket(g, geo, sp) {
+  const { cx, L } = geo;
+  const top = sp.stand ? -34 : geo.neckD - 6;
+  const x0 = cx - 8, x1 = cx + 42;
+  const shp = poly([[x0, top], [x1, top + 6], [x1, L - 2], [x0, L - 2]], 6);
+  g.save();
+  g.translate(3, 2);
+  g.fillStyle = 'rgba(0,0,0,0.22)';
+  g.fill(shp.p);
+  g.restore();
+  fillShape(g, shp, tone(sp.color, 0.035), tone(sp.color, -0.32, 0.6), 1.3);
+  const stitch = tone(sp.color, lum(sp.color) < 0.3 ? 0.22 : -0.25, 0.55);
+  line(g, [[x1 - 6, top + 14], [x1 - 6, L - 10]], 1, stitch, [5, 4]);
+  line(g, [[x0 + 5, top + 14], [x0 + 5, L - 10]], 1, stitch, [5, 4]);
+  const n = Math.max(4, Math.round((L - top) / 105));
+  for (let i = 0; i < n; i++) snap(g, (x0 + x1) / 2 + 2, top + 30 + ((L - top - 70) * i) / (n - 1), sp);
+}
+
 function drawTopDetails(g, geo, sp) {
   const { cx, L, neckW, neckD, sy, arm, bw } = geo;
   const seam = tone(sp.color, -0.28, 0.55);
@@ -328,7 +390,7 @@ function drawTopDetails(g, geo, sp) {
       line(g, [a, b], 1.6, seam);
       if (sp.cuffs === 'button' || sp.cuffs === 'shirt') button(g, (a[0] + C2[0]) / 2 + (C2[0] - C1[0]) * 0.2, (a[1] + C2[1]) / 2, 5.5, sp);
       if (sp.cuffs === 'elastic' || sp.cuffs === 'rib') {
-        for (let t = 0.15; t < 0.9; t += 0.14) {
+        for (let t = 0.12; t < 0.92; t += sp.gather ? 0.1 : 0.14) {
           const p = [C1[0] + (C2[0] - C1[0]) * t, C1[1] + (C2[1] - C1[1]) * t];
           line(g, [p, [p[0] + up[0] * 0.7, p[1] + up[1] * 0.7]], 1, soft);
         }
@@ -343,9 +405,15 @@ function drawTopDetails(g, geo, sp) {
   // ourlet
   if (sp.hem === 'rib' || sp.hem === 'elastic' || sp.hem === 'band') {
     const hh = sp.hem === 'band' ? 40 : 36;
-    const x0 = cx - bw / 2 + 10, x1 = cx + bw / 2 - 10;
+    const x0 = cx - bw / 2 + (sp.gather ? 20 : 10), x1 = cx + bw / 2 - (sp.gather ? 20 : 10);
     line(g, [[x0 - 2, L - hh], [x1 + 2, L - hh]], 1.6, seam);
-    if (sp.hem !== 'band')
+    if (sp.hem !== 'band' && sp.gather) {
+      // fronces serrées de l'élastique
+      for (let x = x0 + 10; x < x1 - 6; x += 15) {
+        const xb = cx + (x - cx) * ((bw / 2 - 34) / (bw / 2 - 20));
+        line(g, [[x, L - hh + 5], [xb, L - 5]], 1.1, soft);
+      }
+    } else if (sp.hem !== 'band')
       for (let x = x0 + 16; x < x1 - 8; x += sp.hem === 'rib' ? 14 : 30) line(g, [[x, L - hh + 6], [x, L - 6]], 1, soft);
     if (sp.hem === 'band') {
       button(g, x0 + 30, L - hh / 2, 6, sp);
@@ -433,7 +501,7 @@ function drawTopDetails(g, geo, sp) {
     }
   }
   // fermetures
-  if (sp.opening === 'zip') zip(g, cx, neckD - 4, L - 2, sp);
+  if (sp.opening === 'zip' && sp.placket !== 'snaps') zip(g, cx, neckD - 4, L - 2, sp);
   if (sp.opening === 'zip-quarter') {
     line(g, [[cx, 6], [cx, 190]], 1.6, seam);
     zip(g, cx, 6, 186, sp);
@@ -528,7 +596,63 @@ function drawCollar(g, geo, sp) {
       if (sp.collar === 'buttondown') button(g, cx + s * 44, 92, 4, sp);
     }
   }
-  if (sp.collar === 'hood') {
+  if (sp.collar === 'hood' && sp.stand) {
+    // capuche structurée derrière un col montant fermé par une pression (manteau)
+    const hoodIn = new Path2D();
+    hoodIn.moveTo(cx - 76, 30);
+    hoodIn.bezierCurveTo(cx - 92, -2, cx - 60, -48, cx, -50);
+    hoodIn.bezierCurveTo(cx + 60, -48, cx + 92, -2, cx + 76, 30);
+    hoodIn.closePath();
+    g.save();
+    g.fillStyle = sp.lining || tone(sp.color, -0.2);
+    g.fill(hoodIn);
+    const sh = g.createLinearGradient(0, -50, 0, 30);
+    sh.addColorStop(0, 'rgba(0,0,0,0.25)');
+    sh.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = sh;
+    g.fill(hoodIn);
+    g.lineWidth = 3;
+    g.strokeStyle = tone(sp.color, lum(sp.color) < 0.3 ? 0.16 : -0.18);
+    g.stroke(hoodIn);
+    g.restore();
+    // col : intérieur visible en haut, puis le devant du col en bande arrondie
+    const w = neckW / 2 + 2, top = -36, ry = 13;
+    g.save();
+    g.beginPath();
+    g.ellipse(cx, top, w - 4, ry, 0, 0, Math.PI * 2);
+    g.fillStyle = tone(sp.color, -0.45);
+    g.fill();
+    g.restore();
+    const band = new Path2D();
+    band.moveTo(cx - w - 8, 30);
+    band.lineTo(cx - w + 4, top);
+    band.ellipse(cx, top, w - 4, ry, 0, Math.PI, 0, true);
+    band.lineTo(cx + w + 8, 30);
+    band.quadraticCurveTo(cx, 50, cx - w - 8, 30);
+    band.closePath();
+    g.save();
+    g.translate(0, 4);
+    g.fillStyle = 'rgba(0,0,0,0.28)';
+    g.fill(band);
+    g.restore();
+    const bg = g.createLinearGradient(0, top, 0, 40);
+    bg.addColorStop(0, tone(col, 0.16));
+    bg.addColorStop(0.5, tone(col, 0.04));
+    bg.addColorStop(1, tone(col, -0.06));
+    g.fillStyle = bg;
+    g.fill(band);
+    g.lineWidth = 1.4;
+    g.strokeStyle = edge;
+    g.stroke(band);
+    g.save();
+    g.beginPath();
+    g.ellipse(cx, top, w - 4, ry, 0, Math.PI, 0, true);
+    g.lineWidth = 2.4;
+    g.strokeStyle = tone(col, lum(col) < 0.3 ? 0.3 : 0.15);
+    g.stroke();
+    g.restore();
+    line(g, [[cx - w + 2, top + 22], [cx, top + ry + 16], [cx + w - 2, top + 22]], 1, tone(col, lum(col) < 0.3 ? 0.22 : -0.22, 0.5), [5, 4]);
+  } else if (sp.collar === 'hood') {
     // intérieur de la capuche (doublure) puis ses deux bords qui se croisent devant
     const lining = sp.lining || tone(sp.color, -0.34);
     g.save();
@@ -729,10 +853,64 @@ function finish(g, geo, sp, bbox) {
   if (sp.finish === 'nylon') {
     const gr = g.createLinearGradient(x0, y0, x1, y1 * 0.8);
     gr.addColorStop(0.25, 'rgba(255,255,255,0)');
-    gr.addColorStop(0.4, 'rgba(255,255,255,0.09)');
+    gr.addColorStop(0.4, `rgba(255,255,255,${sp.crinkle ? 0.13 : 0.09})`);
     gr.addColorStop(0.55, 'rgba(255,255,255,0)');
     g.fillStyle = gr;
     g.fillRect(x0, y0, x1 - x0, y1 - y0);
+    if (sp.crinkle) crinkle(g, geo, sp);
+  }
+  if (sp.finish === 'matte') {
+    // toile technique mate et dense : grain très fin, aucun reflet
+    g.save();
+    g.lineWidth = 1;
+    g.strokeStyle = lum(sp.color) < 0.3 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.04)';
+    g.beginPath();
+    for (let y = y0; y < y1; y += 5) {
+      g.moveTo(x0, y);
+      g.lineTo(x1, y);
+    }
+    g.stroke();
+    g.restore();
+  }
+}
+
+/** Nylon fin et brillant : longs reflets doux et petits plis froissés (coupe-vent). */
+function crinkle(g, geo, sp) {
+  const { cx, bw, L, sy } = geo;
+  const k = Math.abs(g.getTransform().d) || 1;
+  const a = lum(sp.color) < 0.3 ? 1 : 0.6;
+  const soft = (pts, w, alpha, blur) => {
+    g.save();
+    g.filter = `blur(${Math.max(1, blur * k)}px)`;
+    g.beginPath();
+    g.moveTo(...pts[0]);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const m = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2];
+      g.quadraticCurveTo(pts[i][0], pts[i][1], ...m);
+    }
+    g.lineTo(...pts[pts.length - 1]);
+    g.lineWidth = w;
+    g.lineCap = 'round';
+    g.strokeStyle = `rgba(255,255,255,${alpha * a})`;
+    g.stroke();
+    g.restore();
+  };
+  // reflets verticaux sur le devant
+  soft([[cx - 128, sy + 70], [cx - 140, sy + 220], [cx - 118, L - 120]], 22, 0.12, 7);
+  soft([[cx - 70, sy + 110], [cx - 60, sy + 260], [cx - 76, L - 140]], 10, 0.1, 4);
+  soft([[cx + 96, sy + 90], [cx + 110, sy + 240], [cx + 92, L - 130]], 14, 0.07, 5);
+  // plis froissés au-dessus de l'élastique du bas
+  for (let x = cx - bw / 2 + 52; x < cx + bw / 2 - 40; x += 58) {
+    const t = (x - cx) / (bw / 2);
+    soft([[x, L - 104], [x + 6 - t * 6, L - 74], [x - t * 16, L - 42]], 3.5, 0.11, 1.4);
+  }
+  // plis en travers des manches, près des poignets
+  for (const sl of geo.sleeves) {
+    const [E1, E2] = sl.end;
+    for (const [back, f0, f1] of [[58, 0.15, 0.6], [96, 0.4, 0.9], [210, 0.1, 0.55]]) {
+      const P = (f, b) => [E1[0] + (E2[0] - E1[0]) * f - sl.dir[0] * b, E1[1] + (E2[1] - E1[1]) * f - sl.dir[1] * b];
+      soft([P(f0, back), P((f0 + f1) / 2, back + 9), P(f1, back - 6)], 3.5, 0.11, 1.4);
+    }
   }
 }
 
@@ -891,7 +1069,7 @@ export function renderIso(item, { size = 1024 } = {}) {
   // liseré lumineux (bord arrondi)
   g.save();
   g.lineWidth = lum(sp.color) < 0.3 ? 4 : 3;
-  g.strokeStyle = lum(sp.color) < 0.3 ? 'rgba(255,255,255,0.3)' : 'rgba(255,255,255,0.16)';
+  g.strokeStyle = lum(sp.color) < 0.3 ? `rgba(255,255,255,${sp.finish === 'matte' ? 0.16 : 0.3})` : 'rgba(255,255,255,0.16)';
   for (const sh of shapes) g.stroke(sh.p);
   g.restore();
   // modelé : lumière en haut à gauche, ombre en bas à droite
@@ -912,6 +1090,8 @@ export function renderIso(item, { size = 1024 } = {}) {
   else {
     drawTopDetails(g, geo, sp);
     drawCollar(g, geo, sp);
+    // patte à pressions par-dessus le col montant
+    if (sp.placket === 'snaps') snapPlacket(g, geo, sp);
     // fermeture par-dessus le col
     if (sp.opening === 'zip' && (sp.collar === 'funnel' || sp.collar === 'mock')) zip(g, geo.cx, -50, 40, sp, false);
     if (sp.opening === 'zip-quarter' && (sp.collar === 'funnel' || sp.collar === 'mock' || sp.collar === 'polo')) zip(g, geo.cx, sp.collar === 'polo' ? 20 : -48, 186, sp);

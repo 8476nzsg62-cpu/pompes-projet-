@@ -10,6 +10,7 @@ import { agoLabel, normalize, capitalize, formatPrice } from '../core/util.js';
 import * as store from '../core/store.js';
 import { rotateBlob, studioBlob, processPhoto } from '../core/image.js';
 import { isoBlobs, isoSpecFor, isoOutdated, ISO_VERSION } from '../core/iso.js';
+import { refMeshUpdate } from '../core/refs.js';
 
 const SORTS = [
   { value: 'recent', label: 'Récentes' },
@@ -186,7 +187,15 @@ export async function makeIso(item) {
 
 /** Recrée en arrière-plan les modèles 3D dessinés avec une ancienne version du rendu. */
 export async function refreshIsoModels() {
-  const old = store.getState().items.filter((i) => i.iso && isoOutdated(i) && isoSpecFor(i));
+  // modèles de chaussures revus (ex. refaits d'après de vraies photos) : la fiche suit, puis le rendu
+  const redo = new Set();
+  for (const it of store.getState().items) {
+    const up = refMeshUpdate(it);
+    if (!up) continue;
+    await store.saveItem({ ...it, ...up });
+    redo.add(it.id);
+  }
+  const old = store.getState().items.filter((i) => (i.iso || redo.has(i.id)) && (redo.has(i.id) || isoOutdated(i)) && isoSpecFor(i));
   for (const it of old) {
     try {
       await makeIso(it);
