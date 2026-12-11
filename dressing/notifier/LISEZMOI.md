@@ -75,18 +75,21 @@ npx wrangler deploy   # crée aussi l'espace KV « DRESSING » automatiquement
 
 ## Mettre à jour ton service (nouvelle version du code)
 
-Le bouton « Deploy to Cloudflare » a copié le code une fois : les nouveautés de Dressing
-n'arrivent pas toutes seules sur ton service. Pour le mettre à jour (2 minutes, gratuit) :
+**Si ton service est relié au projet GitHub** (Cloudflare › ton service › *Paramètres* ›
+*Builds* montre le dépôt) : rien à faire. Chaque nouvelle version de Dressing est
+redéployée toute seule sur ton service en 2 à 3 minutes. L'app revérifie d'elle-même ;
+au besoin touche *Réessayer* dans *Profil* › *Réveil et notifications*.
 
-1. Dans l'app : *Profil* › *Réveil et notifications* › *Copier le nouveau code* (ou copie le
-   contenu de [`worker.js`](worker.js)).
+**Sinon** (service créé une seule fois sans lien GitHub), depuis un **ordinateur** :
+l'éditeur de code de Cloudflare n'affiche pas le clavier sur iPhone.
+
+1. Copie le contenu de [`worker.js`](worker.js) (ou, dans l'app, le lien
+   *copier le nouveau code*).
 2. Sur [dash.cloudflare.com](https://dash.cloudflare.com) › *Workers et Pages* › ton service ›
    *Modifier le code*.
 3. Sélectionne tout le code, remplace-le par celui copié, puis *Déployer*.
 
 Tes réglages et ton abonnement sont gardés (ils sont dans l'espace KV, pas dans le code).
-Si ton service est relié à une copie du projet sur GitHub, tu peux aussi remplacer
-`worker.js` dans cette copie : Cloudflare redéploie tout seul.
 
 ## Image de la tenue dans la notification (Raccourcis)
 

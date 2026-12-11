@@ -109,7 +109,8 @@ export async function supportsImages(n, { fresh = false } = {}) {
   if (!fresh && featureCache.has(k)) return featureCache.get(k);
   const st = await call(n, '/status');
   const ok = Array.isArray(st?.features) && st.features.includes('image');
-  featureCache.set(k, ok);
+  // seulement le « oui » est retenu : un service pas encore à jour l'est souvent quelques minutes plus tard
+  if (ok) featureCache.set(k, ok);
   return ok;
 }
 
