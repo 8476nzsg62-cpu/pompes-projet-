@@ -5,7 +5,7 @@ import { emptyMemory, learn as learnMemory } from './engine.js';
 import { uid, dayKey } from './util.js';
 import { demoItems } from './demo.js';
 import { fetchWeather } from './weather.js';
-import { suggestOccasions } from './taxonomy.js';
+import { withOccasions, OCC_V } from './taxonomy.js';
 
 export const DEFAULT_SETTINGS = {
   location: null, // { name, region, lat, lon, auto }
@@ -103,12 +103,6 @@ async function safe(fn) {
   }
 }
 
-/** Pièce sans occasion : on les remplit automatiquement (sans toucher à celles choisies). */
-function withOccasions(it) {
-  if (it.occasions?.length || it.occasionsAuto === false || !it.type) return it;
-  return { ...it, occasions: suggestOccasions(it), occasionsAuto: true };
-}
-
 export async function init() {
   try {
     const [items, outfits, wishlist, settings, profile, memory, weather, day, plans] = await Promise.all([
@@ -170,6 +164,7 @@ export function newItem(partial = {}) {
     formality: 2,
     seasons: [],
     occasions: [],
+    occV: OCC_V,
     styles: [],
     fit: '',
     brand: '',

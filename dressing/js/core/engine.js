@@ -461,6 +461,7 @@ function pickAccessories(c, accessories, ctx, P, scores) {
 const OCC_PHRASE = {
   casual: 'Décontracté et facile à vivre',
   work: 'Assez soigné pour le bureau',
+  school: 'Pratique et soigné pour tes cours',
   meeting: 'Une allure nette pour faire bonne impression',
   date: 'Élégant sans en faire trop',
   evening: 'Plus habillé, pour la soirée',

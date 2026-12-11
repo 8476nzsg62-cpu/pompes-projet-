@@ -13,8 +13,10 @@ tes goûts. Elle apprend de chacun de tes choix.
   partagent la même taille réelle (un manteau est plus long qu'un t-shirt, des baskets plus
   petites qu'un pull), sur un ciel qui change avec la météo.
 - Météo réelle de ta ville (Open-Meteo, gratuit) : température ressentie, pluie, vent, UV.
-- L'occasion du jour en bulles (bureau, rendez-vous, soirée, sport…), devinée automatiquement
+- L'occasion du jour en bulles (bureau, cours, rendez-vous, soirée, sport…), devinée automatiquement
   (jour de semaine, ton agenda, ou ce que tu dis dans « Ma journée », à l'écrit ou à la voix).
+  « Cours » se reconnaît à des mots comme cours, fac, lycée, école, amphi, TD, TP, partiel ou
+  examen (un « cours de yoga » reste du sport) : une tenue pratique mais soignée, pour la journée.
 - Touche une pièce pour l'échanger ; « Autre idée », « J'aime », « Pas pour moi », « Je la porte ».
 - Chaque réaction entraîne le moteur : pièces aimées, associations aimées ou rejetées,
   couleurs et styles, ce que tu as porté récemment (pour varier).

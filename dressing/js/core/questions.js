@@ -27,7 +27,7 @@ export const PROFILE_QUESTIONS = [
     q: 'Tes journées ressemblent surtout à…',
     sub: 'Plusieurs réponses possibles.',
     multi: true,
-    options: OCCASIONS.filter((o) => ['casual', 'work', 'sport', 'evening', 'date', 'travel', 'home'].includes(o.id)).map((o) => opt(o.id, o.label)),
+    options: OCCASIONS.filter((o) => ['casual', 'work', 'school', 'sport', 'evening', 'date', 'travel', 'home'].includes(o.id)).map((o) => opt(o.id, o.label)),
     get: (p) => (p.occasions?.length ? p.occasions : null),
     set: (p, v) => ({ occasions: v }),
   },
