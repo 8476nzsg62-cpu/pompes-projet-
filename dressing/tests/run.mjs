@@ -11,6 +11,7 @@ const W = await import(new URL('notifier/worker.js', here));
 const { styleAnalysis } = await import(new URL('js/core/style.js', here));
 const { parseRef, splitRefs } = await import(new URL('js/core/refs.js', here));
 const R = await import(new URL('js/core/rating.js', here));
+const I = await import(new URL('js/core/ideas.js', here));
 
 let failed = 0;
 const check = (name, ok, detail = '') => {
@@ -178,6 +179,36 @@ check('Manques : dressing minimal → chaussures', wardrobeGaps(items.filter((i)
   check('« Pas ces couleurs » (toutes) : conseil retiré', !allCol.some((g) => g.id === coat.id));
   const styled = wardrobeGaps(few, hid([hideEntry({ ...knit, id: 'autre-pull' }, 'style', { now })]));
   check('« Pas mon style » : plus de conseil du même genre', !!knit && !styled.some((g) => g.type === knit.type && g.category === 'knit'), knit?.title);
+}
+
+// Idées pour toi (Actualiser)
+{
+  const now = new Date(2026, 11, 11, 12);
+  const prefs = { likedStyles: ['Casual', 'Minimaliste'], occasions: ['casual', 'work'] };
+  const lots = [];
+  let st = { round: 0, seen: [] };
+  for (let r = 0; r < 8; r++) {
+    const b = I.shoppingIdeas(items, prefs, { round: st.round, seen: st.seen, now });
+    lots.push(b);
+    st = I.nextIdeasState(st, b);
+  }
+  check('Idées : toujours 4 idées, même après 8 actualisations', lots.every((b) => b.length === 4), lots.map((b) => b.length).join(','));
+  check('Idées : chaque lot est nouveau', lots.every((b, i) => !i || !b.some((a) => lots[i - 1].some((x) => x.kind === a.kind))));
+  check('Idées : variées dans un même lot', lots.every((b) => new Set(b.map((a) => a.kind)).size === 4));
+  const winter = lots.slice(0, 3).flat().map((a) => a.kind);
+  check('Idées : pas de pièces d’été en décembre', !winter.some((k) => ['espadrilles', 'shorts', 'linen'].includes(k)), winter.join(','));
+  const cands = I.ideaCandidates(items, prefs, { now });
+  check('Idées : pas de baskets blanches si tu en as déjà', !cands.some((c) => c.kind === 'whitesneakers'));
+  const noBrown = [0, 1, 2, 3].flatMap((r) => I.shoppingIdeas(items, { ...prefs, dislikedColors: ['Marron'] }, { round: r, now }));
+  check('Idées : jamais une couleur que tu n’aimes pas', !noBrown.some((a) => a.colors.includes('Marron')));
+  const neutral = [0, 1, 2].flatMap((r) => I.shoppingIdeas(items, { ...prefs, answers: { colors: 'neutral', patterns: 'plain' } }, { round: r, now }));
+  check('Idées : « que des neutres » et « uni » respectés', neutral.every((a) => a.kind !== 'flannel' && ['Noir', 'Anthracite', 'Gris', 'Gris clair', 'Blanc', 'Écru', 'Beige', 'Camel', 'Marron', 'Chocolat', 'Marine', 'Denim', 'Kaki', 'Olive', 'Argenté', 'Doré'].includes(a.colors[0])), neutral.map((a) => a.colors[0]).join(','));
+  const first = lots[0][0];
+  const hid = I.ideaCandidates(items, { ...prefs, shopHidden: [hideEntry(first, 'useless', { now })] }, { now });
+  check('Idées : une idée supprimée ne revient pas (toutes couleurs)', !hid.some((c) => c.kind === first.kind), first.title);
+  const fav = items.map((i) => (i.id === 'demo-chino' ? { ...i, rating: 5 } : i));
+  check('Idées : ta pièce préférée proposée dans une autre couleur', I.ideaCandidates(fav, prefs, { now }).some((c) => c.kind === 'fav:demo-chino'));
+  check('Idées : accord des couleurs', I.colorAdj('Blanc', 'f', true) === 'blanches' && I.colorAdj('Marine', 'f') === 'marine' && I.colorAdj('Écru', 'f') === 'écrue');
 }
 
 // Agenda

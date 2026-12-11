@@ -53,7 +53,14 @@ tes goûts. Elle apprend de chacun de tes choix.
 
 **Shopping**
 - Ce qui manque à ton dressing (manteau chaud, chaussures habillées, pièces orphelines…),
-  avec des liens de recherche (Vinted en premier, Google Shopping, Zalando).
+  avec des liens de recherche (Vinted en premier, Google, Zalando).
+- **Idées pour toi** : des pièces qui compléteraient ton dressing, toujours renouvelées
+  avec « Actualiser » (ou « D'autres idées » en bas). Elles sont choisies d'après le
+  nombre de tes vêtements avec lesquels elles iraient, les couleurs qui manquent (des
+  tons clairs si tout est foncé), tes styles, tes couleurs préférées et évitées, tes
+  réponses aux questions (neutres, uni, coupe, bureau, accessoires…), la saison, et tes
+  pièces préférées (« la même en écru »). Jamais une pièce que tu as déjà, ni un doublon
+  de tes envies. Chaque actualisation propose 4 nouvelles idées, variées.
 - **Supprimer un conseil** : la croix sur un conseil ouvre l'écran « Pourquoi il ne te
   va pas ? ». J'en ai déjà une (avec un raccourci pour l'ajouter au dressing), pas mon
   style (plus aucun conseil du même genre), pas ces couleurs (tu touches celles qui ne te

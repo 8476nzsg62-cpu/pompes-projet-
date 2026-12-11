@@ -1,6 +1,6 @@
 // Service worker : fonctionnement hors ligne + notifications du matin.
 // Après une modification de l'app, change VERSION pour que tous les fichiers soient renouvelés.
-const VERSION = 'dressing-v23';
+const VERSION = 'dressing-v24';
 const SHELL = [
   './',
   'index.html',
@@ -9,7 +9,7 @@ const SHELL = [
   'js/main.js',
   'js/vendor/preact-htm.js',
   'js/core/util.js', 'js/core/idb.js', 'js/core/taxonomy.js', 'js/core/colors.js', 'js/core/weather.js',
-  'js/core/engine.js', 'js/core/style.js', 'js/core/refs.js', 'js/core/questions.js', 'js/core/rating.js', 'js/core/demo.js', 'js/core/profile.js', 'js/core/shopping.js', 'js/core/store.js',
+  'js/core/engine.js', 'js/core/style.js', 'js/core/refs.js', 'js/core/questions.js', 'js/core/rating.js', 'js/core/ideas.js', 'js/core/demo.js', 'js/core/profile.js', 'js/core/shopping.js', 'js/core/store.js',
   'js/core/voice.js', 'js/core/image.js', 'js/core/ics.js', 'js/core/notify.js', 'js/core/iso.js', 'js/core/mesh-types.js', 'js/core/models3d.js',
   'js/vendor/three.module.min.js', 'js/vendor/three-room-environment.js',
   'js/ui/app.js', 'js/ui/kit.js', 'js/ui/icons.js', 'js/ui/garments.js', 'js/ui/outfit.js', 'js/ui/today.js',

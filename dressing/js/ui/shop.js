@@ -8,6 +8,7 @@ import { processPhoto } from '../core/image.js';
 import { listen, voiceSupport } from '../core/voice.js';
 import * as store from '../core/store.js';
 import { parseDayKey } from '../core/util.js';
+import { shoppingIdeas, nextIdeasState } from '../core/ideas.js';
 
 const toColors = (names) => (names || []).map((n) => ({ name: n, hex: colorByName(n)?.hex || '#999999' }));
 
@@ -20,17 +21,74 @@ function Links({ query, department }) {
   return html`<div class="links">${searchLinks(query, department).map((l) => html`<a class="chip small" href=${l.url} target="_blank" rel="noopener"><${Icon} name="arrowUpRight" />${l.label}</a>`)}</div>`;
 }
 
+/** Carte d'un conseil : « Ce qui manque » ou « Idées pour toi » (même croix, même écran de raison). */
+function AdviceCard({ g, itemsById, department, onWish, index = 0 }) {
+  const ref = g.orphan || g.ref;
+  return html`<div class=${'card gap-card' + (g.idea ? ' idea' : '')} style=${g.idea ? `animation-delay:${index * 70}ms` : ''}>
+    <div class="gap-head">
+      <span class="gap-art"><${ItemArt} item=${{ type: g.type, category: g.category, colors: toColors(g.colors.slice(0, 1)) }} /></span>
+      <div class="grow">
+        ${g.idea ? html`<span class="tag accent idea-tag">${g.tag}</span>` : html`<${Prio} p=${g.priority} />`}
+        <h3>${g.title}</h3>
+      </div>
+      <button class="icon-btn gap-x" onClick=${() => openSheet('hidegap', { gap: g })} aria-label=${'Supprimer ce conseil : ' + g.title}><${Icon} name="xmark" /></button>
+    </div>
+    <p>${g.why}</p>
+    ${ref && itemsById[ref] ? html`<div class="row"><${Thumb} item=${itemsById[ref]} /></div>` : null}
+    <div class="row wrap">${toColors(g.colors).map((c) => html`<span class="tag"><i style=${`display:inline-block;width:10px;height:10px;border-radius:50%;background:${c.hex};box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2)`}></i>${c.name}</span>`)}</div>
+    <${Links} query=${g.query} department=${department} />
+    <button class="btn small soft" style="justify-self:start" onClick=${() => onWish(g)}><${Icon} name="heart" />Ajouter à mes envies</button>
+  </div>`;
+}
+
 export function Shop() {
   const st = useStore();
   const [tab, setTab] = useState('advice');
+  const [spin, setSpin] = useState(0);
   const gaps = useMemo(() => wardrobeGaps(st.items, st.profile), [st.items, st.profile]);
   const hiddenCount = activeHidden(st.profile).length;
   const itemsById = useMemo(() => Object.fromEntries(st.items.map((i) => [i.id, i])), [st.items]);
+  const ideasState = st.profile.shopIdeas || { round: 0, seen: [] };
+  const ideas = useMemo(
+    () => (st.items.length ? shoppingIdeas(st.items, st.profile, { memory: st.memory, history: st.outfits, wishlist: st.wishlist, gaps, round: ideasState.round, seen: ideasState.seen }) : []),
+    [st.items, st.profile, st.memory, st.outfits, st.wishlist, gaps],
+  );
 
   const addWish = async (g) => {
     await store.saveWish({ name: g.title, category: g.category, type: g.type, colors: toColors(g.colors), note: g.why, query: g.query || g.searchQuery, priceRange: g.priceRange || '', source: g.source || 'gap' });
     store.toast('Ajouté à tes envies', { icon: 'heartFill' });
   };
+  // Nouvelles idées : on retient celles qu'on vient de voir pour ne pas les remontrer tout de suite
+  const refresh = async (scroll = false) => {
+    setSpin((n) => n + 1);
+    await store.updateProfile({ shopIdeas: nextIdeasState(ideasState, ideas) });
+    if (scroll) document.getElementById('ideas')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+
+  // Les idées passent avant « Ce qui manque » quand il ne reste que des bonus
+  const firstIdeas = ideas.length > 0 && !gaps.some((g) => g.priority <= 2);
+  const gapsSection = html`<section class="section">
+          <h2 class="section-title">Ce qui manque <small>${gaps.length ? gaps.length + ' piste' + (gaps.length > 1 ? 's' : '') : ''}</small></h2>
+          ${!st.items.length
+            ? html`<div class="card"><p class="muted" style="margin:0">Ajoute quelques pièces : j'analyserai ce qui manque à ton dressing.</p></div>`
+            : gaps.length
+              ? gaps.map((g) => html`<${AdviceCard} key=${g.id} g=${g} itemsById=${itemsById} department=${st.profile.department} onWish=${addWish} />`)
+              : html`<div class="card"><p style="margin:0">${hiddenCount ? 'Plus aucun conseil pour l’instant : ton dressing couvre l’essentiel.' : 'Ton dressing couvre l\'essentiel. Bravo — pas besoin d\'acheter pour l\'instant.'}</p></div>`}
+        </section>`;
+  const ideasSection = st.items.length
+          ? html`<section class="section" id="ideas">
+              <div class="ideas-head">
+                <h2 class="section-title">Idées pour toi</h2>
+                <button class="btn small soft" onClick=${() => refresh()} aria-label="Actualiser les idées"><${Icon} name="refresh" class=${spin ? "spin-once" : ""} key=${spin} />Actualiser</button>
+              </div>
+              <p class="section-sub">Des pièces qui compléteraient ton dressing, choisies d'après ce qu'elles iraient avec tes vêtements, tes couleurs, tes styles et tes pièces préférées.</p>
+              ${ideas.length
+                ? ideas.map((g, i) => html`<${AdviceCard} key=${g.id} g=${g} index=${i} itemsById=${itemsById} department=${st.profile.department} onWish=${addWish} />`)
+                : html`<div class="card"><p style="margin:0">Je n'ai plus d'idée qui respecte tes choix pour l'instant. Remets des conseils supprimés, ou ajoute des pièces : j'en trouverai d'autres.</p></div>`}
+              <button class="btn soft block more-ideas" onClick=${() => refresh(true)}><${Icon} name="refresh" />D'autres idées</button>
+            </section>`
+          : null;
 
   return html`<main class="view">
     <div class="head"><div><h1 class="large-title">Shopping</h1><p class="subtitle">Acheter mieux, pas plus</p></div></div>
@@ -49,26 +107,10 @@ export function Shop() {
           </div>
         </section>
 
-        <section class="section">
-          <h2 class="section-title">Ce qui manque <small>${gaps.length ? gaps.length + ' piste' + (gaps.length > 1 ? 's' : '') : ''}</small></h2>
-          ${!st.items.length
-            ? html`<div class="card"><p class="muted" style="margin:0">Ajoute quelques pièces : j'analyserai ce qui manque à ton dressing.</p></div>`
-            : gaps.length
-              ? gaps.map((g) => html`<div class="card gap-card" key=${g.id}>
-                  <div class="gap-head"><h3>${g.title}</h3><${Prio} p=${g.priority} />
-                    <button class="icon-btn gap-x" onClick=${() => openSheet('hidegap', { gap: g })} aria-label=${'Supprimer ce conseil : ' + g.title}><${Icon} name="xmark" /></button>
-                  </div>
-                  <p>${g.why}</p>
-                  ${g.orphan && itemsById[g.orphan] ? html`<div class="row"><${Thumb} item=${itemsById[g.orphan]} /></div>` : null}
-                  <div class="row wrap">${toColors(g.colors).map((c) => html`<span class="tag"><i style=${`display:inline-block;width:10px;height:10px;border-radius:50%;background:${c.hex};box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2)`}></i>${c.name}</span>`)}</div>
-                  <${Links} query=${g.query} department=${st.profile.department} />
-                  <button class="btn small soft" style="justify-self:start" onClick=${() => addWish(g)}><${Icon} name="heart" />Ajouter à mes envies</button>
-                </div>`)
-              : html`<div class="card"><p style="margin:0">${hiddenCount ? 'Plus aucun conseil pour l’instant : ton dressing couvre l’essentiel.' : 'Ton dressing couvre l\'essentiel. Bravo — pas besoin d\'acheter pour l\'instant.'}</p></div>`}
-          ${hiddenCount
-            ? html`<button class="btn small ghost hidden-link" onClick=${() => openSheet('hiddengaps')}><${Icon} name="trash" />${hiddenCount} conseil${hiddenCount > 1 ? 's' : ''} supprimé${hiddenCount > 1 ? 's' : ''}</button>`
-            : null}
-        </section>`
+        ${firstIdeas ? [ideasSection, gapsSection] : [gapsSection, ideasSection]}
+        ${hiddenCount
+          ? html`<div class="section" style="margin-top:-6px"><button class="btn small ghost hidden-link" onClick=${() => openSheet('hiddengaps')}><${Icon} name="trash" />${hiddenCount} conseil${hiddenCount > 1 ? 's' : ''} supprimé${hiddenCount > 1 ? 's' : ''}</button></div>`
+          : null}`
       : html`<section class="section">
           ${st.wishlist.length
             ? html`<div class="group">${st.wishlist.map((w) => html`<${WishRow} key=${w.id} wish=${w} />`)}</div>`

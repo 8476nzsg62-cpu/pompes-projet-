@@ -13,7 +13,7 @@ export function searchLinks(query, department = '') {
   const e = encodeURIComponent(q);
   return [
     { label: 'Vinted', url: `https://www.vinted.fr/catalog?search_text=${e}`, note: 'seconde main' },
-    { label: 'Google Shopping', url: `https://www.google.com/search?tbm=shop&q=${e}` },
+    { label: 'Google', url: `https://www.google.com/search?tbm=shop&q=${e}` },
     { label: 'Zalando', url: `https://www.zalando.fr/catalogue/?q=${e}` },
   ];
 }
@@ -47,6 +47,7 @@ export function hideEntry(gap, reason, { note = '', colors = [], now = new Date(
   const until = r.days ? todayKey(new Date(now.getTime() + r.days * 86400000)) : null;
   return {
     id: gap.id,
+    kind: gap.kind || '', // idées : la sorte de pièce (toutes couleurs)
     title: gap.title,
     type: gap.type || '',
     category: gap.category || '',
@@ -65,7 +66,7 @@ export function applyHidden(gaps, prefs = {}, now = new Date()) {
   const noColors = new Set(hidden.filter((e) => e.reason === 'color').flatMap((e) => e.colors));
   const out = [];
   for (const g of gaps) {
-    const own = hidden.find((e) => e.id === g.id && e.reason !== 'color');
+    const own = hidden.find((e) => e.reason !== 'color' && (e.id === g.id || (e.kind && e.kind === g.kind)));
     if (own) continue;
     // « Pas mon style » : plus aucun conseil du même type de pièce
     if (hidden.some((e) => e.reason === 'style' && e.type && e.type === g.type && !String(e.id).startsWith('orphan-') && !String(g.id).startsWith('orphan-'))) continue;
