@@ -6,7 +6,7 @@ import { Today, SwapSheet, DaySheet, WeatherSheet, LocationSheet, OutfitSheet } 
 import { Wardrobe, ItemSheet, EditItemSheet } from './wardrobe.js';
 import { AddItemSheet, LabelSheet, ItemRefSheet } from './add.js';
 import { QuizSheet } from './quiz.js';
-import { Shop, EvaluateSheet, WishSheet } from './shop.js';
+import { Shop, EvaluateSheet, WishSheet, HideGapSheet, HiddenGapsSheet } from './shop.js';
 import { Profile, PrefsSheet, NotifSheet, VoiceSheet, CutoutSheet, DataSheet } from './profile.js';
 import { Onboarding } from './onboarding.js';
 import { QuestionsSheet, AnswersSheet } from './questions.js';
@@ -20,6 +20,7 @@ const SHEETS = {
   evaluate: EvaluateSheet, wish: WishSheet, prefs: PrefsSheet, notif: NotifSheet,
   voice: VoiceSheet, cutout: CutoutSheet, data: DataSheet, confirm: ConfirmSheet,
   questions: QuestionsSheet, answers: AnswersSheet, history: HistorySheet, logday: LogDaySheet,
+  hidegap: HideGapSheet, hiddengaps: HiddenGapsSheet,
 };
 
 const TABS = [

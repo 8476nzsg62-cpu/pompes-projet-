@@ -54,6 +54,12 @@ tes goûts. Elle apprend de chacun de tes choix.
 **Shopping**
 - Ce qui manque à ton dressing (manteau chaud, chaussures habillées, pièces orphelines…),
   avec des liens de recherche (Vinted en premier, Google Shopping, Zalando).
+- **Supprimer un conseil** : la croix sur un conseil ouvre l'écran « Pourquoi il ne te
+  va pas ? ». J'en ai déjà une (avec un raccourci pour l'ajouter au dressing), pas mon
+  style (plus aucun conseil du même genre), pas ces couleurs (tu touches celles qui ne te
+  plaisent pas : elles disparaissent de tous les conseils), je n'en ai pas besoin, pas
+  maintenant (revient dans un mois), pas le budget (revient dans deux mois), ou autre
+  raison en quelques mots. « Conseils supprimés » en bas de la liste permet de les remettre.
 - **Évaluer un achat** : photo ou description → note sur 10, verdict (« Fonce »,
   « À réfléchir », « Passe ton tour »), tenues possibles, doublons, avec quoi la porter.
 - Liste d'envies.
