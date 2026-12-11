@@ -12,6 +12,8 @@ const { styleAnalysis } = await import(new URL('js/core/style.js', here));
 const { parseRef, splitRefs } = await import(new URL('js/core/refs.js', here));
 const R = await import(new URL('js/core/rating.js', here));
 const I = await import(new URL('js/core/ideas.js', here));
+const C = await import(new URL('js/core/compose.js', here));
+const { summarize } = await import(new URL('js/core/weather.js', here));
 
 let failed = 0;
 const check = (name, ok, detail = '') => {
@@ -225,6 +227,80 @@ const serverKeys = {
 };
 const out = await W.encryptPayload(W.b64urlDecode('V2hlbiBJIGdyb3cgdXAsIEkgd2FudCB0byBiZSBhIHdhdGVybWVsb24'), 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', 'BTBZMqHH6r4Tts7J_aSIgg', { salt: W.b64urlDecode('DGv6ra1nlYgDCS1FRnbzlw'), serverKeys });
 check('Notifications : chiffrement conforme à la RFC 8291', W.b64url(out) === 'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN');
+
+// Image de la tenue : mannequin invisible, à la bonne échelle
+{
+  // mesures types (fractions de l'image) ; les hauts et bas 3D donnent leur unité exacte
+  const iso = (unit, anchor, box) => ({ ar: 1, box, unit, anchor });
+  const M = {
+    knit: iso(1.11 / 1024, [504 / 1024, 232 / 1024], [0.19, 0.15, 0.81, 0.83]),
+    top: iso(1.09 / 1024, [504 / 1024, 269 / 1024], [0.18, 0.17, 0.82, 0.86]),
+    outer: iso(0.77 / 1024, [504 / 1024, 236 / 1024], [0.21, 0.17, 0.79, 0.87]),
+    bottom: iso(0.795 / 1024, [505 / 1024, 141 / 1024], [0.35, 0.09, 0.65, 0.89]),
+    shoes: { ar: 1, box: [0.17, 0.27, 0.84, 0.74] },
+    watch: { ar: 1, box: [0.3, 0.3, 0.7, 0.7] },
+  };
+  const it = (id, shape) => ({ id, shape });
+  const o = { slots: { outer: it('outer', 'coat'), knit: it('knit', 'sweater'), top: it('top', 'polo'), bottom: it('bottom', 'jeans'), shoes: it('shoes', 'sneaker') }, accessories: [it('watch', 'watch')] };
+  const comp = C.composeOutfit(o, (x) => M[x.id]);
+  const P = Object.fromEntries(comp.pieces.map((p) => [p.role, p]));
+  const cx = (p) => (p.content.x0 + p.content.x1) / 2;
+  check('Tenue : toutes les pièces sont placées', comp.pieces.length === 6, comp.pieces.map((p) => p.role).join(','));
+  check('Tenue : le haut recouvre la taille du bas', P.knit.content.y1 > P.bottom.content.y0 + 40 && P.knit.content.y0 < P.bottom.content.y0, JSON.stringify([P.knit.content, P.bottom.content]));
+  check('Tenue : bas centré sous le haut', Math.abs(cx(P.knit) - cx(P.bottom)) < 40, `${cx(P.knit)} / ${cx(P.bottom)}`);
+  check('Tenue : chaussures au bout des jambes, devant', P.shoes.content.y0 < P.bottom.content.y1 && P.shoes.content.y1 > P.bottom.content.y1 && P.shoes.z > P.bottom.z, JSON.stringify([P.shoes.content, P.bottom.content.y1]));
+  const w = (p) => p.content.x1 - p.content.x0, h = (p) => p.content.y1 - p.content.y0;
+  check('Tenue : proportions réelles (bas ≈ 1,5× le haut, chaussures moins larges que le haut)', h(P.bottom) / h(P.knit) > 1.3 && h(P.bottom) / h(P.knit) < 1.9 && w(P.shoes) < w(P.knit), `${h(P.bottom)} / ${h(P.knit)}`);
+  check('Tenue : manteau derrière, à gauche ; polo derrière, à droite', cx(P.outer) < cx(P.knit) && P.outer.z < P.knit.z && cx(P.top) > cx(P.knit) && P.top.z < P.knit.z);
+  check('Tenue : la montre ne cache pas la silhouette', P.accessory.content.x0 > P.bottom.content.x1 || P.accessory.content.x1 < P.bottom.content.x0, JSON.stringify(P.accessory.content));
+  const fit = C.fitComposition(comp, 100, 108, { pad: 0.07 });
+  const inside = fit.every((p) => {
+    const k = p.scale;
+    const x0 = p.left + (p.content.x0 - p.img.x) * k, x1 = p.left + (p.content.x1 - p.img.x) * k;
+    const y0 = p.top + (p.content.y0 - p.img.y) * k, y1 = p.top + (p.content.y1 - p.img.y) * k;
+    return x0 >= 6.9 && x1 <= 93.1 && y0 >= 6.9 && y1 <= 101.1;
+  });
+  check('Tenue : tout tient dans le cadre avec une marge', inside);
+  const solo = C.composeOutfit({ slots: { top: it('top', 'polo') } }, (x) => M[x.id]);
+  check('Tenue : une seule pièce, sans erreur', solo.pieces.length === 1 && C.fitComposition(solo, 100, 108).length === 1);
+  const unknown = C.composeOutfit({ slots: { top: it('a', 'tshirt'), bottom: it('b', 'jeans') } }, () => null);
+  check('Tenue : pièces jamais mesurées (estimation)', unknown.pieces.every((p) => isFinite(p.img.w) && p.img.w > 0));
+}
+
+// Météo : la journée de demain est résumée à part (pour préparer la tenue de demain)
+{
+  const day = (d) => `2026-12-${d}`;
+  const time = [], t = [], at = [], pp = [], wc = [];
+  for (const d of ['11', '12']) for (let hh = 0; hh < 24; hh++) {
+    time.push(`${day(d)}T${String(hh).padStart(2, '0')}:00`);
+    t.push(d === '11' ? 8 : 2); at.push(d === '11' ? 6 : 0); pp.push(d === '11' ? 5 : 80); wc.push(d === '11' ? 3 : 61);
+  }
+  const data = { current: { temperature_2m: 8, apparent_temperature: 6, weather_code: 3, wind_speed_10m: 10, is_day: 1 }, hourly: { time, temperature_2m: t, apparent_temperature: at, precipitation_probability: pp, weather_code: wc }, daily: { time: [day('11'), day('12')], weather_code: [3, 61], temperature_2m_max: [9, 3], temperature_2m_min: [5, 0], precipitation_probability_max: [5, 80], precipitation_sum: [0, 6], wind_speed_10m_max: [10, 20], uv_index_max: [1, 1] } };
+  const w = summarize(data, new Date(2026, 11, 11, 9));
+  check('Météo : demain résumé à part', w.tomorrow?.date === day('12') && w.tomorrow.rain && Math.round(w.tomorrow.dressTemp) <= 1 && !w.rain, JSON.stringify(w.tomorrow).slice(0, 160));
+  const evening = summarize(data, new Date(2026, 11, 11, 21));
+  check('Météo : le soir, la journée affichée est demain', evening.forTomorrow && evening.tomorrow.date === day('12'));
+}
+
+// Service : image de la tenue pour Raccourcis
+{
+  const kv = new Map();
+  const env = { DRESSING: { get: async (k, ty) => (kv.has(k) ? (ty === 'json' ? JSON.parse(kv.get(k)) : kv.get(k)) : null), put: async (k, v) => kv.set(k, v), delete: async (k) => kv.delete(k) } };
+  const key = 'z'.repeat(48);
+  const hex = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))), (b) => b.toString(16).padStart(2, '0')).join('');
+  kv.set('state', JSON.stringify({ ownerHash: hex, tz: 'Europe/Paris' }));
+  const req = (p, init = {}) => W.default.fetch(new Request('https://n.test' + p, init), env);
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xdb, 7, 7]);
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date());
+  check('Service : image refusée sans la clé', (await req('/outfit-image?date=' + today, { method: 'POST', body: jpeg })).status === 403);
+  check('Service : seulement du JPEG', (await req('/outfit-image?date=' + today, { method: 'POST', body: new Uint8Array([1, 2, 3]), headers: { 'x-owner-key': key } })).status === 415);
+  await req('/outfit-image?date=' + today, { method: 'POST', body: jpeg, headers: { 'x-owner-key': key, 'x-outfit-text': encodeURIComponent('Pull marine, jean bleu.') } });
+  const r = await req('/outfit.jpg?k=' + key);
+  check("Service : Raccourcis reçoit l'image du jour", r.status === 200 && r.headers.get('content-type') === 'image/jpeg' && (await r.arrayBuffer()).byteLength === 6);
+  check('Service : lien image protégé par la clé', (await req('/outfit.jpg?k=mauvaise')).status === 403);
+  const st = await (await req('/status', { headers: { 'x-owner-key': key } })).json();
+  check("Service : annonce qu'il sait garder l'image", st.features?.includes('image'));
+}
 
 console.log(failed ? `\n${failed} échec(s)` : '\nTout est bon.');
 process.exit(failed ? 1 : 0);

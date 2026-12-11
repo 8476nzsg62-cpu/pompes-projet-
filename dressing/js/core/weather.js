@@ -74,11 +74,22 @@ export async function fetchWeather(lat, lon) {
  * Si la journée est déjà bien entamée (après 20 h), on regarde demain.
  */
 export function summarize(data, now = new Date()) {
+  const d = data.daily || {};
+  const dayIndex = now.getHours() >= 20 && d.time && d.time.length > 1 ? 1 : 0;
+  const main = summarizeDay(data, dayIndex);
+  // demain (jour calendaire suivant) : pour préparer la tenue de demain à l'avance
+  if (d.time && d.time.length > 1) {
+    const t = summarizeDay(data, 1);
+    delete t.hours;
+    main.tomorrow = { ...t, date: d.time[1] };
+  }
+  return main;
+}
+
+function summarizeDay(data, dayIndex) {
   const cur = data.current || {};
   const h = data.hourly || {};
   const d = data.daily || {};
-  const hourNow = now.getHours();
-  const dayIndex = hourNow >= 20 && d.time && d.time.length > 1 ? 1 : 0;
   const dayStr = (d.time || [])[dayIndex];
   const pts = [];
   (h.time || []).forEach((t, i) => {

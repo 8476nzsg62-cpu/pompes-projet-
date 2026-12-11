@@ -10,7 +10,7 @@ import { suggestOccasions } from './taxonomy.js';
 export const DEFAULT_SETTINGS = {
   location: null, // { name, region, lat, lon, auto }
   wakeTime: '07:30',
-  notifier: { url: '', ownerKey: '', enabled: false, ical: '', useAlarm: false },
+  notifier: { url: '', ownerKey: '', enabled: false, ical: '', useAlarm: false, imageMode: false },
   voice: { speak: true, voiceURI: '', rate: 1 },
   cutout: 'local', // 'local' (gratuit, hors ligne) | 'ai' (modèle de détourage téléchargé) | 'none'
   visual: '3d', // affichage des pièces : '3d' (modèle 3D quand il existe) | 'photo'
@@ -49,8 +49,15 @@ const state = {
   memory: emptyMemory(),
   weather: null,
   day: freshDay(dayKey()),
+  plans: {}, // tenues préparées à l'avance (image de la notification du lendemain) : date → tenue
   toast: null,
 };
+
+/** Nouvelle journée : reprend la tenue préparée la veille (celle de la notification), s'il y en a une. */
+function dayWithPlan(date) {
+  const plan = state.plans[date];
+  return plan ? { ...freshDay(date), current: { ...plan, source: plan.source || 'engine' } } : freshDay(date);
+}
 
 const subs = new Set();
 let emitQueued = false;
@@ -104,7 +111,7 @@ function withOccasions(it) {
 
 export async function init() {
   try {
-    const [items, outfits, wishlist, settings, profile, memory, weather, day] = await Promise.all([
+    const [items, outfits, wishlist, settings, profile, memory, weather, day, plans] = await Promise.all([
       idb.getAll('items'),
       idb.getAll('outfits'),
       idb.getAll('wishlist'),
@@ -113,6 +120,7 @@ export async function init() {
       idb.get('kv', 'memory'),
       idb.get('kv', 'weather'),
       idb.get('kv', 'day'),
+      idb.get('kv', 'plans'),
     ]);
     state.items = (items || []).map(withOccasions).sort(byCreated);
     state.outfits = (outfits || []).sort(byDate);
@@ -127,7 +135,8 @@ export async function init() {
     state.memory = memory || emptyMemory();
     state.weather = weather || null;
     const today = dayKey();
-    state.day = day && day.date === today ? { ...freshDay(today), ...day } : freshDay(today);
+    state.plans = plans && typeof plans === 'object' ? plans : {};
+    state.day = day && day.date === today ? { ...freshDay(today), ...day } : dayWithPlan(today);
   } catch (e) {
     console.error(e);
     state.storageError = "Le stockage local est indisponible (navigation privée ?). Tes données ne seront pas gardées.";
@@ -140,7 +149,7 @@ export async function init() {
 export function ensureToday() {
   const today = dayKey();
   if (state.day.date !== today) {
-    state.day = freshDay(today);
+    state.day = dayWithPlan(today);
     emit();
     idb.put('kv', 'day', state.day).catch(() => {});
   }
@@ -260,6 +269,7 @@ export async function deleteImage(id) {
   if (url) URL.revokeObjectURL(url);
   urlCache.delete(id);
   await safe(() => idb.deleteImage(id));
+  await safe(() => idb.deleteImage('clean:' + id));
 }
 
 /* ---------------- Tenues ---------------- */
@@ -276,6 +286,16 @@ export async function deleteOutfit(id) {
   await safe(() => idb.del('outfits', id));
   state.outfits = state.outfits.filter((o) => o.id !== id);
   emit();
+}
+
+/** Garde la tenue préparée pour un autre jour (et oublie celles des jours passés). */
+export async function setPlan(date, rec) {
+  const today = dayKey();
+  const plans = Object.fromEntries(Object.entries(state.plans).filter(([d]) => d >= today));
+  if (rec) plans[date] = rec;
+  else delete plans[date];
+  state.plans = plans;
+  await safe(() => idb.put('kv', 'plans', plans));
 }
 
 export async function updateDay(patch) {
@@ -331,7 +351,8 @@ export async function refreshWeather({ force = false } = {}) {
   const loc = state.settings.location;
   const w = state.weather;
   if (!loc) return w;
-  const fresh = w && !w.manual && w.loc === locKey(loc) && Date.now() - w.at < 30 * 60 * 1000;
+  // (une météo enregistrée avant l'ajout de « demain » est reprise pour préparer la tenue de demain)
+  const fresh = w && !w.manual && 'tomorrow' in w && w.loc === locKey(loc) && Date.now() - w.at < 30 * 60 * 1000;
   if (fresh && !force) return w;
   const nw = await fetchWeather(loc.lat, loc.lon);
   nw.loc = locKey(loc);
@@ -378,7 +399,8 @@ function b64ToBuf(b64) {
 }
 
 export async function exportAll() {
-  const images = await idb.getAllEntries('images');
+  // les versions « sans ombre » des modèles (clean:…) se recréent toutes seules : inutile de les sauvegarder
+  const images = (await idb.getAllEntries('images')).filter(([id]) => !String(id).startsWith('clean:'));
   return {
     app: 'dressing',
     version: 1,

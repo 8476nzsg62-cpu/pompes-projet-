@@ -9,7 +9,7 @@ import { colorInfo, colorsLabel } from '../core/colors.js';
 import { agoLabel, normalize, capitalize, formatPrice } from '../core/util.js';
 import * as store from '../core/store.js';
 import { rotateBlob, studioBlob, processPhoto } from '../core/image.js';
-import { isoBlobs, isoSpecFor, ISO_VERSION } from '../core/iso.js';
+import { isoBlobs, isoSpecFor, isoOutdated, ISO_VERSION } from '../core/iso.js';
 
 const SORTS = [
   { value: 'recent', label: 'Récentes' },
@@ -186,7 +186,7 @@ export async function makeIso(item) {
 
 /** Recrée en arrière-plan les modèles 3D dessinés avec une ancienne version du rendu. */
 export async function refreshIsoModels() {
-  const old = store.getState().items.filter((i) => i.iso && (i.isoV || 1) < ISO_VERSION && isoSpecFor(i));
+  const old = store.getState().items.filter((i) => i.iso && isoOutdated(i) && isoSpecFor(i));
   for (const it of old) {
     try {
       await makeIso(it);

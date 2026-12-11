@@ -1,6 +1,8 @@
 // Dressing — service de notifications (Cloudflare Worker, offre gratuite).
 // • Envoie chaque matin, à ton heure de réveil, une notification avec la météo.
 // • Relaie ton agenda iCal (lu par l'app pour deviner l'occasion du jour).
+// • Garde l'image de ta tenue du jour (envoyée par l'app) pour une notification Raccourcis
+//   avec l'image : /outfit.jpg?k=<clé> (et le texte : /outfit.txt?k=<clé>).
 // Un seul appareil peut s'y abonner : il est protégé par une clé générée par l'app.
 // Aucune dépendance : chiffrement Web Push (RFC 8291) et signature VAPID (RFC 8292) avec WebCrypto.
 
@@ -166,7 +168,7 @@ function localNow(tz) {
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'content-type, x-owner-key',
+  'Access-Control-Allow-Headers': 'content-type, x-owner-key, x-outfit-text',
   'Access-Control-Max-Age': '86400',
 };
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...CORS, 'content-type': 'application/json' } });
@@ -180,6 +182,59 @@ function pickSettings(body) {
   if (out.appUrl && !/^https?:\/\//i.test(out.appUrl)) out.appUrl = '';
   if ('useAlarm' in out) out.useAlarm = !!out.useAlarm;
   return out;
+}
+
+/* ---------------- Image de la tenue ---------------- */
+
+const IMG_MAX = 1500000; // 1,5 Mo : une image JPEG de tenue fait ~150 Ko
+const IMG_TTL = 3 * 24 * 3600; // gardée 3 jours
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const addDays = (date, n) => {
+  const t = new Date(`${date}T12:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
+};
+
+async function keyOk(state, k) {
+  return !!k && !!state.ownerHash && (await sha256Hex(k)) === state.ownerHash;
+}
+
+async function outfitResponse(env, state, url) {
+  const q = url.searchParams;
+  const today = localNow(state.tz).date;
+  const date = q.get('date') === 'tomorrow' ? addDays(today, 1) : DATE_RE.test(q.get('date') || '') ? q.get('date') : today;
+  const noStore = { ...CORS, 'cache-control': 'no-store' };
+  if (url.pathname === '/outfit.txt') {
+    const outfit = await env.DRESSING.get(`txt:${date}`);
+    const hello = state.name ? `Bonjour ${state.name} !` : 'Bonjour !';
+    const parts = [hello, await weatherLine(state), outfit || 'Ouvre Dressing pour découvrir ta tenue du jour.'];
+    return new Response(parts.filter(Boolean).join(' '), { headers: { ...noStore, 'content-type': 'text/plain; charset=utf-8' } });
+  }
+  const img = (await env.DRESSING.get(`img:${date}`, 'arrayBuffer')) || (await env.DRESSING.get('img:fallback', 'arrayBuffer'));
+  if (!img) return new Response("Pas encore d'image : ouvre Dressing une fois.", { status: 404, headers: { ...noStore, 'content-type': 'text/plain; charset=utf-8' } });
+  return new Response(img, { headers: { ...noStore, 'content-type': 'image/jpeg', 'content-disposition': 'inline; filename="tenue-du-jour.jpg"' } });
+}
+
+async function saveOutfitImage(env, request, url) {
+  const date = url.searchParams.get('date') || '';
+  if (date !== 'fallback' && !DATE_RE.test(date)) return json({ error: 'Date invalide' }, 400);
+  const body = await request.arrayBuffer();
+  if (!body.byteLength || body.byteLength > IMG_MAX) return json({ error: 'Image trop lourde ou vide' }, 413);
+  const head = new Uint8Array(body.slice(0, 3));
+  if (head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) return json({ error: 'JPEG attendu' }, 415);
+  const opts = date === 'fallback' ? {} : { expirationTtl: IMG_TTL };
+  await env.DRESSING.put(`img:${date}`, body, opts);
+  let text = '';
+  try {
+    text = decodeURIComponent(request.headers.get('x-outfit-text') || '').slice(0, 300);
+  } catch (_) {
+    text = '';
+  }
+  if (date !== 'fallback') {
+    if (text) await env.DRESSING.put(`txt:${date}`, text, opts);
+    else await env.DRESSING.delete(`txt:${date}`);
+  }
+  return json({ ok: true, date, bytes: body.byteLength });
 }
 
 async function loadState(env) {
@@ -217,6 +272,13 @@ export default {
       return json({ ok: status < 300, status }, status < 300 ? 200 : 502);
     }
 
+    // Pour Raccourcis : image (ou texte) de la tenue du jour, protégée par ta clé personnelle
+    if (pathname === '/outfit.jpg' || pathname === '/outfit.txt') {
+      const url = new URL(request.url);
+      if (!(await keyOk(state, url.searchParams.get('k') || ''))) return json({ error: 'Non autorisé' }, 403);
+      return outfitResponse(env, state, url);
+    }
+
     if (pathname === '/subscribe' && request.method === 'POST') {
       const key = request.headers.get('x-owner-key') || '';
       if (key.length < 16) return json({ error: 'Clé manquante' }, 400);
@@ -237,8 +299,9 @@ export default {
       return json({ ok: true });
     }
     if (pathname === '/status') {
-      return json({ ok: true, wakeTime: state.wakeTime, tz: state.tz, hasSubscription: !!state.subscription, lastSent: state.lastSent || null });
+      return json({ ok: true, wakeTime: state.wakeTime, tz: state.tz, hasSubscription: !!state.subscription, lastSent: state.lastSent || null, features: ['image'] });
     }
+    if (pathname === '/outfit-image' && request.method === 'POST') return saveOutfitImage(env, request, new URL(request.url));
     if (pathname === '/test' && request.method === 'POST') {
       if (!state.subscription) return json({ error: 'Aucun abonnement' }, 409);
       const status = await sendPush(env, state, await morningMessage(state));

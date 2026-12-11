@@ -31,7 +31,16 @@ const lum = (hex) => {
 };
 
 /** Version du rendu : les modèles plus anciens sont recréés automatiquement. */
-export const ISO_VERSION = 2;
+export const ISO_VERSION = 3;
+
+/** Le modèle enregistré d'une pièce date-t-il d'un rendu plus ancien qui a changé pour elle ? */
+export function isoOutdated(item) {
+  const v = item?.isoV || 1;
+  if (v >= ISO_VERSION) return false;
+  if (v < 2) return true;
+  // v3 : nouvelle capuche ; les autres pièces n'ont pas changé
+  return isoSpecFor(item)?.collar === 'hood';
+}
 
 /* ---------------- Spécification ---------------- */
 
@@ -175,11 +184,12 @@ function buildTop(sp) {
   parts.push({ role: 'body', shape: body });
   let hood = null;
   if (sp.collar === 'hood') {
+    // capuche baissée : posée derrière la nuque, large et basse, d'une épaule à l'autre
     hood = new Shape()
-      .m(cx - neckW / 2 - 64, 36)
-      .c(cx - 150, -30, cx - 80, -104, cx - 8, -112)
-      .q(cx, -114, cx + 8, -112)
-      .c(cx + 80, -104, cx + 150, -30, cx + neckW / 2 + 64, 36)
+      .m(cx - neckW / 2 - 58, 40)
+      .c(cx - neckW / 2 - 84, -2, cx - 92, -58, cx - 10, -64)
+      .q(cx, -65, cx + 10, -64)
+      .c(cx + 92, -58, cx + neckW / 2 + 84, -2, cx + neckW / 2 + 58, 40)
       .z();
   }
   return { cx, sh, bw, L, neckW, neckD, sy, arm, parts, sleeves, hood };
@@ -519,24 +529,52 @@ function drawCollar(g, geo, sp) {
     }
   }
   if (sp.collar === 'hood') {
+    // intérieur de la capuche (doublure) puis ses deux bords qui se croisent devant
+    const lining = sp.lining || tone(sp.color, -0.34);
     g.save();
     g.beginPath();
-    g.moveTo(cx - 70, 40);
-    g.bezierCurveTo(cx - 100, 0, cx - 56, -72, cx, -76);
-    g.bezierCurveTo(cx + 56, -72, cx + 100, 0, cx + 70, 40);
+    g.moveTo(cx - 82, 40);
+    g.bezierCurveTo(cx - 100, 4, cx - 66, -40, cx, -42);
+    g.bezierCurveTo(cx + 66, -40, cx + 100, 4, cx + 82, 40);
+    g.bezierCurveTo(cx + 60, 64, cx + 22, 82, cx, 92);
+    g.bezierCurveTo(cx - 22, 82, cx - 60, 64, cx - 82, 40);
     g.closePath();
-    g.fillStyle = sp.lining || tone(sp.color, -0.4);
+    g.fillStyle = lining;
     g.fill();
-    g.lineWidth = 9;
-    g.strokeStyle = tone(sp.color, 0.05);
-    g.stroke();
-    g.lineWidth = 1.2;
-    g.strokeStyle = tone(sp.color, -0.3, 0.6);
+    // ombre douce au fond de la capuche
+    const sh = g.createLinearGradient(0, -42, 0, 60);
+    sh.addColorStop(0, 'rgba(0,0,0,0.18)');
+    sh.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = sh;
+    g.fill();
+    g.restore();
+    // bords épais de la capuche, croisés au milieu
+    for (const side of [-1, 1]) {
+      g.save();
+      g.beginPath();
+      g.moveTo(cx + side * 84, 38);
+      g.bezierCurveTo(cx + side * 70, 66, cx + side * 30, 84, cx - side * 6, 100);
+      g.lineWidth = 13;
+      g.lineCap = 'round';
+      g.strokeStyle = tone(sp.color, side < 0 ? 0.04 : -0.04);
+      g.stroke();
+      g.lineWidth = 1.2;
+      g.strokeStyle = tone(sp.color, -0.3, 0.6);
+      g.stroke();
+      g.restore();
+    }
+    g.save();
+    g.beginPath();
+    g.moveTo(cx - 82, 40);
+    g.bezierCurveTo(cx - 100, 4, cx - 66, -40, cx, -42);
+    g.bezierCurveTo(cx + 66, -40, cx + 100, 4, cx + 82, 40);
+    g.lineWidth = 8;
+    g.strokeStyle = tone(sp.color, 0.06);
     g.stroke();
     g.restore();
     if (sp.drawcord) {
-      line(g, [[cx - 24, 30], [cx - 28, 130]], 3, sp.drawcord);
-      line(g, [[cx + 24, 30], [cx + 28, 130]], 3, sp.drawcord);
+      line(g, [[cx - 20, 92], [cx - 26, 170]], 3, sp.drawcord);
+      line(g, [[cx + 20, 92], [cx + 26, 170]], 3, sp.drawcord);
     }
   }
 }
@@ -733,10 +771,8 @@ function volume(g, part, geo, sp) {
  * Dessine le modèle 3D d'une pièce. Renvoie un canvas carré transparent, ou null si le type
  * n'est pas géré (chaussures, accessoires…).
  */
-export function renderIso(item, { size = 1024 } = {}) {
-  const sp = isoSpecFor(item);
-  if (!sp) return null;
-  if (sp.kind === 'mesh') return null; // rendu WebGL asynchrone : voir isoBlobs
+/** Cadrage d'un modèle dans l'image carrée (même calcul que le rendu). */
+function frameOf(sp, size) {
   const geo = sp.kind === 'bottom' ? buildBottom(sp) : buildTop(sp);
   const shapes = [...(geo.hood ? [geo.hood] : []), ...geo.parts.map((p) => p.shape)];
   const pts = shapes.flatMap((s) => s.pts);
@@ -754,6 +790,37 @@ export function renderIso(item, { size = 1024 } = {}) {
   const s = Math.min((size - 2 * margin) / (bx1 - bx0), (size - 2 * margin) / (by1 - by0));
   const ox = (size - (bx1 - bx0) * s) / 2 - bx0 * s;
   const oy = (size - (by1 - by0) * s) / 2 - by0 * s;
+  return { geo, shapes, gx0, gx1, gy0, gy1, depth, bx0, bx1, by0, by1, s, ox, oy };
+}
+
+/**
+ * Géométrie d'un modèle déjà rendu, pour composer une tenue à la bonne échelle :
+ * unité = pixels par unité de vêtement, boîte du vêtement (sans l'ombre) et point d'accroche
+ * (milieu des épaules pour un haut, milieu de la taille pour un bas), en pixels de l'image.
+ * Null pour les modèles 3D WebGL (chaussures, accessoires) ou les pièces non gérées.
+ */
+export function isoFrame(item, size = 1024) {
+  const sp = isoSpecFor(item);
+  if (!sp || sp.kind === 'mesh' || typeof Path2D === 'undefined') return null;
+  const f = frameOf(sp, size);
+  const P = (x, y) => [f.ox + f.s * A * x, f.oy + f.s * (B * x + y)];
+  const bottom = sp.kind === 'bottom';
+  return {
+    unit: f.s,
+    size,
+    kind: sp.kind,
+    box: [f.ox + f.bx0 * f.s, f.oy + f.by0 * f.s, f.ox + f.bx1 * f.s, f.oy + (f.by1 - 40) * f.s],
+    anchor: P(f.geo.cx, bottom ? 0 : 30),
+    hem: bottom ? null : P(f.geo.cx, sp.length || 520),
+    length: bottom ? f.geo.L : sp.length || 520,
+  };
+}
+
+export function renderIso(item, { size = 1024 } = {}) {
+  const sp = isoSpecFor(item);
+  if (!sp) return null;
+  if (sp.kind === 'mesh') return null; // rendu WebGL asynchrone : voir isoBlobs
+  const { geo, shapes, gx0, gx1, gy0, gy1, depth, s, ox, oy } = frameOf(sp, size);
 
   const c = document.createElement('canvas');
   c.width = c.height = size;

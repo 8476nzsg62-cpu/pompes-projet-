@@ -1,68 +1,58 @@
 // Composition « à plat » d'une tenue et utilitaires associés.
-import { html, ItemArt, isPhoto } from './kit.js';
-import { Icon } from './icons.js';
+import { html, useState, useEffect } from '../vendor/preact-htm.js';
+import { ItemArt } from './kit.js';
+import { composeOutfit, fitComposition } from '../core/compose.js';
+import { artSource, measureSource, metricsFor, outfitItems, shapeOf, cleanURL, cleanCached, cleanReady } from './outfit-art.js';
 import { CORE_SLOTS, describeOutfit, weatherPlan } from '../core/engine.js';
 import { colorInfo } from '../core/colors.js';
 import { typeInfo } from '../core/taxonomy.js';
 
-const B = (x, y, w, h, r, z) => ({ x, y, w, h, r, z });
-
-function layout(o) {
-  const s = o.slots || {};
-  const acc = o.accessories || [];
-  const out = [];
-  const put = (item, role, box) => item && out.push({ item, role, box });
-  let accBoxes;
-  if (s.dress) {
-    if (s.outer) {
-      put(s.outer, 'outer', B(1, 3, 46, 50, -3, 2));
-      put(s.dress, 'dress', B(40, 1, 54, 64, 2, 3));
-      put(s.knit, 'knit', B(4, 46, 34, 28, -5, 4));
-    } else {
-      put(s.dress, 'dress', B(18, 1, 60, 68, -1.5, 3));
-      put(s.knit, 'knit', B(64, 6, 34, 30, 6, 4));
-    }
-    put(s.shoes, 'shoes', B(6, 68, 40, 28, 3, 5));
-    accBoxes = [B(74, 66, 24, 19, -7, 6), B(76, 84, 21, 15, 8, 6), B(48, 80, 18, 15, -5, 6)];
-  } else if (s.outer) {
-    put(s.outer, 'outer', B(0, 2, 50, 52, -3, 2));
-    if (s.knit) {
-      put(s.knit, 'knit', B(46, 0, 46, 40, 2.5, 3));
-      put(s.top, 'top', B(72, 31, 27, 24, 8, 4));
-    } else put(s.top, 'top', B(47, 1, 47, 42, 2.5, 3));
-    put(s.bottom, 'bottom', B(34, 40, 44, 56, -1.2, 1));
-    put(s.shoes, 'shoes', B(1, 65, 38, 28, 3, 5));
-    accBoxes = [B(78, 61, 21, 18, -7, 6), B(79, 81, 19, 16, 8, 6), B(4, 53, 21, 14, -5, 6)];
-  } else {
-    if (s.knit) {
-      put(s.knit, 'knit', B(4, 2, 52, 46, -2.5, 3));
-      put(s.top, 'top', B(56, 3, 34, 30, 6, 2));
-    } else put(s.top, 'top', B(6, 2, 52, 46, -2.5, 3));
-    put(s.bottom, 'bottom', B(46, 30, 46, 62, 1.5, 1));
-    put(s.shoes, 'shoes', B(3, 62, 40, 30, -3, 5));
-    accBoxes = s.knit ? [B(8, 47, 24, 16, -6, 6), B(28, 50, 16, 12, 5, 6), B(74, 4, 22, 18, 8, 2)] : [B(64, 3, 24, 20, 8, 6), B(8, 47, 24, 16, -6, 6), B(28, 50, 16, 12, 5, 6)];
-  }
-  acc.slice(0, 3).forEach((a, i) => put(a, 'accessory', accBoxes[i]));
-  (o.extras || []).slice(0, 2).forEach((a, i) => put(a, 'extra', B(70 + i * 4, 60 + i * 18, 24, 20, 6, 6)));
-  return out;
+/** Image d'une pièce dans la tenue (modèle 3D sans ombre au sol, sinon l'image habituelle). */
+function PieceArt({ item, src, full }) {
+  const url = cleanCached(src);
+  if (url) return html`<div class="art"><img src=${url} alt="" decoding="async" /></div>`;
+  return html`<${ItemArt} item=${item} full=${full} />`;
 }
 
+/** Composition « mannequin invisible » d'une tenue, à la bonne échelle. */
 export function OutfitBoard({ outfit, mini = false, onPiece }) {
+  const items = outfit ? outfitItems(outfit) : [];
+  const srcs = new Map(items.map((it) => [it.id, artSource(it, { full: !mini })]));
+  const missing = items.filter((it) => !metricsFor(it, srcs.get(it.id)) || !cleanReady(srcs.get(it.id)));
+  const [, setTick] = useState(0);
+  const [late, setLate] = useState(false);
+  const missingKey = missing.map((it) => srcs.get(it.id).id).join('|');
+  useEffect(() => {
+    if (!missingKey) return undefined;
+    let alive = true;
+    const jobs = missing.map((it) => Promise.all([measureSource(srcs.get(it.id)), cleanURL(srcs.get(it.id))]));
+    Promise.all(jobs).then(() => alive && setTick((t) => t + 1));
+    // si une image tarde, on affiche quand même avec une estimation
+    const t = setTimeout(() => alive && setLate(true), 900);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [missingKey]);
   if (!outfit) return null;
-  const pieces = layout(outfit);
-  if (!pieces.length) return html`<div class=${'board' + (mini ? ' mini' : '')}><div class="empty-note">Aucune pièce</div></div>`;
-  return html`<div class=${'board' + (mini ? ' mini' : '')}>
-    ${pieces.map(
+  const cls = 'board' + (mini ? ' mini' : '');
+  if (!items.length) return html`<div class=${cls}><div class="empty-note">Aucune pièce</div></div>`;
+  if (missing.length && !late) return html`<div class=${cls} aria-busy="true"></div>`;
+  const comp = composeOutfit(outfit, (it) => metricsFor(it, srcs.get(it.id), { guess: true }), shapeOf);
+  // en pourcentages de la largeur du plateau (le plateau fait 1 × 1,08)
+  const placed = fitComposition(comp, 100, 108, { pad: mini ? 0.06 : 0.07 });
+  return html`<div class=${cls}>
+    ${placed.map(
       (p, i) => html`<button
         type="button"
         key=${p.item.id + p.role}
-        class=${'piece' + (isPhoto(p.item) ? ' photo' : '')}
-        style=${`left:${p.box.x}%;top:${p.box.y}%;width:${p.box.w}%;height:${p.box.h}%;--r:${p.box.r}deg;--d:${mini ? 0 : i * 70}ms;z-index:${p.box.z}`}
+        class=${'piece' + (srcs.get(p.item.id).kind === 'photo' ? ' photo' : '')}
+        style=${`left:${p.left}%;top:${(p.top / 108) * 100}%;width:${p.width}%;height:${(p.height / 108) * 100}%;--d:${mini ? 0 : i * 60}ms;z-index:${p.z}`}
         onClick=${mini ? undefined : () => onPiece?.(p)}
         tabindex=${mini ? -1 : 0}
         aria-label=${mini ? p.item.name : `Changer : ${p.item.name}`}
       >
-        <${ItemArt} item=${p.item} />
+        <${PieceArt} item=${p.item} src=${srcs.get(p.item.id)} full=${!mini} />
       </button>`,
     )}
   </div>`;

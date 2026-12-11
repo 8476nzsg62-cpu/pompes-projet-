@@ -1,6 +1,6 @@
 // Service worker : fonctionnement hors ligne + notifications du matin.
 // Après une modification de l'app, change VERSION pour que tous les fichiers soient renouvelés.
-const VERSION = 'dressing-v24';
+const VERSION = 'dressing-v25';
 const SHELL = [
   './',
   'index.html',
@@ -9,10 +9,10 @@ const SHELL = [
   'js/main.js',
   'js/vendor/preact-htm.js',
   'js/core/util.js', 'js/core/idb.js', 'js/core/taxonomy.js', 'js/core/colors.js', 'js/core/weather.js',
-  'js/core/engine.js', 'js/core/style.js', 'js/core/refs.js', 'js/core/questions.js', 'js/core/rating.js', 'js/core/ideas.js', 'js/core/demo.js', 'js/core/profile.js', 'js/core/shopping.js', 'js/core/store.js',
+  'js/core/engine.js', 'js/core/style.js', 'js/core/refs.js', 'js/core/questions.js', 'js/core/rating.js', 'js/core/ideas.js', 'js/core/compose.js', 'js/core/demo.js', 'js/core/profile.js', 'js/core/shopping.js', 'js/core/store.js',
   'js/core/voice.js', 'js/core/image.js', 'js/core/ics.js', 'js/core/notify.js', 'js/core/iso.js', 'js/core/mesh-types.js', 'js/core/models3d.js',
   'js/vendor/three.module.min.js', 'js/vendor/three-room-environment.js',
-  'js/ui/app.js', 'js/ui/kit.js', 'js/ui/icons.js', 'js/ui/garments.js', 'js/ui/outfit.js', 'js/ui/today.js',
+  'js/ui/app.js', 'js/ui/kit.js', 'js/ui/icons.js', 'js/ui/garments.js', 'js/ui/outfit.js', 'js/ui/outfit-art.js', 'js/ui/outfit-notify.js', 'js/ui/today.js',
   'js/ui/wardrobe.js', 'js/ui/add.js', 'js/ui/quiz.js', 'js/ui/questions.js', 'js/ui/history.js', 'js/ui/rating.js', 'js/ui/shop.js', 'js/ui/profile.js', 'js/ui/onboarding.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];

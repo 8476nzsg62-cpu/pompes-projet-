@@ -73,6 +73,33 @@ npx wrangler deploy   # crée aussi l'espace KV « DRESSING » automatiquement
   quiconque connaît le lien.
 - **Outlook** : Paramètres › Calendrier › Calendriers partagés › *Publier un calendrier* › lien ICS.
 
+## Mettre à jour ton service (nouvelle version du code)
+
+Le bouton « Deploy to Cloudflare » a copié le code une fois : les nouveautés de Dressing
+n'arrivent pas toutes seules sur ton service. Pour le mettre à jour (2 minutes, gratuit) :
+
+1. Dans l'app : *Profil* › *Réveil et notifications* › *Copier le nouveau code* (ou copie le
+   contenu de [`worker.js`](worker.js)).
+2. Sur [dash.cloudflare.com](https://dash.cloudflare.com) › *Workers et Pages* › ton service ›
+   *Modifier le code*.
+3. Sélectionne tout le code, remplace-le par celui copié, puis *Déployer*.
+
+Tes réglages et ton abonnement sont gardés (ils sont dans l'espace KV, pas dans le code).
+Si ton service est relié à une copie du projet sur GitHub, tu peux aussi remplacer
+`worker.js` dans cette copie : Cloudflare redéploie tout seul.
+
+## Image de la tenue dans la notification (Raccourcis)
+
+Les notifications Web Push sur iPhone n'affichent pas d'image. Le service garde donc
+l'image de ta tenue (envoyée par l'app, gardée 3 jours, protégée par ta clé) :
+
+- `/outfit.jpg?k=<ta clé>` : l'image de la tenue du jour (ou « Ouvre Dressing » si l'app n'a
+  pas pu la préparer) ;
+- `/outfit.txt?k=<ta clé>` : « Bonjour, la météo et les pièces », pour le texte.
+
+L'app te donne ces liens (*Image de ma tenue (Raccourcis)*) et les étapes de l'automatisation.
+Garde-les secrets.
+
 ## Changer d'appareil ou repartir de zéro
 
 Le service n'accepte qu'un seul appareil. Pour en changer : dans Cloudflare, ouvre
