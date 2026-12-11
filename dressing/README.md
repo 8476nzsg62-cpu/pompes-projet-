@@ -14,6 +14,9 @@ tes goûts. Elle apprend de chacun de tes choix.
 - Touche une pièce pour l'échanger ; « Autre idée », « J'aime », « Pas pour moi », « Je la porte ».
 - Chaque réaction entraîne le moteur : pièces aimées, associations aimées ou rejetées,
   couleurs et styles, ce que tu as porté récemment (pour varier).
+- **Chaleur respectée pièce par pièce** : la chaleur que tu notes sur chaque fiche compte
+  vraiment. Par temps frais, pas de pantalon en lin ni de sweat très fin, même sous un
+  manteau chaud : les couches du dessous doivent suffire quand tu enlèves ta veste.
 - **Conseils de mode intégrés** : les accords de couleurs reconnus (marine + camel,
   jean + blanc, olive + écru, noir + gris clair… et jamais marine + noir), le bon équilibre
   des coupes (haut net avec pantalon large, haut ample avec pantalon droit, jamais tout

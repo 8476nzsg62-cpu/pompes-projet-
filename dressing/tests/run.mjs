@@ -37,6 +37,16 @@ check('Apprentissage : une tenue rejetée n’est pas reproposée', after.key !=
 const wornYesterday = recommend({ ...base, weather: manualWeather('cool'), occasion: 'casual', history: [{ date: '2026-11-25', ids: first.ids, status: 'worn' }] })[0];
 check('Variété : pas la même tenue que la veille', wornYesterday.key !== first.key);
 
+// Chaleur de chaque pièce cohérente avec le temps
+const linen = { id: 'lin', name: 'Pantalon en lin', type: 'Pantalon', category: 'bottom', colors: [{ name: 'Beige' }], material: 'Lin', warmth: 2, formality: 3, rating: 5, seasons: [], occasions: ['casual', 'work'], styles: [], status: 'active' };
+const thin = { id: 'fin', name: 'Sweat zippé très fin', type: 'Sweat', category: 'knit', colors: [{ name: 'Kaki' }], material: 'Coton', warmth: 1, formality: 2, rating: 5, seasons: [], occasions: ['casual', 'work'], styles: [], status: 'active' };
+const withThin = { ...base, items: [...items, linen, thin] };
+const coldPicks = ['casual', 'work'].flatMap((occasion) => [0, 1, 2].flatMap((variant) => recommend({ ...withThin, weather: manualWeather('cold'), occasion, variant }, { count: 3 })));
+check('Froid : jamais de pantalon en lin', !coldPicks.some((o) => o.ids.includes('lin')));
+check('Froid : jamais de sweat très fin', !coldPicks.some((o) => o.ids.includes('fin')));
+const warmPicks = [0, 1, 2, 3].flatMap((variant) => recommend({ ...withThin, weather: manualWeather('warm'), occasion: 'casual', variant }, { count: 3 }));
+check('Temps doux : le pantalon en lin revient', warmPicks.some((o) => o.ids.includes('lin')));
+
 // Règles de style
 const P = (type, category, color, extra = {}) => ({ type, category, colors: [{ name: color }], ...extra });
 const sa = (c) => styleAnalysis(c, { date: '2026-12-11' }).score;
