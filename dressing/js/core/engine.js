@@ -114,11 +114,21 @@ function weatherItemFit(item, P) {
   const shape = shapeOf(item);
   const cat = item.category;
   const isShort = ['shorts', 'skirt'].includes(shape);
+  const linen = /\blin\b/i.test(item.material || '') || /\ben lin\b/i.test(item.name || '');
   if (cat === 'bottom') {
     if (isShort && P.t < 17) s -= 0.6 + (17 - P.t) * 0.08;
     if (isShort && P.t >= 24) s += 0.3;
     if (!isShort && P.t >= 28) s -= 0.25;
+    // pantalon d'été (lin, ou que tu as noté très léger) quand il fait frais ; pantalon chaud en été
+    if (!isShort && linen && P.t < 16) s -= 0.5 + (16 - P.t) * 0.08;
+    else if (!isShort && w <= 1 && P.t < 12) s -= 0.3 + (12 - P.t) * 0.05;
+    if (w >= 4 && P.t >= 22) s -= 0.4;
   }
+  if (cat === 'top' && linen && P.t < 14) s -= 0.3 + (14 - P.t) * 0.04;
+  // pull ou sweat très fin (chaleur notée 1) par temps froid ; gros pull quand il fait doux
+  if (cat === 'knit' && w <= 1 && P.t <= 12) s -= 0.6 + (12 - P.t) * 0.08;
+  else if (cat === 'knit' && w <= 2 && P.t <= 4) s -= 0.3;
+  if (cat === 'knit' && w >= 5 && P.t >= 15) s -= 0.4;
   if (cat === 'dress' && w <= 1 && P.t < 12) s -= 0.4;
   if (cat === 'shoes') {
     if (shape === 'sandal' && (P.t < 19 || P.rain)) s -= 1.2;
@@ -190,6 +200,34 @@ function comboWarmth(c) {
   return warm;
 }
 
+const WFIT = { P: null, map: new WeakMap() };
+function weatherFitOf(item, P) {
+  if (WFIT.P !== P) {
+    WFIT.P = P;
+    WFIT.map = new WeakMap();
+  }
+  let v = WFIT.map.get(item);
+  if (v == null) {
+    v = weatherItemFit(item, P);
+    WFIT.map.set(item, v);
+  }
+  return v;
+}
+
+/** Chaleur des couches portées sous la veste (haut, pull, bas). */
+function innerWarmth(c) {
+  let w = 0;
+  if (c.dress) w += wOf(c.dress);
+  if (c.top) w += wOf(c.top);
+  if (c.knit) w += wOf(c.knit);
+  if (c.bottom) w += (wOf(c.bottom) - 2) * 0.4;
+  return w;
+}
+/** Chaleur attendue sous la veste selon la température ressentie (0 quand il fait doux). */
+function innerTarget(t) {
+  return t > 14 ? 0 : clamp((16 - t) * 0.22 + 1.2, 1.5, 4.4);
+}
+
 function evaluate(c, ctx, P, scores, have, recentSets) {
   const parts = comboParts(c);
   if (!parts.length) return { score: -99 };
@@ -199,6 +237,13 @@ function evaluate(c, ctx, P, scores, have, recentSets) {
   const diff = warm - P.target;
   const warmthScore = P.known ? clamp(1 - 0.42 * Math.max(0, -diff) - 0.3 * Math.max(0, diff), -2.5, 1) : 0.5;
   s += warmthScore * 1.3;
+  // Sous la veste : on l'enlève à l'intérieur, les couches du dessous doivent suffire seules
+  // Une seule pièce inadaptée au temps (lin en hiver, sweat très fin par grand froid) gâche la
+  // tenue : on la pénalise en plus de la moyenne, sans qu'elle soit diluée par les autres pièces.
+  for (const p of parts) s += Math.min(0, weatherFitOf(p, P)) * 0.6;
+  const inner = innerWarmth(c);
+  const innerNeed = P.known ? innerTarget(P.t) : 0;
+  if (P.known && inner < innerNeed) s -= (innerNeed - inner) * 0.45;
   // Par temps froid, la pièce de dessus doit vraiment protéger (un blazer ne remplace pas un manteau)
   if (P.known && c.outer) {
     const ow = wOf(c.outer);
@@ -263,7 +308,7 @@ function evaluate(c, ctx, P, scores, have, recentSets) {
     }
   }
   for (const av of ctx.avoidKeys || []) if (av === key) s -= 3;
-  return { score: s, warm, diff, harmony: h, style: st, pairAff, key };
+  return { score: s, warm, diff, harmony: h, style: st, pairAff, key, innerShort: innerNeed - inner };
 }
 
 function topK(list, scores, k) {
@@ -336,6 +381,7 @@ function explain(o, ctx, P, lastWorn) {
     else txt = `${t}° : matières légères et respirantes`;
     reasons.push({ icon: 'thermo', text: txt });
     if (o.diff < -2.2) tips.push('Ton dressing manque de pièces chaudes pour ce temps : superpose ce que tu peux.');
+    else if (o.innerShort > 1) tips.push('Les couches sous ta veste sont légères pour ce temps : garde-la sur toi ou ajoute un pull plus chaud.');
     if (o.diff > 2.5) tips.push('Il risque de faire un peu chaud : tu pourras retirer une couche.');
     if (P.rain) {
       const prot = o.slots.outer && (o.slots.outer.rainOk ?? typeInfo(o.slots.outer.type, 'outer').rain);
@@ -382,6 +428,7 @@ function buildOutfit(c, ev, ctx, P, scores, accessories, lastWorn) {
     diff: ev.diff,
     harmony: ev.harmony,
     style: ev.style,
+    innerShort: ev.innerShort,
     pairAff: ev.pairAff,
     key: ev.key,
   };
