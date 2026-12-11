@@ -90,6 +90,47 @@ export async function syncNotifier(state) {
 /** Lien personnel à mettre dans Raccourcis (« Obtenir le contenu de l'URL »). */
 export const wakeLink = (n) => (n.url && n.ownerKey ? `${n.url.replace(/\/+$/, '')}/wake?k=${n.ownerKey}` : '');
 
+/** Liens personnels pour Raccourcis : image et texte de la tenue du jour. */
+const base = (n) => (n.url || '').replace(/\/+$/, '');
+export const imageLink = (n) => (n.url && n.ownerKey ? `${base(n)}/outfit.jpg?k=${n.ownerKey}` : '');
+export const textLink = (n) => (n.url && n.ownerKey ? `${base(n)}/outfit.txt?k=${n.ownerKey}` : '');
+
+export class NotifierOutdated extends Error {
+  constructor() {
+    super('Ton service de notifications doit être mis à jour pour recevoir l’image (voir le guide).');
+    this.outdated = true;
+  }
+}
+
+const featureCache = new Map();
+/** Le service sait-il garder l'image de la tenue ? (les services créés avant ne le savent pas) */
+export async function supportsImages(n, { fresh = false } = {}) {
+  const k = base(n);
+  if (!fresh && featureCache.has(k)) return featureCache.get(k);
+  const st = await call(n, '/status');
+  const ok = Array.isArray(st?.features) && st.features.includes('image');
+  featureCache.set(k, ok);
+  return ok;
+}
+
+/** Dépose l'image (JPEG) de la tenue d'un jour (AAAA-MM-JJ, ou « fallback ») et son texte. */
+export async function uploadOutfitImage(n, date, blob, text = '') {
+  let res;
+  try {
+    res = await fetch(`${base(n)}/outfit-image?date=${encodeURIComponent(date)}`, {
+      method: 'POST',
+      headers: { 'content-type': 'image/jpeg', 'x-owner-key': n.ownerKey || '', 'x-outfit-text': encodeURIComponent(text) },
+      body: blob,
+    });
+  } catch (_) {
+    throw new Error('Service de notifications injoignable : vérifie son adresse.');
+  }
+  if (res.status === 404) throw new NotifierOutdated();
+  if (res.status === 403) throw new Error('Clé refusée par le service de notifications.');
+  if (!res.ok) throw new Error(`Le service a répondu une erreur (${res.status}).`);
+  return res.json();
+}
+
 export const sendTest = (n) => call(n, '/test', { method: 'POST', body: {} });
 export const notifierStatus = (n) => call(n, '/status');
 

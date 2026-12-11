@@ -5,7 +5,9 @@ import { computeProfile } from '../core/profile.js';
 import { STYLES, OCCASIONS, OCC } from '../core/taxonomy.js';
 import { frenchVoices, speak, voiceSupport } from '../core/voice.js';
 import { isStandalone, isIOS } from '../core/util.js';
-import { enablePush, sendTest, notifierStatus, requestPermission, syncNotifier, wakeLink, NOTIFIER_DEPLOY_URL } from '../core/notify.js';
+import { enablePush, sendTest, notifierStatus, requestPermission, syncNotifier, wakeLink, imageLink, textLink, NOTIFIER_DEPLOY_URL } from '../core/notify.js';
+import { syncOutfitImages } from './outfit-notify.js';
+import { currentOutfit } from './today.js';
 import * as idb from '../core/idb.js';
 import * as store from '../core/store.js';
 import { embellishItem, makeIso } from './wardrobe.js';
@@ -123,6 +125,91 @@ export function PrefsSheet({ id, closing }) {
   <//>`;
 }
 
+const copyText = (text, done = 'Lien copié') =>
+  navigator.clipboard
+    .writeText(text)
+    .then(() => store.toast(done, { icon: 'link' }))
+    .catch(() => store.toast('Copie impossible : sélectionne le texte à la main', { tone: 'bad', icon: 'info' }));
+
+/** Copie le nouveau code du service (pour le mettre à jour dans Cloudflare). */
+async function copyWorkerCode() {
+  try {
+    const text = fetch('./notifier/worker.js', { cache: 'no-store' }).then((r) => {
+      if (!r.ok) throw new Error();
+      return r.text();
+    });
+    // Safari exige une copie « dans le geste » : on lui passe une promesse
+    if (window.ClipboardItem && navigator.clipboard?.write) await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text.then((t) => new Blob([t], { type: 'text/plain' })) })]);
+    else await navigator.clipboard.writeText(await text);
+    store.toast('Code copié', { icon: 'checkCircle' });
+  } catch (_) {
+    store.toast('Copie impossible : ouvre le fichier notifier/worker.js du projet', { tone: 'bad', icon: 'info', duration: 5000 });
+  }
+}
+
+/** Notification avec l'image de la tenue, via l'app Raccourcis (le Web Push d'iPhone n'affiche pas d'image). */
+function ImageNotif({ n }) {
+  const [busy, setBusy] = useState(false);
+  const outdated = n.imageError === 'outdated';
+  const toggle = async (v) => {
+    const patch = v ? { imageMode: true, useAlarm: true, alarmBefore: !!n.useAlarm, imageError: '' } : { imageMode: false, useAlarm: !!n.alarmBefore };
+    await store.updateSettings({ notifier: patch });
+    syncNotifier(store.getState()).catch(() => {});
+    if (v) prepare(false);
+  };
+  const prepare = async (open = true) => {
+    setBusy(true);
+    try {
+      await store.refreshWeather().catch(() => {});
+      const cur = currentOutfit();
+      if (!cur.main) throw new Error('Ajoute quelques pièces pour avoir une tenue.');
+      await syncOutfitImages({ ...cur, force: true });
+      await store.updateSettings({ notifier: { imageError: '' } });
+      store.toast('Image de la tenue prête', { icon: 'checkCircle' });
+      if (open) window.open(imageLink(store.getState().settings.notifier), '_blank', 'noopener');
+    } catch (e) {
+      await store.updateSettings({ notifier: { imageError: e.outdated ? 'outdated' : e.message } });
+      if (!e.outdated) store.toast(e.message, { tone: 'bad', icon: 'info', duration: 5000 });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return html`<div class="group-title">Notification avec l'image</div>
+    <div class="group">
+      <div class="cell"><span class="ic" style="background:#5856d6"><${Icon} name="sparkles" /></span><span class="label">Image de ma tenue (Raccourcis)</span>
+        <${Switch} checked=${!!n.imageMode} label="Image de ma tenue (Raccourcis)" onChange=${toggle} />
+      </div>
+    </div>
+    <p class="group-foot">${n.imageMode
+      ? "L'app prépare l'image de ta tenue du jour et de demain. Au réveil, Raccourcis l'affiche dans une notification. La notification texte habituelle est coupée pour ne pas en recevoir deux."
+      : "Sur iPhone, une web app ne peut pas mettre d'image dans ses notifications. L'app Raccourcis, elle, le peut : active ceci pour recevoir directement l'image de ta tenue."}</p>
+    ${n.imageMode && outdated
+      ? html`<div class="card stack img-update" style="margin-top:10px">
+          <b>Mets d'abord ton service à jour (2 minutes)</b>
+          <p class="footnote" style="margin:0;line-height:1.5">Ton service de notifications a été créé avant cette nouveauté. Copie son nouveau code, puis sur <b>dash.cloudflare.com</b> › <b>Workers et Pages</b> › ton service › <b>Modifier le code</b> : sélectionne tout le code, remplace-le par celui copié › <b>Déployer</b>.</p>
+          <button class="btn soft block" onClick=${copyWorkerCode}><${Icon} name="download" />Copier le nouveau code</button>
+          <button class="btn block" onClick=${() => prepare(false)} disabled=${busy}>${busy ? html`<${Spinner} />` : null}C'est fait, réessayer</button>
+        </div>`
+      : null}
+    ${n.imageMode && !outdated
+      ? html`<div class="card stack" style="margin-top:10px">
+          <b>Ton lien image</b>
+          <p class="footnote" style="margin:0;word-break:break-all">${imageLink(n)}</p>
+          <button class="btn soft block" onClick=${() => copyText(imageLink(n))}><${Icon} name="link" />Copier le lien image</button>
+          <ol class="steps">
+            <li>Dans <b>Raccourcis</b> › <b>Automatisation</b> › <b>+</b> › <b>Alarme</b> › « Est arrêtée » (ou <b>Heure de la journée</b>) › <b>Exécuter immédiatement</b> › <b>Nouveau raccourci vide</b>.</li>
+            <li>Ajoute l'action <b>Obtenir le contenu de l'URL</b> et colle le lien image.</li>
+            <li>Ajoute l'action <b>Afficher la notification</b>, écris « Ta tenue du jour », puis touche la flèche › <b>Pièce jointe</b> : <b>Contenu de l'URL</b>.</li>
+            <li>Tu avais déjà une automatisation avec le lien « /wake » ? Retire-lui cette action, sinon tu auras deux notifications.</li>
+          </ol>
+          <p class="footnote" style="margin:0;line-height:1.5">Bonus : pour ajouter « Bonjour, la météo et les pièces » sous l'image, ajoute avant la notification une 2e action <b>Obtenir le contenu de l'URL</b> avec <button class="link-btn" onClick=${() => copyText(textLink(n), 'Lien texte copié')}>le lien texte</button> et mets ce résultat dans le texte de la notification (la pièce jointe reste le premier « Contenu de l'URL »).</p>
+          <button class="btn block" onClick=${() => prepare(true)} disabled=${busy}>${busy ? html`<${Spinner} />` : html`<${Icon} name="eye" />`}Préparer et voir l'image</button>
+          ${n.imageError ? html`<p class="footnote" style="margin:0;color:var(--bad)">${n.imageError}</p>` : null}
+          <p class="footnote" style="margin:0">Garde ces liens secrets. L'image se met à jour à chaque fois que tu ouvres Dressing ; si tu ne l'as pas ouverte la veille, la notification t'invite à l'ouvrir.</p>
+        </div>`
+      : null}`;
+}
+
 export function NotifSheet({ id, closing }) {
   const st = useStore();
   const n = st.settings.notifier;
@@ -178,10 +265,13 @@ export function NotifSheet({ id, closing }) {
       <//>
       <button class="btn primary block" onClick=${activate} disabled=${busy || !url.trim()}>${busy ? html`<${Spinner} />` : html`<${Icon} name="bell" />`}${n.enabled ? 'Mettre à jour' : 'Activer les notifications'}</button>
       ${n.enabled ? html`<button class="btn block" onClick=${() => sendTest(n).then(() => store.toast('Notification envoyée', { icon: 'bell' })).catch((e) => store.toast(e.message, { tone: 'bad', icon: 'info' }))}>Envoyer une notification de test</button>` : null}
-      ${status ? html`<p class="footnote center">Service joint · prochain envoi à ${status.wakeTime || st.settings.wakeTime}</p>` : null}
+      ${status ? html`<p class="footnote center">${n.useAlarm ? 'Service joint' : `Service joint · prochain envoi à ${status.wakeTime || st.settings.wakeTime}`}</p>` : null}
     </div>
 
-    ${n.enabled && n.ownerKey
+    ${n.enabled && n.ownerKey ? html`<${ImageNotif} n=${n} />` : null}
+    ${n.enabled && n.ownerKey && n.imageMode
+      ? null
+      : n.enabled && n.ownerKey
       ? html`<div class="group-title">Avec le réveil de ton iPhone</div>
         <div class="group">
           <div class="cell no-icon"><span class="label">Seulement quand j'arrête mon réveil</span>

@@ -38,6 +38,7 @@
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 28px rgba(0, 0, 0, 0.06);
   --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.05), 0 24px 60px rgba(0, 0, 0, 0.12);
   --piece-shadow: drop-shadow(0 10px 14px rgba(30, 30, 50, 0.16)) drop-shadow(0 2px 3px rgba(30, 30, 50, 0.12));
+  --piece-shadow-soft: drop-shadow(0 6px 10px rgba(30, 30, 50, 0.12)) drop-shadow(0 1px 2px rgba(30, 30, 50, 0.1));
   --r-xl: 30px;
   --r-lg: 24px;
   --r-md: 18px;
@@ -81,6 +82,7 @@
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 28px rgba(0, 0, 0, 0.35);
     --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.6);
     --piece-shadow: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.45)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.4));
+    --piece-shadow-soft: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.4)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
   }
 }
 
@@ -353,13 +355,13 @@ a { color: var(--accent); text-decoration: none; }
 .thinking .orb-mini { width: 18px; height: 18px; border-radius: 50%; background: conic-gradient(from 0deg, #7b61ff, #0071e3, #00b3c7, #7b61ff); animation: spin 1.4s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* Flat-lay */
+/* Tenue « mannequin invisible » */
 .board { position: relative; width: 100%; aspect-ratio: 1 / 1.08; border-radius: 24px; background: radial-gradient(120% 90% at 30% 10%, var(--card-2), var(--tile) 70%); overflow: hidden; }
 .board.mini { border-radius: 18px; }
-.piece { position: absolute; display: block; padding: 0; transform: rotate(var(--r, 0deg)); transition: transform 0.35s var(--spring); animation: drop 0.6s var(--spring) both; animation-delay: var(--d, 0s); }
-.piece:active { transform: rotate(var(--r, 0deg)) scale(0.95); }
-@keyframes drop { from { opacity: 0; transform: translateY(-14px) rotate(var(--r, 0deg)) scale(0.94); } to { opacity: 1; transform: rotate(var(--r, 0deg)); } }
-.piece .art { width: 100%; height: 100%; filter: var(--piece-shadow); }
+.piece { position: absolute; display: block; padding: 0; transition: transform 0.35s var(--spring); animation: drop 0.55s var(--spring) both; animation-delay: var(--d, 0s); }
+.piece:active { transform: scale(0.96); }
+@keyframes drop { from { opacity: 0; transform: translateY(-10px) scale(0.97); } to { opacity: 1; transform: none; } }
+.piece .art { width: 100%; height: 100%; filter: var(--piece-shadow-soft); }
 .piece .art img, .piece .art svg { width: 100%; height: 100%; object-fit: contain; }
 .piece.photo .art { filter: none; }
 .piece.photo .art img { object-fit: cover; border-radius: 16px; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16); border: 3px solid #fff; }
@@ -553,6 +555,8 @@ a { color: var(--accent); text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+ol.steps { margin: 2px 0 0; padding-left: 20px; display: grid; gap: 8px; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+ol.steps b { color: var(--ink); font-weight: 600; }
 .link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--accent, #0a84ff); cursor: pointer; }
 
 /* ---------- Mieux te connaître : questions ---------- */

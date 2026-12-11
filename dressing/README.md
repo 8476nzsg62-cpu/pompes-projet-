@@ -7,7 +7,11 @@ tes goûts. Elle apprend de chacun de tes choix.
 ## Ce que fait l'app
 
 **Aujourd'hui**
-- Une tenue composée « à plat » (flat-lay), sur un ciel qui change avec la météo.
+- Ta tenue montrée **comme portée par un mannequin invisible**, à la bonne échelle : le haut
+  tombe sur le pantalon, les chaussures sont au bout des jambes, la veste et le t-shirt du
+  dessous dépassent sur les côtés, les accessoires sont posés à côté. Toutes les pièces
+  partagent la même taille réelle (un manteau est plus long qu'un t-shirt, des baskets plus
+  petites qu'un pull), sur un ciel qui change avec la météo.
 - Météo réelle de ta ville (Open-Meteo, gratuit) : température ressentie, pluie, vent, UV.
 - L'occasion du jour en bulles (bureau, rendez-vous, soirée, sport…), devinée automatiquement
   (jour de semaine, ton agenda, ou ce que tu dis dans « Ma journée », à l'écrit ou à la voix).
@@ -127,6 +131,27 @@ Deux possibilités :
   Cloudflare » (*Profil* › *Réveil et notifications* › *Créer mon service*). Le guide pas à pas
   est dans [`notifier/LISEZMOI.md`](notifier/LISEZMOI.md). Il permet aussi de relier ton agenda
   (lien iCal) pour que l'app devine l'occasion de chaque journée.
+- **L'image de ta tenue directement dans la notification** (*Profil* › *Réveil et
+  notifications* › *Image de ma tenue (Raccourcis)*). Sur iPhone, les notifications d'une web
+  app ne peuvent pas afficher d'image (Apple n'affiche que le titre, le texte et l'icône).
+  L'app *Raccourcis*, elle, sait mettre une image dans une notification : l'app dessine
+  l'image de ta tenue du jour **et celle de demain** (avec la météo de demain), et la dépose
+  sur ton service ; au réveil, ton automatisation Raccourcis la récupère et l'affiche.
+  Le lendemain matin, l'app reprend exactement la tenue de la notification.
+
+  Réglage dans Raccourcis (les étapes sont aussi dans l'app) :
+  1. *Automatisation* › *+* › *Alarme* « Est arrêtée » (ou *Heure de la journée*) ›
+     *Exécuter immédiatement* › *Nouveau raccourci vide*.
+  2. Action *Obtenir le contenu de l'URL* avec ton **lien image** (bouton « Copier le lien
+     image » dans l'app).
+  3. Action *Afficher la notification* : « Ta tenue du jour », puis la flèche › *Pièce
+     jointe* : *Contenu de l'URL*.
+  4. Si une ancienne automatisation appelle le lien « /wake », retire-lui cette action
+     (sinon deux notifications). La notification texte automatique est coupée d'elle-même.
+
+  Si tu n'as pas ouvert Dressing la veille, l'image t'invite simplement à ouvrir l'app.
+  Les services créés avant cette nouveauté doivent être mis à jour une fois : l'app le
+  détecte et te guide (copier le nouveau code, le coller dans Cloudflare, *Déployer*).
 
 ## Les modèles 3D
 
@@ -159,14 +184,16 @@ dressing/
 ├── js/core/                                   la logique
 │   ├── engine.js     moteur de tenues : météo, occasion, couleurs, goûts, apprentissage
 │   ├── iso.js        modèles 3D des vêtements (dessinés sur l'appareil)
+│   ├── compose.js    mise en page d'une tenue sur un mannequin invisible, à l'échelle
 │   ├── image.js      détourage, cadrage, retouche, couleurs dominantes (sur l'appareil)
 │   ├── voice.js      lecture des questions, dictée, compréhension locale des réponses
 │   ├── weather.js    météo Open-Meteo   ·  ics.js  lecture d'agenda
 │   ├── profile.js    profil de style    ·  shopping.js  manques et évaluation d'achat
 │   └── store.js, idb.js   données locales (IndexedDB), sauvegarde
-├── js/ui/                                     les écrans
+├── js/ui/                                     les écrans (outfit-art.js : image de la tenue)
 └── notifier/                                  le service de notifications (Cloudflare)
 ```
 
 Vérifications automatiques : `node dressing/tests/run.mjs` (moteur de tenues, agenda,
-chiffrement des notifications contre le vecteur de test officiel RFC 8291).
+mise en page des tenues, chiffrement des notifications contre le vecteur de test officiel
+RFC 8291).

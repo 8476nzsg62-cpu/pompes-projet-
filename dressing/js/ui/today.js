@@ -12,6 +12,7 @@ import * as store from '../core/store.js';
 import { listen, voiceSupport } from '../core/voice.js';
 import { dayKey, addDays, formatLongDate, greeting, seasonOf, agoLabel, parseDayKey, debounce } from '../core/util.js';
 import { fetchTodayEvents } from '../core/notify.js';
+import { syncOutfitImages } from './outfit-notify.js';
 
 const SKIES = {
   clear: { a: '#4b9cf0', b: '#a7d3f8', ink: '#ffffff', sun: 'rgba(255, 233, 160, 0.85)' },
@@ -33,6 +34,26 @@ export function autoOccasion(day, profile) {
   const weekend = d === 0 || d === 6;
   if (!weekend && (profile.occasions || []).includes('work')) return 'work';
   return 'casual';
+}
+
+/** Tenue principale du jour : celle portée, sinon celle choisie (si elle ne reprend pas hier), sinon la 1re idée. */
+export function pickMain({ worn, day, recs, ctx, itemsById, blocks }) {
+  if (worn) return hydrate(worn, ctx, itemsById);
+  const clash = (day.current?.ids || []).some((id) => blocks.has(id) && !recs.some((r) => r.ids.includes(id)));
+  if (day.current && !clash) return hydrate(day.current, ctx, itemsById);
+  return recs[0] || null;
+}
+
+/** Même calcul que l'écran Aujourd'hui, hors composant (réglages : préparer l'image). */
+export function currentOutfit(st = store.getState()) {
+  const { items, outfits, memory, weather, day, profile, settings } = st;
+  const occasion = day.occasion || autoOccasion(day, profile);
+  const itemsById = Object.fromEntries(items.map((i) => [i.id, i]));
+  const ctx = { date: day.date, weather, occasion, season: seasonOf(new Date(), settings.location?.lat ?? 45), items, history: outfits, memory, prefs: profile, exclude: day.exclude };
+  const recs = recommend({ ...ctx, variant: day.variant, avoidKeys: day.shown }, { count: 3 });
+  const worn = outfits.find((o) => o.date === day.date && o.status === 'worn');
+  const blocks = repeatBlocks(outfits, day.date, items);
+  return { ctx, worn, weather, main: pickMain({ worn, day, recs, ctx, itemsById, blocks }) };
 }
 
 export function useTodayContext() {
@@ -93,12 +114,19 @@ export function Today() {
 
   // Une tenue choisie plus tôt qui reprend un vêtement d'hier (noté depuis) est écartée
   const blocks = useMemo(() => repeatBlocks(outfits, day.date, items), [outfits, day.date, items]);
-  const main = useMemo(() => {
-    if (worn) return hydrate(worn, ctx, itemsById);
-    const clash = (day.current?.ids || []).some((id) => blocks.has(id) && !recs.some((r) => r.ids.includes(id)));
-    if (day.current && !clash) return hydrate(day.current, ctx, itemsById);
-    return recs[0] || null;
-  }, [worn, day.current, recs, ctx, itemsById, blocks]);
+  const main = useMemo(() => pickMain({ worn, day, recs, ctx, itemsById, blocks }), [worn, day.current, recs, ctx, itemsById, blocks]);
+
+  // Image de la tenue pour la notification du matin (Raccourcis), mise à jour en arrière-plan
+  const imageMode = settings.notifier.imageMode && settings.notifier.enabled;
+  useEffect(() => {
+    if (!imageMode || !main) return undefined;
+    const t = setTimeout(() => {
+      syncOutfitImages({ ctx, main, worn, weather })
+        .then(() => settings.notifier.imageError && store.updateSettings({ notifier: { imageError: '' } }))
+        .catch((e) => store.updateSettings({ notifier: { imageError: e.outdated ? 'outdated' : e.message } }));
+    }, 2500);
+    return () => clearTimeout(t);
+  }, [imageMode, main?.ids?.join(','), main?.title, weather?.at, day.date, worn?.id]);
 
   const ideas = useMemo(() => {
     const list = [];
