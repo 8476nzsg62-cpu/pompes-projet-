@@ -6,7 +6,7 @@ const Q = await import(new URL('js/core/questions.js', here));
 const { demoItems } = await import(new URL('js/core/demo.js', here));
 const { manualWeather } = await import(new URL('js/core/weather.js', here));
 const { eventsOn } = await import(new URL('js/core/ics.js', here));
-const { evaluatePurchase, wardrobeGaps } = await import(new URL('js/core/shopping.js', here));
+const { evaluatePurchase, wardrobeGaps, hideEntry } = await import(new URL('js/core/shopping.js', here));
 const W = await import(new URL('notifier/worker.js', here));
 const { styleAnalysis } = await import(new URL('js/core/style.js', here));
 const { parseRef, splitRefs } = await import(new URL('js/core/refs.js', here));
@@ -156,6 +156,29 @@ const smartGaps = wardrobeGaps(items.filter((i) => i.category !== 'outer' || i.w
 check('Conseils : blazer proposé à qui s’habille', smartGaps.some((g) => g.type === 'Blazer'), smartGaps.map((g) => g.title).join(', '));
 check('Doublon détecté', dup.redundant.some((i) => i.name === 'T-shirt blanc'));
 check('Manques : dressing minimal → chaussures', wardrobeGaps(items.filter((i) => i.category === 'top'), {}).some((g) => g.category === 'shoes'));
+
+// Conseils supprimés
+{
+  const few = items.filter((i) => !['knit'].includes(i.category) && (i.category !== 'outer' || i.warmth < 4));
+  const prefs0 = { likedStyles: ['Casual'], occasions: ['casual'] };
+  const g0 = wardrobeGaps(few, prefs0);
+  const coat = g0.find((g) => g.type === 'Manteau');
+  const knit = g0.find((g) => g.category === 'knit');
+  const now = new Date(2026, 11, 11, 12);
+  const hid = (entries) => ({ ...prefs0, shopHidden: entries });
+  const g1 = wardrobeGaps(few, hid([hideEntry(coat, 'useless', { now })]));
+  check('Conseil supprimé : il disparaît', !!coat && !g1.some((g) => g.id === coat.id), g0.map((g) => g.title).join(', '));
+  const later = hideEntry(coat, 'later', { now });
+  check('« Pas maintenant » : caché un mois, puis revient', later.until === '2027-01-10' && !wardrobeGaps(few, hid([later])).some((g) => g.id === coat.id), later.until);
+  const expired = { ...later, until: '2026-01-01' };
+  check('« Pas maintenant » expiré : le conseil revient', wardrobeGaps(few, hid([expired])).some((g) => g.id === coat.id));
+  const partial = wardrobeGaps(few, hid([hideEntry(coat, 'color', { colors: ['Camel'], now })])).find((g) => g.id === coat.id);
+  check('« Pas ces couleurs » (une seule) : conseil gardé sans elle', !!partial && !partial.colors.includes('Camel') && partial.colors.length === coat.colors.length - 1, partial?.colors.join(','));
+  const allCol = wardrobeGaps(few, hid([hideEntry(coat, 'color', { colors: coat.colors, now })]));
+  check('« Pas ces couleurs » (toutes) : conseil retiré', !allCol.some((g) => g.id === coat.id));
+  const styled = wardrobeGaps(few, hid([hideEntry({ ...knit, id: 'autre-pull' }, 'style', { now })]));
+  check('« Pas mon style » : plus de conseil du même genre', !!knit && !styled.some((g) => g.type === knit.type && g.category === 'knit'), knit?.title);
+}
 
 // Agenda
 const ics = 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART;TZID=Europe/Paris:20260901T080000\nRRULE:FREQ=WEEKLY;BYDAY=MO,TH\nSUMMARY:Salle de sport\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261126T183000Z\nSUMMARY:Apéro\nEND:VEVENT\nEND:VCALENDAR';

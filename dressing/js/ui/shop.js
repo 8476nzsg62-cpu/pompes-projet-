@@ -1,12 +1,13 @@
 // Onglet « Shopping » : ce qui manque, évaluer un achat, liste d'envies.
 import { html, useState, useMemo, useStore, openSheet, closeSheet, Sheet, Chips, Segmented, Swatches, Field, ScoreRing, Thumb, ItemArt, Spinner, Empty, askConfirm, useImage } from './kit.js';
 import { Icon } from './icons.js';
-import { wardrobeGaps, evaluatePurchase, searchLinks } from '../core/shopping.js';
+import { wardrobeGaps, evaluatePurchase, searchLinks, HIDE_REASONS, HIDE_REASON, hideEntry, activeHidden } from '../core/shopping.js';
 import { CATEGORIES, CAT, typesOf, TYPES } from '../core/taxonomy.js';
 import { colorByName } from '../core/colors.js';
 import { processPhoto } from '../core/image.js';
 import { listen, voiceSupport } from '../core/voice.js';
 import * as store from '../core/store.js';
+import { parseDayKey } from '../core/util.js';
 
 const toColors = (names) => (names || []).map((n) => ({ name: n, hex: colorByName(n)?.hex || '#999999' }));
 
@@ -23,6 +24,7 @@ export function Shop() {
   const st = useStore();
   const [tab, setTab] = useState('advice');
   const gaps = useMemo(() => wardrobeGaps(st.items, st.profile), [st.items, st.profile]);
+  const hiddenCount = activeHidden(st.profile).length;
   const itemsById = useMemo(() => Object.fromEntries(st.items.map((i) => [i.id, i])), [st.items]);
 
   const addWish = async (g) => {
@@ -53,14 +55,19 @@ export function Shop() {
             ? html`<div class="card"><p class="muted" style="margin:0">Ajoute quelques pièces : j'analyserai ce qui manque à ton dressing.</p></div>`
             : gaps.length
               ? gaps.map((g) => html`<div class="card gap-card" key=${g.id}>
-                  <div class="row between"><h3>${g.title}</h3><${Prio} p=${g.priority} /></div>
+                  <div class="gap-head"><h3>${g.title}</h3><${Prio} p=${g.priority} />
+                    <button class="icon-btn gap-x" onClick=${() => openSheet('hidegap', { gap: g })} aria-label=${'Supprimer ce conseil : ' + g.title}><${Icon} name="xmark" /></button>
+                  </div>
                   <p>${g.why}</p>
                   ${g.orphan && itemsById[g.orphan] ? html`<div class="row"><${Thumb} item=${itemsById[g.orphan]} /></div>` : null}
                   <div class="row wrap">${toColors(g.colors).map((c) => html`<span class="tag"><i style=${`display:inline-block;width:10px;height:10px;border-radius:50%;background:${c.hex};box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2)`}></i>${c.name}</span>`)}</div>
                   <${Links} query=${g.query} department=${st.profile.department} />
                   <button class="btn small soft" style="justify-self:start" onClick=${() => addWish(g)}><${Icon} name="heart" />Ajouter à mes envies</button>
                 </div>`)
-              : html`<div class="card"><p style="margin:0">Ton dressing couvre l'essentiel. Bravo — pas besoin d'acheter pour l'instant.</p></div>`}
+              : html`<div class="card"><p style="margin:0">${hiddenCount ? 'Plus aucun conseil pour l’instant : ton dressing couvre l’essentiel.' : 'Ton dressing couvre l\'essentiel. Bravo — pas besoin d\'acheter pour l\'instant.'}</p></div>`}
+          ${hiddenCount
+            ? html`<button class="btn small ghost hidden-link" onClick=${() => openSheet('hiddengaps')}><${Icon} name="trash" />${hiddenCount} conseil${hiddenCount > 1 ? 's' : ''} supprimé${hiddenCount > 1 ? 's' : ''}</button>`
+            : null}
         </section>`
       : html`<section class="section">
           ${st.wishlist.length
@@ -215,5 +222,104 @@ export function WishSheet({ id, closing, wishId }) {
       <button class="btn danger" onClick=${del}><${Icon} name="trash" />Retirer</button>
       <button class="btn primary" onClick=${bought}><${Icon} name="bag" />Je l'ai acheté</button>
     </div>
+  <//>`;
+}
+
+const fmtShort = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' });
+
+const HIDE_TOASTS = {
+  have: 'Conseil supprimé. Ajoute ta pièce : mes conseils seront plus justes',
+  style: 'Compris : plus de pièces de ce genre',
+  useless: 'Conseil supprimé',
+  later: 'Je te le reproposerai dans un mois',
+  budget: 'Je te le reproposerai dans deux mois',
+  other: 'Conseil supprimé, merci pour ta réponse',
+};
+
+/** Supprimer un conseil d'achat, en disant pourquoi (la raison change les conseils suivants). */
+export function HideGapSheet({ id, closing, gap }) {
+  const st = useStore();
+  const [reason, setReason] = useState(null);
+  const all = toColors(gap?.colors || []);
+  const [colors, setColors] = useState([]); // couleurs refusées : aucune au départ
+  const [note, setNote] = useState('');
+  if (!gap) return null;
+  const picked = colors.map((c) => c.name);
+  const partial = reason === 'color' && picked.length > 0 && picked.length < all.length;
+  const ready = reason && !(reason === 'color' && !picked.length);
+
+  const save = async (thenAdd = false) => {
+    const entry = hideEntry(gap, reason, { note, colors: picked });
+    const keep = (st.profile.shopHidden || []).filter((e) => !(e.id === entry.id && e.reason === entry.reason) && !(e.until && e.until <= entry.date));
+    await store.updateProfile({ shopHidden: [...keep, entry] });
+    closeSheet(id);
+    const text = reason === 'color' ? (partial ? `Conseil gardé, sans ${picked.join(', ').toLowerCase()}` : 'Compris : je ne te proposerai plus ces couleurs') : HIDE_TOASTS[reason];
+    store.toast(text, { icon: reason === 'later' || reason === 'budget' ? 'clock' : 'checkCircle', duration: 3200 });
+    if (thenAdd) setTimeout(() => openSheet('add', { initial: { name: '', category: gap.category || 'top', type: gap.type || '', colors: [] } }), 380);
+  };
+
+  const label = !ready ? (reason === 'color' ? 'Touche au moins une couleur' : 'Choisis une raison') : partial ? `Garder le conseil sans ${picked.length > 1 ? 'ces couleurs' : 'cette couleur'}` : 'Supprimer ce conseil';
+  return html`<${Sheet} id=${id} closing=${closing} title="Supprimer ce conseil" full
+    footer=${html`
+      ${reason === 'have' ? html`<button class="btn soft block" style="margin-bottom:10px" onClick=${() => save(true)}><${Icon} name="plus" />Supprimer et ajouter ma pièce</button>` : null}
+      <button class=${'btn block ' + (ready && !partial ? 'danger-fill' : 'primary')} onClick=${() => save()} disabled=${!ready}>${label}</button>`}>
+    <div class="card hide-gap">
+      <span class="hide-art"><${ItemArt} item=${{ type: gap.type, category: gap.category, colors: all }} /></span>
+      <div class="grow"><b>${gap.title}</b><p>${gap.why}</p></div>
+    </div>
+    <h2 class="q-title" style="margin-top:18px">Pourquoi il ne te va pas ?</h2>
+    <p class="q-sub">Ta réponse m'aide à mieux te conseiller.</p>
+    <div class="answers">
+      ${HIDE_REASONS.map((r) => {
+        const on = reason === r.id;
+        return html`<div class="reason-wrap">
+          <button type="button" class=${'answer reason' + (on ? ' on' : '')} onClick=${() => setReason(r.id)} aria-pressed=${on}>
+            <span class="reason-icon"><${Icon} name=${r.icon} /></span>
+            <span class="grow"><b>${r.label}</b><small>${r.id === 'color' && on ? 'Je ne te proposerai plus ces couleurs' : r.sub}</small></span>
+            ${on ? html`<${Icon} name="checkCircle" />` : null}
+          </button>
+          ${on && r.id === 'color' && all.length
+            ? html`<div class="reason-extra">
+                <p class="footnote">Touche les couleurs qui ne te plaisent pas :</p>
+                <${Swatches} value=${colors} onChange=${setColors} names=${all.map((c) => c.name)} max=${all.length} />
+              </div>`
+            : null}
+          ${on && r.id === 'other'
+            ? html`<div class="reason-extra"><textarea class="textarea" rows="2" placeholder="Facultatif" value=${note} onInput=${(e) => setNote(e.currentTarget.value)}></textarea></div>`
+            : null}
+        </div>`;
+      })}
+    </div>
+  <//>`;
+}
+
+/** Les conseils supprimés, avec leur raison : on peut les remettre. */
+export function HiddenGapsSheet({ id, closing }) {
+  const st = useStore();
+  const list = activeHidden(st.profile);
+  const restore = async (e) => {
+    await store.updateProfile({ shopHidden: (st.profile.shopHidden || []).filter((x) => x !== e) });
+    store.toast('Conseil remis', { icon: 'refresh' });
+    if (list.length <= 1) closeSheet(id);
+  };
+  return html`<${Sheet} id=${id} closing=${closing} title="Conseils supprimés">
+    ${list.length
+      ? html`<div class="group">
+          ${list.map((e) => {
+            const r = HIDE_REASON[e.reason] || HIDE_REASON.other;
+            const isColor = e.reason === 'color' && e.colors?.length;
+            const cols = isColor ? e.colors.join(', ').toLowerCase() : '';
+            const title = isColor ? `Plus ${/^[aeiouyéèêàâîôû]/i.test(cols) ? 'd’' : 'de '}${cols}` : e.title;
+            const detail = isColor
+              ? `Pas ces couleurs · depuis « ${e.title} »`
+              : [r.label, e.until ? `revient le ${fmtShort.format(parseDayKey(e.until))}` : ''].filter(Boolean).join(' · ');
+            return html`<div class="cell no-icon hidden-row">
+              <span class="label"><div style="font-weight:600">${title}</div><div class="footnote">${detail}</div>${e.note ? html`<div class="footnote">« ${e.note} »</div>` : null}</span>
+              <button class="btn small soft" onClick=${() => restore(e)}>Remettre</button>
+            </div>`;
+          })}
+        </div>
+        <p class="group-foot">« Pas mon style » retire aussi les autres conseils du même genre de pièce, et « Pas ces couleurs » retire ces couleurs de tous mes conseils.</p>`
+      : html`<p class="muted" style="margin:4px">Aucun conseil supprimé.</p>`}
   <//>`;
 }

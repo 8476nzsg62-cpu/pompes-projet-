@@ -18,7 +18,71 @@ export function searchLinks(query, department = '') {
   ];
 }
 
-/** Liste des manques, du plus important au moins important. */
+/** Raisons proposées quand tu supprimes un conseil d'achat, et ce qu'elles changent. */
+export const HIDE_REASONS = [
+  { id: 'have', label: 'J’en ai déjà une', sub: 'Elle n’est pas encore dans mon dressing', icon: 'hanger' },
+  { id: 'style', label: 'Pas mon style', sub: 'Je ne te proposerai plus ce genre de pièce', icon: 'sparkles' },
+  { id: 'color', label: 'Pas ces couleurs', sub: 'Choisis celles qui ne te plaisent pas', icon: 'palette' },
+  { id: 'useless', label: 'Je n’en ai pas besoin', sub: 'Ça ne correspond pas à ma vie', icon: 'xmark' },
+  { id: 'later', label: 'Pas maintenant', sub: 'Je te le reproposerai dans un mois', icon: 'clock', days: 30 },
+  { id: 'budget', label: 'Pas le budget', sub: 'Je te le reproposerai dans deux mois', icon: 'tag', days: 60 },
+  { id: 'other', label: 'Autre raison', sub: 'Dis-moi en quelques mots si tu veux', icon: 'ellipsis' },
+];
+export const HIDE_REASON = Object.fromEntries(HIDE_REASONS.map((r) => [r.id, r]));
+
+const todayKey = (now = new Date()) => {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+};
+
+/** Conseils supprimés encore en vigueur (« pas maintenant » expire au bout de son délai). */
+export function activeHidden(prefs = {}, now = new Date()) {
+  const today = todayKey(now);
+  return (prefs.shopHidden || []).filter((e) => !e.until || e.until > today);
+}
+
+/** Entrée enregistrée quand tu supprimes un conseil. */
+export function hideEntry(gap, reason, { note = '', colors = [], now = new Date() } = {}) {
+  const r = HIDE_REASON[reason] || HIDE_REASON.other;
+  const until = r.days ? todayKey(new Date(now.getTime() + r.days * 86400000)) : null;
+  return {
+    id: gap.id,
+    title: gap.title,
+    type: gap.type || '',
+    category: gap.category || '',
+    reason: r.id,
+    colors: reason === 'color' ? colors : [],
+    note: note.trim().slice(0, 200),
+    date: todayKey(now),
+    until,
+  };
+}
+
+/** Applique tes suppressions : retire les conseils masqués, et les couleurs que tu n'aimes pas. */
+export function applyHidden(gaps, prefs = {}, now = new Date()) {
+  const hidden = activeHidden(prefs, now);
+  if (!hidden.length) return gaps;
+  const noColors = new Set(hidden.filter((e) => e.reason === 'color').flatMap((e) => e.colors));
+  const out = [];
+  for (const g of gaps) {
+    const own = hidden.find((e) => e.id === g.id && e.reason !== 'color');
+    if (own) continue;
+    // « Pas mon style » : plus aucun conseil du même type de pièce
+    if (hidden.some((e) => e.reason === 'style' && e.type && e.type === g.type && !String(e.id).startsWith('orphan-') && !String(g.id).startsWith('orphan-'))) continue;
+    if (noColors.size && g.colors?.length) {
+      const colors = g.colors.filter((c) => !noColors.has(c));
+      if (!colors.length) continue;
+      if (colors.length !== g.colors.length) {
+        out.push({ ...g, colors });
+        continue;
+      }
+    }
+    out.push(g);
+  }
+  return out;
+}
+
+/** Liste des manques, du plus important au moins important (sans les conseils que tu as supprimés). */
 export function wardrobeGaps(items, prefs = {}) {
   const active = (items || []).filter((i) => (i.status || 'active') !== 'archived');
   const by = (cat) => active.filter((i) => i.category === cat);
@@ -77,7 +141,7 @@ export function wardrobeGaps(items, prefs = {}) {
       add({ id: 'orphan-' + it.id, title: `Associer : ${it.name}`, why: `Cette pièce ${col} va avec peu de choses. Avec ${need}, elle sortira plus souvent.`, category: it.category === 'bottom' ? 'top' : 'bottom', type: it.category === 'bottom' ? 'T-shirt' : 'Chino', colors: it.category === 'bottom' ? ['Blanc', 'Marine'] : ['Beige', 'Marine'], priority: 3, query: it.category === 'bottom' ? 't-shirt uni' : 'chino neutre', orphan: it.id });
     }
   }
-  return gaps.sort((a, b) => a.priority - b.priority).slice(0, 8);
+  return applyHidden(gaps.sort((a, b) => a.priority - b.priority), prefs).slice(0, 8);
 }
 
 /** Évalue un achat envisagé par rapport au dressing actuel. */

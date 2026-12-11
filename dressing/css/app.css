@@ -638,3 +638,27 @@ a { color: var(--accent); text-decoration: none; }
 .mini-note { flex: none; min-width: 40px; height: 40px; padding: 0 6px; border-radius: 20px; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 16px; letter-spacing: -0.02em; }
 .cal-day { position: relative; }
 .cal-note { position: absolute; top: -3px; right: -2px; min-width: 22px; padding: 1px 4px; border-radius: 99px; color: #fff; font-size: 10px; font-weight: 700; line-height: 1.35; box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
+
+/* Conseils d'achat : supprimer, avec une raison */
+.gap-head { display: flex; align-items: center; gap: 8px; }
+.gap-head h3 { flex: 1; min-width: 0; }
+.gap-x { width: 30px; height: 30px; background: var(--fill); color: var(--ink-2); flex: none; margin: -4px -6px -4px 2px; }
+.gap-x svg { width: 15px; height: 15px; }
+.hidden-link { margin: 4px 0 0 2px; }
+.hide-gap { display: flex; align-items: center; gap: 14px; padding: 14px; }
+.hide-gap .grow { min-width: 0; }
+.hide-gap b { display: block; font-size: 17px; letter-spacing: -0.015em; }
+.hide-gap p { margin: 3px 0 0; font-size: 14px; line-height: 1.38; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.hide-art { width: 64px; height: 64px; flex: none; border-radius: 18px; background: var(--tile); display: grid; place-items: center; overflow: hidden; }
+.hide-art .art { width: 82%; height: 82%; }
+.hide-art img, .hide-art svg { width: 100%; height: 100%; object-fit: contain; }
+.answer.reason { justify-content: flex-start; padding: 10px 16px 10px 12px; }
+.answer.reason .grow { min-width: 0; }
+.reason-icon { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--fill); color: var(--ink-2); }
+.reason-icon svg { width: 18px; height: 18px; }
+.answer.on .reason-icon { background: rgba(255, 255, 255, 0.16); color: inherit; }
+.reason-extra { padding: 12px 8px 4px; display: grid; gap: 10px; }
+.reason-extra .footnote { margin: 0; }
+.btn.danger-fill { background: var(--bad); color: #fff; }
+.hidden-row { gap: 12px; }
+.hidden-row .btn { flex: none; }
