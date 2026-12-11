@@ -9,7 +9,7 @@ import { colorInfo, colorsLabel } from '../core/colors.js';
 import { agoLabel, normalize, capitalize, formatPrice } from '../core/util.js';
 import * as store from '../core/store.js';
 import { rotateBlob, studioBlob } from '../core/image.js';
-import { isoBlobs, isoSpecFor } from '../core/iso.js';
+import { isoBlobs, isoSpecFor, ISO_VERSION } from '../core/iso.js';
 
 const SORTS = [
   { value: 'recent', label: 'Récentes' },
@@ -178,10 +178,23 @@ export async function makeIso(item) {
   const res = await isoBlobs(item);
   if (!res) return false;
   const cur = store.getState().items.find((i) => i.id === item.id) || item;
-  const patch = { iso: await store.saveImage(res.display), isoThumb: await store.saveImage(res.thumb) };
+  const patch = { iso: await store.saveImage(res.display), isoThumb: await store.saveImage(res.thumb), isoV: ISO_VERSION };
   await store.saveItem({ ...cur, ...patch });
   for (const id of [cur.iso, cur.isoThumb]) if (id) await store.deleteImage(id);
   return true;
+}
+
+/** Recrée en arrière-plan les modèles 3D dessinés avec une ancienne version du rendu. */
+export async function refreshIsoModels() {
+  const old = store.getState().items.filter((i) => i.iso && (i.isoV || 1) < ISO_VERSION && isoSpecFor(i));
+  for (const it of old) {
+    try {
+      await makeIso(it);
+    } catch (e) {
+      console.warn('Modèle 3D', e);
+    }
+    await new Promise((r) => setTimeout(r, 30));
+  }
 }
 
 /** Applique la retouche studio à une pièce déjà enregistrée (une seule fois). */
