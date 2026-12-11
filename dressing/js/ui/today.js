@@ -2,7 +2,8 @@
 import { html, useState, useEffect, useMemo, useRef, useStore, openSheet, closeSheet, Sheet, Chips, ItemArt, Thumb, Empty, Spinner, isPhoto } from './kit.js';
 import { Icon, WeatherIcon } from './icons.js';
 import { OutfitBoard, hydrate, toRecord, localTitle } from './outfit.js';
-import { recommend, alternativesFor, describeOutfit, lastWornMap } from '../core/engine.js';
+import { recommend, alternativesFor, describeOutfit, lastWornMap, repeatBlocks, blockLabel } from '../core/engine.js';
+import { heroOf, openDay } from './history.js';
 import { OCCASIONS, OCC, CAT, detectOccasions, dominantOccasion } from '../core/taxonomy.js';
 import { weatherAdvice, manualWeather, searchCity, geolocate } from '../core/weather.js';
 import * as store from '../core/store.js';
@@ -88,11 +89,14 @@ export function Today() {
   const recs = useMemo(() => recommend({ ...ctx, variant: day.variant, avoidKeys: day.shown }, { count: 3 }), [ctx, day.variant, day.shown]);
   const worn = outfits.find((o) => o.date === day.date && o.status === 'worn');
 
+  // Une tenue choisie plus tôt qui reprend un vêtement d'hier (noté depuis) est écartée
+  const blocks = useMemo(() => repeatBlocks(outfits, day.date, items), [outfits, day.date, items]);
   const main = useMemo(() => {
     if (worn) return hydrate(worn, ctx, itemsById);
-    if (day.current) return hydrate(day.current, ctx, itemsById);
+    const clash = (day.current?.ids || []).some((id) => blocks.has(id) && !recs.some((r) => r.ids.includes(id)));
+    if (day.current && !clash) return hydrate(day.current, ctx, itemsById);
     return recs[0] || null;
-  }, [worn, day.current, recs, ctx, itemsById]);
+  }, [worn, day.current, recs, ctx, itemsById, blocks]);
 
   const ideas = useMemo(() => {
     const list = [];
@@ -251,7 +255,7 @@ export function Today() {
           </section>`
         : null}
 
-      <${Week} outfits=${outfits} itemsById=${itemsById} today=${day.date} />
+      ${active.length ? html`<${Week} outfits=${outfits} itemsById=${itemsById} today=${day.date} />` : null}
     </div>
   </main>`;
 }
@@ -311,16 +315,14 @@ function Week({ outfits, itemsById, today }) {
   const days = [];
   for (let i = 6; i >= 0; i--) days.push(addDays(today, -i));
   const letters = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
-  const anyWorn = outfits.some((o) => o.status === 'worn');
-  if (!anyWorn) return null;
   return html`<section class="section">
-    <h2 class="section-title">Ta semaine</h2>
+    <h2 class="section-title">Ta semaine <button class="btn ghost small" style="margin:-8px -10px -8px 0" onClick=${() => openSheet('history')}><${Icon} name="calendar" />Historique</button></h2>
     <div class="card tight week">
       ${days.map((d) => {
         const o = outfits.find((x) => x.date === d && x.status === 'worn');
-        const hero = o ? (o.ids || []).map((id) => itemsById[id]).find((it) => it && ['top', 'knit', 'dress', 'outer'].includes(it.category)) || itemsById[o.ids?.[0]] : null;
-        return html`<button class=${'day-dot' + (d === today ? ' today' : '')} onClick=${() => o && openSheet('outfit', { outfitId: o.id })} aria-label=${d}>
-          <span class="bubble">${hero ? html`<${ItemArt} item=${hero} />` : null}</span>
+        const hero = o ? heroOf(o, itemsById) : null;
+        return html`<button class=${'day-dot' + (d === today ? ' today' : '') + (!o && d < today ? ' unlogged' : '')} onClick=${() => (o || d < today) && openDay(d, outfits)} aria-label=${formatLongDate(parseDayKey(d)) + (o ? ' : tenue portée' : d < today ? ' : noter la tenue' : '')}>
+          <span class="bubble">${hero ? html`<${ItemArt} item=${hero} />` : d < today ? html`<${Icon} name="plus" class="add" />` : null}</span>
           ${letters[parseDayKey(d).getDay()]}
         </button>`;
       })}
@@ -333,7 +335,8 @@ function Week({ outfits, itemsById, today }) {
 export function SwapSheet({ id, closing, slot, current, outfit, ctx, onPick, onSkip }) {
   const alts = useMemo(() => alternativesFor(ctx, outfit, slot).filter((a) => a.item.id !== current?.id), [slot, current?.id]);
   const lastWorn = useMemo(() => lastWornMap(ctx.history), [ctx.history]);
-  const best = alts[0]?.score ?? 1;
+  const best = alts.find((a) => !a.blocked)?.score ?? 1;
+  const isToday = ctx.date === dayKey();
   const optional = ['outer', 'knit', 'accessory'].includes(slot);
   const label = slot === 'knit' ? 'Couche intermédiaire' : slot === 'accessory' ? 'Accessoire' : CAT[slot]?.one || 'Pièce';
   const pick = async (item) => {
@@ -354,6 +357,13 @@ export function SwapSheet({ id, closing, slot, current, outfit, ctx, onPick, onS
         : null}
       ${alts.length
         ? alts.slice(0, 14).map((a) => {
+            if (a.blocked)
+              return html`<button class="cell blocked" onClick=${() => store.toast(`${blockLabel(a.blocked, isToday)} : pas deux jours de suite`, { icon: 'clock', tone: 'bad' })}>
+                <${Thumb} item=${a.item} />
+                <span class="label"><div style="font-weight:600;font-size:16px">${a.item.name}</div>
+                  <div class="footnote">${blockLabel(a.blocked, isToday)} · pas deux jours de suite</div></span>
+                <${Icon} name="clock" class="chev" />
+              </button>`;
             const pct = Math.max(8, Math.min(100, Math.round(100 - (best - a.score) * 32)));
             return html`<button class="cell" onClick=${() => pick(a.item)}>
               <${Thumb} item=${a.item} />
@@ -536,6 +546,7 @@ export function OutfitSheet({ id, closing, outfitId }) {
       ${items.map((it) => html`<button class="cell" onClick=${() => openSheet('item', { itemId: it.id })}><${Thumb} item=${it} /><span class="label">${it.name}</span><${Icon} name="chevronRight" class="chev" /></button>`)}
     </div>
     <div class="btn-row" style="margin-top:16px">
+      <button class="btn" onClick=${() => { closeSheet(id); openSheet('logday', { date: rec.date, outfitId: rec.id }); }}><${Icon} name="pencil" />Modifier</button>
       <button class="btn" onClick=${async () => { await store.learn({ type: 'like', ids: rec.ids }); store.toast('Noté !', { icon: 'heartFill' }); }}><${Icon} name="heart" />J'ai aimé</button>
       <button class="btn danger" onClick=${async () => { await store.deleteOutfit(rec.id); closeSheet(id); }}><${Icon} name="trash" />Retirer</button>
     </div>

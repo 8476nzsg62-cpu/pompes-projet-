@@ -30,6 +30,8 @@ export const DEFAULT_PROFILE = {
   budget: '',
   onboarded: false,
   avatar: null,
+  answers: {}, // réponses au questionnaire « Mieux te connaître » (questions.js)
+  skipped: [], // questions passées, reposées plus tard
 };
 
 const freshDay = (date) => ({ date, occasion: null, note: '', variant: 0, shown: [], exclude: [], ai: null, events: [], current: null });
