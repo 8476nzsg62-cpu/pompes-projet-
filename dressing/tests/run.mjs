@@ -7,6 +7,7 @@ const { manualWeather } = await import(new URL('js/core/weather.js', here));
 const { eventsOn } = await import(new URL('js/core/ics.js', here));
 const { evaluatePurchase, wardrobeGaps } = await import(new URL('js/core/shopping.js', here));
 const W = await import(new URL('notifier/worker.js', here));
+const { styleAnalysis } = await import(new URL('js/core/style.js', here));
 
 let failed = 0;
 const check = (name, ok, detail = '') => {
@@ -34,6 +35,16 @@ const after = recommend({ ...base, weather: manualWeather('cool'), occasion: 'ca
 check('Apprentissage : une tenue rejetée n’est pas reproposée', after.key !== first.key);
 const wornYesterday = recommend({ ...base, weather: manualWeather('cool'), occasion: 'casual', history: [{ date: '2026-11-25', ids: first.ids, status: 'worn' }] })[0];
 check('Variété : pas la même tenue que la veille', wornYesterday.key !== first.key);
+
+// Règles de style
+const P = (type, category, color, extra = {}) => ({ type, category, colors: [{ name: color }], ...extra });
+const sa = (c) => styleAnalysis(c, { date: '2026-12-11' }).score;
+const tee = P('T-shirt', 'top', 'Blanc'), navyTee = P('T-shirt', 'top', 'Marine');
+check('Style : marine + camel mieux que marine + noir', sa({ top: navyTee, bottom: P('Chino', 'bottom', 'Camel') }) > sa({ top: navyTee, bottom: P('Pantalon', 'bottom', 'Noir') }) + 0.8);
+check('Style : pas de chaussures habillées avec un jogging', sa({ top: tee, bottom: P('Jogging', 'bottom', 'Gris'), shoes: P('Derbies', 'shoes', 'Marron') }) < sa({ top: tee, bottom: P('Jogging', 'bottom', 'Gris'), shoes: P('Baskets', 'shoes', 'Blanc') }));
+check('Style : chaussures marron et pantalon noir déconseillés', sa({ top: tee, bottom: P('Pantalon', 'bottom', 'Noir'), shoes: P('Derbies', 'shoes', 'Marron') }) < sa({ top: tee, bottom: P('Pantalon', 'bottom', 'Noir'), shoes: P('Derbies', 'shoes', 'Noir') }));
+check('Style : haut net + pantalon large mieux que tout ample', sa({ top: P('T-shirt', 'top', 'Blanc', { fit: 'Ajustée' }), bottom: P('Pantalon large', 'bottom', 'Gris') }) > sa({ top: P('Hoodie', 'top', 'Blanc', { fit: 'Oversize' }), bottom: P('Pantalon large', 'bottom', 'Gris', { fit: 'Oversize' }) }) + 0.3);
+check('Style : denim sur denim de même délavage évité', sa({ outer: P('Veste en jean', 'outer', 'Denim'), top: tee, bottom: P('Jean', 'bottom', 'Denim') }) < sa({ outer: P('Veste en jean', 'outer', 'Denim'), top: tee, bottom: P('Chino', 'bottom', 'Beige') }));
 
 // Shopping
 const bold = evaluatePurchase({ type: 'Pantalon', category: 'bottom', colors: ['Fuchsia'], pattern: 'Imprimé' }, items, {});

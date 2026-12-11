@@ -3,6 +3,7 @@
 
 import { typeInfo, OCC, fearsRain } from './taxonomy.js';
 import { harmony, harmonyFromInfos, colorInfo } from './colors.js';
+import { styleAnalysis } from './style.js';
 import { rng, hashString, daysBetween, clamp } from './util.js';
 
 export const CORE_SLOTS = ['outer', 'knit', 'top', 'dress', 'bottom', 'shoes'];
@@ -211,7 +212,10 @@ function evaluate(c, ctx, P, scores, have, recentSets) {
   // Couleurs
   const colorOrder = [c.outer, c.knit, c.top, c.dress, c.bottom, c.shoes].filter(Boolean).map((p) => ciOf(p));
   const h = harmonyFromInfos(colorOrder);
-  s += h.score * 0.9;
+  s += h.score * 0.65;
+  // Règles de mode : accords classiques, proportions, chaussures, denim, tendances
+  const st = styleAnalysis(c, ctx);
+  s += st.score;
   // Cohérence d'élégance
   s -= std(parts.map(fOf)) * 0.35;
   // Cohérence de style
@@ -259,7 +263,7 @@ function evaluate(c, ctx, P, scores, have, recentSets) {
     }
   }
   for (const av of ctx.avoidKeys || []) if (av === key) s -= 3;
-  return { score: s, warm, diff, harmony: h, pairAff, key };
+  return { score: s, warm, diff, harmony: h, style: st, pairAff, key };
 }
 
 function topK(list, scores, k) {
@@ -340,7 +344,12 @@ function explain(o, ctx, P, lastWorn) {
     if (P.swing >= 9) tips.push(`Écart de ${Math.round(P.swing)}° dans la journée : mise sur les couches.`);
     if (P.sunny && P.uv >= 6 && !o.accessories.some((a) => typeInfo(a.type, 'accessory').sun)) tips.push('UV élevés : pense aux lunettes de soleil.');
   }
-  if (o.harmony?.label) reasons.push({ icon: 'palette', text: o.harmony.label });
+  // Couleurs : une alerte d'harmonie passe avant tout, sinon l'accord classique repéré
+  const st = o.style || {};
+  const colorTxt = o.harmony?.score < 0 ? o.harmony.label : st.color || o.harmony?.label;
+  if (colorTxt) reasons.push({ icon: 'palette', text: colorTxt });
+  if (st.silhouette) reasons.push({ icon: 'ruler', text: st.silhouette });
+  else if (st.trend) reasons.push({ icon: 'star', text: st.trend });
   reasons.push({ icon: 'occasion', text: OCC_PHRASE[ctx.occasion] || OCC_PHRASE.casual });
   if (o.pairAff > 0.35) reasons.push({ icon: 'heart', text: 'Une association que tu as déjà aimée' });
   const core = o.items.filter((it) => ['top', 'knit', 'bottom', 'dress', 'outer'].includes(it.category));
@@ -355,7 +364,7 @@ function explain(o, ctx, P, lastWorn) {
       .sort((a, b) => b.n - a.n)[0];
     if (old) reasons.push({ icon: 'clock', text: `${old.it.name} : pas porté depuis ${old.n} jours` });
   }
-  return { reasons: reasons.slice(0, 4), tips };
+  return { reasons: reasons.slice(0, 5), tips, tip: st.tip || null, colorNote: colorTxt || '' };
 }
 
 function buildOutfit(c, ev, ctx, P, scores, accessories, lastWorn) {
@@ -372,6 +381,7 @@ function buildOutfit(c, ev, ctx, P, scores, accessories, lastWorn) {
     warmth: ev.warm,
     diff: ev.diff,
     harmony: ev.harmony,
+    style: ev.style,
     pairAff: ev.pairAff,
     key: ev.key,
   };
