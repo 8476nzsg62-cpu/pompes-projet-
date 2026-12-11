@@ -69,7 +69,8 @@ export function colorsInText(text) {
 const GUM = 'gum'; // semelle en gomme (teinte miel), rendue par le modèle 3D
 // m : expression reconnue ; mesh : détails du modèle 3D ; color : couleur par défaut du dessus
 const CATALOG = [
-  { brand: 'New Balance', model: '2002R', formality: 2, m: /\b2002 ?r\b/, type: 'Baskets', material: 'Daim', styles: ['Streetwear', 'Casual'], color: 'Gris', mesh: { model: 'runner', mid: '#e4e3df', sole: '#8a8a8e', accent: 'nlogo', accentColor: '#d9dbe0', overlay: true } },
+  { brand: 'New Balance', model: '2002R Protection Pack', m: /\bprotection ?pack\b/, formality: 2, type: 'Baskets', material: 'Daim', styles: ['Streetwear', 'Casual'], color: 'Gris', hex: '#b2ada5', mesh: { model: 'runner', layered: true, base: '#6e6c68', overlayColor: '#86817a', darkColor: '#55534f', mid: '#d6d4cd', sole: '#47474a', accent: 'nlogo', accentColor: '#7f8285', accentOutline: '#3b3b3d', pod: '#2c6f6a', stripe: '#7a4652', laces: '#e9e6de' } },
+  { brand: 'New Balance', model: '2002R', formality: 2, m: /\b2002 ?r\b/, type: 'Baskets', material: 'Daim', styles: ['Streetwear', 'Casual'], color: 'Gris', mesh: { model: 'runner', mid: '#d6d4cd', sole: '#55555a', accent: 'nlogo', accentColor: '#a9acae', accentOutline: '#4a4b4f', overlay: true, laces: '#e9e6de' } },
   { brand: 'New Balance', model: '9060', m: /\b9060\b/, type: 'Baskets', material: 'Daim', styles: ['Streetwear'], color: 'Gris', mesh: { model: 'runner', mid: '#e8e6e1', sole: '#8a8a8e', soleH: 0.13, accent: 'nlogo', overlay: true } },
   { brand: 'New Balance', model: '990', formality: 2, m: /\b99[0-3] ?(v\d)?\b/, type: 'Baskets', material: 'Daim', styles: ['Casual'], color: 'Gris', mesh: { model: 'runner', mid: '#e4e3df', sole: '#8a8a8e', accent: 'nlogo', overlay: true } },
   { brand: 'New Balance', model: '530', m: /\b530\b/, type: 'Baskets', material: 'Synthétique', styles: ['Streetwear', 'Casual'], color: 'Blanc', mesh: { model: 'runner', mid: '#f1f0ec', sole: '#c9c9cc', accent: 'nlogo', accentColor: '#c0c3c8' } },
@@ -98,6 +99,14 @@ const CATALOG = [
   { brand: 'Clarks', model: 'Desert Boot', m: /\bdesert ?boots?\b/, type: 'Boots', material: 'Daim', styles: ['Casual', 'Vintage'], color: 'Beige', mesh: { model: 'boot', sole: GUM } },
   { brand: 'Timberland', model: '6-Inch', m: /\b(6 ?inch|yellow ?boots?)\b/, type: 'Boots', material: 'Daim', styles: ['Workwear', 'Streetwear'], color: 'Camel', mesh: { model: 'boot' } },
   { brand: 'Paraboot', model: 'Michael', m: /\bmichael\b/, type: 'Derbies', material: 'Cuir', styles: ['Classique', 'Workwear'], color: 'Marron', mesh: { model: 'derby' } },
+];
+
+// Noms de coloris courants → couleur du nuancier et teinte réelle
+const COLORWAYS = [
+  [/\brain ?cloud\b/, 'Rain Cloud', 'Gris', '#b2ada5'], [/\bphantom\b/, 'Phantom', 'Noir', '#3b3b3e'],
+  [/\bsea ?salt\b/, 'Sea Salt', 'Écru', '#ece6d8'], [/\bcastle ?rock\b/, 'Castlerock', 'Gris', '#8e8f92'],
+  [/\bmarblehead\b/, 'Marblehead', 'Gris clair', '#c9c7c2'], [/\btriple (white|blanc)\b/, 'Triple White', 'Blanc', '#f6f5f1'],
+  [/\btriple (black|noir)\b/, 'Triple Black', 'Noir', '#1c1c1e'], [/\bpanda\b/, 'Panda', 'Blanc', '#f6f5f1'],
 ];
 
 const BRANDS = [
@@ -152,8 +161,11 @@ export function parseRef(text) {
   const accent = cols.find((c) => c.part === 'accent')?.name;
   const laces = cols.find((c) => c.part === 'laces')?.name;
   const sole = cols.find((c) => c.part === 'sole')?.name;
-  const mainName = main[0] || ref?.color || '';
+  const way = COLORWAYS.find(([re]) => re.test(t));
+  const mainName = main[0] || way?.[2] || ref?.color || '';
   const colors = [mainName, ...main.slice(1), accent].filter(Boolean).filter((n, i, a) => a.indexOf(n) === i).map(colorObj).filter(Boolean);
+  // teinte exacte du coloris ou de la référence quand aucune couleur n'est donnée en toutes lettres
+  if (colors[0] && !main[0]) colors[0].hex = (way && way[2] === mainName ? way[3] : ref?.color === mainName && ref?.hex) || colors[0].hex;
 
   let material = MATERIALS.slice().sort((a, b) => b.length - a.length).find((m) => t.includes(' ' + normalize(m))) || '';
   if (!material && /\bnubuck\b/.test(t)) material = 'Daim';
@@ -163,7 +175,7 @@ export function parseRef(text) {
   const info = typeInfo(type);
   const isShoe = info.cat === 'shoes';
   let name;
-  if (ref) name = `${ref.brand} ${ref.model}${mainName ? ' ' + adjPlural(mainName) : ''}`;
+  if (ref) name = `${ref.brand} ${ref.model}${way && !main[0] ? ' ' + way[1] : mainName ? ' ' + adjPlural(mainName) : ''}`;
   else if (isShoe) name = `${type}${mainName ? ' ' + adjPlural(mainName) : ''}${material ? ' en ' + material.toLowerCase() : ''}${brand ? ' ' + brand : ''}`;
   else name = `${type}${mainName ? ' ' + mainName.toLowerCase() : ''}${brand ? ' ' + brand : ''}`;
 
@@ -178,9 +190,17 @@ export function parseRef(text) {
     formality: ref?.formality ?? info.formality ?? 2,
     styles: ref?.styles || (isShoe && info.formality >= 4 ? ['Classique'] : []),
     notes: `Ajoutée depuis la référence « ${raw} ».`,
+    ref: raw,
+    refName: name,
   };
   if (isShoe) {
     const mesh = { ...(ref?.mesh || {}) };
+    if (main[0] && mesh.base) {
+      // couleur dite en toutes lettres : elle s'applique au dessus entier (mesh et empiècements)
+      delete mesh.base;
+      delete mesh.overlayColor;
+      delete mesh.darkColor;
+    }
     if (accent) mesh.accentColor = hexOf(accent);
     else if (mesh.accent && !mesh.accentColor) mesh.accentColor = mainName === 'Blanc' ? '#d9dad8' : null;
     if (laces) mesh.laces = hexOf(laces);

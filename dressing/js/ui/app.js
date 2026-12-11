@@ -4,7 +4,7 @@ import { useState, useEffect, useStore, useUI, closeSheet, topSheet, Toast, Conf
 import { Icon } from './icons.js';
 import { Today, SwapSheet, DaySheet, WeatherSheet, LocationSheet, OutfitSheet } from './today.js';
 import { Wardrobe, ItemSheet, EditItemSheet } from './wardrobe.js';
-import { AddItemSheet, LabelSheet } from './add.js';
+import { AddItemSheet, LabelSheet, ItemRefSheet } from './add.js';
 import { QuizSheet } from './quiz.js';
 import { Shop, EvaluateSheet, WishSheet } from './shop.js';
 import { Profile, PrefsSheet, NotifSheet, VoiceSheet, CutoutSheet, DataSheet } from './profile.js';
@@ -14,7 +14,7 @@ import * as store from '../core/store.js';
 
 const SHEETS = {
   swap: SwapSheet, day: DaySheet, weather: WeatherSheet, location: LocationSheet, outfit: OutfitSheet,
-  item: ItemSheet, edit: EditItemSheet, add: AddItemSheet, label: LabelSheet, quiz: QuizSheet,
+  item: ItemSheet, edit: EditItemSheet, add: AddItemSheet, label: LabelSheet, itemref: ItemRefSheet, quiz: QuizSheet,
   evaluate: EvaluateSheet, wish: WishSheet, prefs: PrefsSheet, notif: NotifSheet,
   voice: VoiceSheet, cutout: CutoutSheet, data: DataSheet, confirm: ConfirmSheet,
 };
