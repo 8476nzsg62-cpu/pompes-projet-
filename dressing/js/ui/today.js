@@ -244,7 +244,7 @@ export function Today() {
                 (o) => html`<button class="idea card tight" onClick=${() => store.updateDay({ current: toRecord(o), liked: null })}>
                   <${OutfitBoard} outfit=${o} mini />
                   <div class="idea-title">${o.title || localTitle(o, ctx)}</div>
-                  <div class="idea-sub">${o.harmony?.label || ''}</div>
+                  <div class="idea-sub">${o.colorNote || o.harmony?.label || ''}</div>
                 </button>`,
               )}
             </div>
