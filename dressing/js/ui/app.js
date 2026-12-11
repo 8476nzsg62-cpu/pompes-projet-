@@ -9,6 +9,8 @@ import { QuizSheet } from './quiz.js';
 import { Shop, EvaluateSheet, WishSheet } from './shop.js';
 import { Profile, PrefsSheet, NotifSheet, VoiceSheet, CutoutSheet, DataSheet } from './profile.js';
 import { Onboarding } from './onboarding.js';
+import { QuestionsSheet, AnswersSheet } from './questions.js';
+import { HistorySheet, LogDaySheet } from './history.js';
 import { syncNotifier } from '../core/notify.js';
 import * as store from '../core/store.js';
 
@@ -17,6 +19,7 @@ const SHEETS = {
   item: ItemSheet, edit: EditItemSheet, add: AddItemSheet, label: LabelSheet, itemref: ItemRefSheet, quiz: QuizSheet,
   evaluate: EvaluateSheet, wish: WishSheet, prefs: PrefsSheet, notif: NotifSheet,
   voice: VoiceSheet, cutout: CutoutSheet, data: DataSheet, confirm: ConfirmSheet,
+  questions: QuestionsSheet, answers: AnswersSheet, history: HistorySheet, logday: LogDaySheet,
 };
 
 const TABS = [

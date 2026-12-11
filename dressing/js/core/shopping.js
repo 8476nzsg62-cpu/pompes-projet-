@@ -34,7 +34,8 @@ export function wardrobeGaps(items, prefs = {}) {
   const medianF = fs.length ? fs[Math.floor(fs.length / 2)] : 2;
   const liked = prefs.likedStyles || [];
   const disliked = prefs.dislikedStyles || [];
-  const formalLife = (occ.some((o) => ['meeting', 'event'].includes(o)) || liked.some((x) => ['Business', 'Chic'].includes(x)) || medianF >= 3.5) && !disliked.includes('Business');
+  const workDress = prefs.answers?.workDress; // ta réponse « pour aller travailler, tu t'habilles comment ? »
+  const formalLife = (occ.some((o) => ['meeting', 'event'].includes(o)) || liked.some((x) => ['Business', 'Chic'].includes(x)) || medianF >= 3.5 || workDress === 'formal') && !disliked.includes('Business') && workDress !== 'casual';
   const casualSide = !formalLife || liked.some((x) => ['Casual', 'Streetwear', 'Minimaliste', 'Workwear'].includes(x));
 
   if (!active.length) return [];

@@ -206,13 +206,18 @@ export function styleAnalysis(c, ctx = {}) {
   }
 
   // Chaussures
+  const A = ctx.prefs?.answers || {};
   if (c.shoes) {
     const sh = M.get(c.shoes);
     const bt = c.bottom ? M.get(c.bottom) : null;
     if (bt && bt.color === 'Noir' && ['Marron', 'Chocolat', 'Camel'].includes(sh.color) && sh.leather) score -= 0.5;
     if (bt && ['joggers', 'cargo', 'shorts'].includes(bt.shape) && sh.formality >= 4) score -= 0.8;
     if (bt && bt.formal && sh.sport) score -= 0.8;
-    if (bt && bt.formal && sh.shape === 'sneaker' && sh.l > 0.8) { score += 0.15; silhouette = silhouette || 'Pantalon habillé et baskets blanches : le smart casual moderne'; }
+    if (bt && bt.formal && sh.shape === 'sneaker' && sh.l > 0.8) {
+      // tu as dit si tu aimes ou non les baskets avec un pantalon habillé
+      if (A.smartSneakers === 'no') score -= 0.4;
+      else { score += A.smartSneakers === 'yes' ? 0.25 : 0.15; silhouette = silhouette || 'Pantalon habillé et baskets blanches : le smart casual moderne'; }
+    }
     if (bt && bt.shape === 'shorts' && ['boot', 'tallboot'].includes(sh.shape)) score -= 0.6;
   }
 
@@ -225,11 +230,11 @@ export function styleAnalysis(c, ctx = {}) {
     if (tc.some((n) => ['Chocolat', 'Camel', 'Écru', 'Bordeaux'].includes(n))) trendNote = `Couleur phare de l'${trend.label} : ${tc.find((n) => ['Chocolat', 'Camel', 'Écru', 'Bordeaux'].includes(n)).toLowerCase()}`;
   }
 
-  return { score, color, silhouette, trend: trendNote, tip: stylingTip(c, M) };
+  return { score, color, silhouette, trend: trendNote, tip: stylingTip(c, M, A) };
 }
 
 /** Un conseil pour porter la tenue. */
-function stylingTip(c, M) {
+function stylingTip(c, M, A = {}) {
   const top = c.top ? M.get(c.top) : null;
   const knit = c.knit ? M.get(c.knit) : null;
   const bottom = c.bottom ? M.get(c.bottom) : null;
@@ -237,10 +242,10 @@ function stylingTip(c, M) {
   if (c.top && c.knit && top.shape === 'shirt') return 'Laisse dépasser le col et les poignets de la chemise du pull.';
   if (c.knit && /zip/i.test(c.knit.name || '') && c.top) return `Ouvre un peu le zip pour laisser voir le col ${top.shape === 'polo' ? 'du polo' : top.shape === 'shirt' ? 'de la chemise' : 'du t-shirt'}.`;
   if (c.knit && knit.shape === 'hoodie' && c.outer) return 'Sors la capuche par-dessus le col de la veste.';
-  if (c.top && !c.knit && bottom && bottom.vol >= 2.3 && top.shape === 'tshirt') return 'Rentre légèrement le t-shirt devant pour marquer la taille.';
-  if (bottom && c.bottom.type === 'Jean' && shoes && shoes.shape === 'boot') return 'Fais un petit revers au bas du jean, juste au-dessus des boots.';
+  if (c.top && !c.knit && bottom && bottom.vol >= 2.3 && top.shape === 'tshirt' && A.tuck !== 'never') return 'Rentre légèrement le t-shirt devant pour marquer la taille.';
+  if (bottom && c.bottom.type === 'Jean' && shoes && shoes.shape === 'boot' && A.cuff !== 'no') return 'Fais un petit revers au bas du jean, juste au-dessus des boots.';
   if (bottom && bottom.formal && shoes && shoes.shape === 'sneaker') return 'Le pantalon doit tomber juste sur la basket, sans plis.';
   if (c.outer && c.outer.type === 'Veste en cuir') return 'Remonte légèrement les manches de la veste : plus décontracté.';
-  if (c.top && top.shape === 'polo' && !c.knit) return 'Polo boutonné à moitié et rentré dans le pantalon : propre et net.';
+  if (c.top && top.shape === 'polo' && !c.knit) return A.tuck === 'never' ? 'Polo boutonné à moitié, porté par-dessus le pantalon : net et décontracté.' : 'Polo boutonné à moitié et rentré dans le pantalon : propre et net.';
   return null;
 }

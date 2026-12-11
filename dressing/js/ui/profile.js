@@ -4,19 +4,19 @@ import { Icon } from './icons.js';
 import { computeProfile } from '../core/profile.js';
 import { STYLES, OCCASIONS, OCC } from '../core/taxonomy.js';
 import { frenchVoices, speak, voiceSupport } from '../core/voice.js';
-import { formatShortDate, parseDayKey, isStandalone, isIOS } from '../core/util.js';
+import { isStandalone, isIOS } from '../core/util.js';
 import { enablePush, sendTest, notifierStatus, requestPermission, syncNotifier, wakeLink, NOTIFIER_DEPLOY_URL } from '../core/notify.js';
 import * as idb from '../core/idb.js';
 import * as store from '../core/store.js';
 import { embellishItem, makeIso } from './wardrobe.js';
 import { isoSpecFor } from '../core/iso.js';
+import { KnowYou } from './questions.js';
+import { Calendar } from './history.js';
 
 export function Profile() {
   const st = useStore();
   const prof = useMemo(() => computeProfile(st.items, st.outfits, st.memory, st.profile), [st.items, st.outfits, st.memory, st.profile]);
-  const itemsById = useMemo(() => Object.fromEntries(st.items.map((i) => [i.id, i])), [st.items]);
   const p = st.profile;
-  const worn = st.outfits.filter((o) => o.status === 'worn').slice(0, 12);
   const initial = (p.name || '?').trim().charAt(0).toUpperCase();
 
   return html`<main class="view">
@@ -30,7 +30,8 @@ export function Profile() {
     <div class="card confidence" style="margin-top:18px">
       <div class="row between"><b>Je te connais à ${Math.round(prof.confidence * 100)} %</b><${Icon} name="sparkles" style="width:20px;height:20px;color:var(--accent)" /></div>
       <div class="bar"><i style=${`width:${Math.max(4, prof.confidence * 100)}%;background:var(--accent)`}></i></div>
-      <p class="footnote" style="margin:0">Chaque tenue portée, chaque « j'aime », chaque pièce changée ou racontée à la voix affine mes propositions.</p>
+      <p class="footnote" style="margin:0">Chaque réponse, chaque tenue portée, chaque « j'aime » ou pièce changée affine mes propositions.</p>
+      <${KnowYou} />
     </div>
 
     ${prof.stats.pieces
@@ -64,16 +65,10 @@ export function Profile() {
           : null}`
       : null}
 
-    ${worn.length
+    ${prof.stats.pieces
       ? html`<section class="section">
-          <h2 class="section-title">Journal</h2>
-          <div class="card tight">
-            ${worn.map((o) => html`<button class="journal-row" style="width:100%;text-align:left" onClick=${() => openSheet('outfit', { outfitId: o.id })}>
-              <span class="when">${formatShortDate(parseDayKey(o.date))}</span>
-              <span class="mini-pieces">${(o.ids || []).slice(0, 5).map((id) => itemsById[id]).filter(Boolean).map((it) => html`<${Thumb} item=${it} />`)}</span>
-              <${Icon} name="chevronRight" class="chev" style="width:14px;height:14px;color:var(--ink-3)" />
-            </button>`)}
-          </div>
+          <h2 class="section-title">Historique <small>tes tenues jour par jour</small></h2>
+          <div class="card"><${Calendar} outfits=${st.outfits} items=${st.items} /></div>
         </section>`
       : null}
 

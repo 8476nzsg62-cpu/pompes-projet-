@@ -4,6 +4,7 @@ import { colorByName, colorInfo } from './colors.js';
 import { typeInfo, CATEGORIES } from './taxonomy.js';
 import { wearCountMap, lastWornMap } from './engine.js';
 import { daysBetween, dayKey } from './util.js';
+import { answeredCount } from './questions.js';
 
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 const mean = (a) => (a.length ? sum(a) / a.length : 0);
@@ -110,8 +111,8 @@ export function computeProfile(items, history, memory = {}, prefs = {}) {
     ? sum(spend.map((i) => i.price)) / Math.max(1, sum(spend.map((i) => wear[i.id] || 0)))
     : null;
 
-  // Confiance : plus tu donnes de retours, plus le profil est fiable
-  const signals = worn.length + likes * 2 + dislikes * 2 + active.filter((i) => i.voice?.length).length;
+  // Confiance : plus tu donnes de retours (et de réponses aux questions), plus le profil est fiable
+  const signals = worn.length + likes * 2 + dislikes * 2 + active.filter((i) => i.voice?.length).length + answeredCount(prefs) * 1.5;
   const confidence = Math.min(1, signals / 40);
 
   return {

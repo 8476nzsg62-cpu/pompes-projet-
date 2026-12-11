@@ -1,7 +1,8 @@
 // Vérifications rapides, sans dépendance : node dressing/tests/run.mjs
 process.env.TZ = 'Europe/Paris';
 const here = new URL('..', import.meta.url);
-const { recommend, learn, emptyMemory } = await import(new URL('js/core/engine.js', here));
+const { recommend, learn, emptyMemory, repeatBlocks, weatherPlan } = await import(new URL('js/core/engine.js', here));
+const Q = await import(new URL('js/core/questions.js', here));
 const { demoItems } = await import(new URL('js/core/demo.js', here));
 const { manualWeather } = await import(new URL('js/core/weather.js', here));
 const { eventsOn } = await import(new URL('js/core/ics.js', here));
@@ -36,6 +37,57 @@ const after = recommend({ ...base, weather: manualWeather('cool'), occasion: 'ca
 check('Apprentissage : une tenue rejetée n’est pas reproposée', after.key !== first.key);
 const wornYesterday = recommend({ ...base, weather: manualWeather('cool'), occasion: 'casual', history: [{ date: '2026-11-25', ids: first.ids, status: 'worn' }] })[0];
 check('Variété : pas la même tenue que la veille', wornYesterday.key !== first.key);
+
+// Jamais le même vêtement deux jours de suite (vestes, chaussures et accessoires exceptés)
+const CLOTHES = ['top', 'knit', 'bottom', 'dress'];
+for (const wx of ['cold', 'cool', 'warm']) {
+  const yest = recommend({ ...base, date: '2026-11-25', weather: manualWeather(wx), occasion: 'work' })[0];
+  const hist = [{ date: '2026-11-25', ids: yest.ids, status: 'worn' }];
+  const clothesY = yest.items.filter((i) => CLOTHES.includes(i.category)).map((i) => i.id);
+  const picks = ['casual', 'work', 'date'].flatMap((occasion) => [0, 1, 2, 3].flatMap((variant) => recommend({ ...base, weather: manualWeather(wx), occasion, variant, history: hist }, { count: 3 })));
+  const bad = picks.find((o) => o.ids.some((id) => clothesY.includes(id)));
+  check(`Règle (${wx}) : aucun vêtement porté la veille n’est reproposé`, !bad, bad?.items.map((i) => i.name).join(' + '));
+  if (wx === 'cold') {
+    const same = picks.some((o) => (yest.slots.outer && o.slots.outer?.id === yest.slots.outer.id) || o.slots.shoes?.id === yest.slots.shoes?.id);
+    check('Règle : la veste ou les chaussures de la veille restent possibles', same);
+  }
+}
+const oneBottom = items.filter((i) => i.category !== 'bottom' || i.id === 'demo-jean-raw');
+const forcedRec = recommend({ ...base, items: oneBottom, weather: manualWeather('cool'), occasion: 'casual', history: [{ date: '2026-11-25', ids: ['demo-jean-raw', 'demo-tee-white'], status: 'worn' }] })[0];
+check('Règle : un seul pantalon → repris, avec une explication', forcedRec.slots.bottom?.id === 'demo-jean-raw' && forcedRec.tips.some((t) => /tenue d'hier/.test(t)) && !forcedRec.ids.includes('demo-tee-white'), JSON.stringify(forcedRec.tips));
+const blocks = repeatBlocks([{ date: '2026-11-25', ids: ['demo-tee-white', 'demo-coat', 'demo-sneakers'], status: 'worn' }, { date: '2026-11-27', ids: ['demo-chino', 'demo-belt'], status: 'worn' }], '2026-11-26', items);
+check('Calendrier : la veille et le lendemain bloquent les vêtements, pas la veste ni les chaussures', blocks.get('demo-tee-white') === 'prev' && blocks.get('demo-chino') === 'next' && !blocks.has('demo-coat') && !blocks.has('demo-sneakers') && !blocks.has('demo-belt'));
+
+// Questions du profil
+const mine = items.map((i) => ({ ...i, demo: false }));
+const qs = Q.nextQuestions({ items: mine, outfits: [], profile: { answers: {} } }, 5);
+check('Questions : 5 questions, ton style d’abord, puis une sur une pièce', qs.length === 5 && qs[0].id === 'styles' && qs.filter((q) => q.kind === 'item').length === 1);
+const st1 = { items: mine, outfits: [], profile: { likedStyles: [], dislikedStyles: ['Casual'], answers: {} } };
+const pa = Q.answerPatch(st1, Q.PROFILE_QUESTIONS[0], ['Casual', 'Minimaliste']);
+check('Questions : la réponse « styles » met à jour tes goûts', pa.profile.likedStyles.includes('Casual') && !pa.profile.dislikedStyles.includes('Casual') && pa.profile.answers.styles);
+const wq = Q.allQuestions(st1).find((q) => q.id === 'w:demo-hoodie');
+const pw = Q.answerPatch(st1, wq, 1);
+check('Questions : la chaleur d’une pièce se règle en répondant', pw.item.warmth === 1 && pw.profile.answers['w:demo-hoodie'] === 1);
+const st2 = { items: mine, outfits: [], profile: { answers: Object.fromEntries(Q.PROFILE_QUESTIONS.map((q) => [q.id, 'x'])), skipped: [] } };
+check('Questions : une fois le profil rempli, place aux pièces', Q.nextQuestions(st2, 5).every((q) => q.kind === 'item'));
+const frileux = { answers: { thermal: 'cold' } };
+check('Réponses : frileux → la température ressentie baisse', weatherPlan(manualWeather('cool'), frileux).t < weatherPlan(manualWeather('cool'), {}).t);
+const warmAvg = (prefs) => {
+  const os = [0, 1, 2, 3].flatMap((variant) => recommend({ ...base, weather: manualWeather('cool'), occasion: 'casual', variant, prefs }, { count: 3 }));
+  return os.reduce((a, o) => a + o.warmth, 0) / os.length;
+};
+check('Réponses : frileux → tenues plus chaudes', warmAvg(frileux) > warmAvg({}) + 0.3, `${warmAvg(frileux).toFixed(2)} vs ${warmAvg({}).toFixed(2)}`);
+const wide = { id: 'wide', name: 'Pantalon large gris', type: 'Pantalon', category: 'bottom', colors: [{ name: 'Gris' }], fit: 'Ample', warmth: 3, formality: 2, rating: 3, seasons: [], occasions: ['casual', 'work'], styles: [], status: 'active' };
+const wideCount = (prefs) => [0, 1, 2, 3, 4, 5].flatMap((variant) => recommend({ ...base, items: [...items, wide], weather: manualWeather('cool'), occasion: 'casual', variant, prefs }, { count: 3 })).filter((o) => o.slots.bottom?.id === 'wide').length;
+check('Réponses : pantalons larges préférés → proposés plus souvent', wideCount({ answers: { fitBottom: 'wide' } }) > wideCount({ answers: { fitBottom: 'slim' } }));
+const fAvg = (prefs) => {
+  const os = [0, 1, 2, 3].flatMap((variant) => recommend({ ...base, weather: manualWeather('cool'), occasion: 'work', variant, prefs }, { count: 3 }));
+  const fs = os.flatMap((o) => o.items.filter((i) => i.category !== 'accessory').map((i) => i.formality));
+  return fs.reduce((a, b) => a + b, 0) / fs.length;
+};
+check('Réponses : bureau décontracté → tenues de bureau moins habillées', fAvg({ answers: { workDress: 'casual' } }) < fAvg({ answers: { workDress: 'formal' } }) - 0.3, `${fAvg({ answers: { workDress: 'casual' } }).toFixed(2)} vs ${fAvg({ answers: { workDress: 'formal' } }).toFixed(2)}`);
+const fewAcc = [0, 1, 2].flatMap((variant) => recommend({ ...base, weather: manualWeather('cold'), occasion: 'casual', variant, prefs: { answers: { accessories: 'rarely' } } }, { count: 3 }));
+check('Réponses : accessoires « rarement » → un seul au plus', fewAcc.every((o) => o.accessories.length <= 1));
 
 // Chaleur de chaque pièce cohérente avec le temps
 const linen = { id: 'lin', name: 'Pantalon en lin', type: 'Pantalon', category: 'bottom', colors: [{ name: 'Beige' }], material: 'Lin', warmth: 2, formality: 3, rating: 5, seasons: [], occasions: ['casual', 'work'], styles: [], status: 'active' };

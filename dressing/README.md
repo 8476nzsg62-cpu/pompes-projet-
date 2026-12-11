@@ -23,6 +23,13 @@ tes goûts. Elle apprend de chacun de tes choix.
   ample), les bonnes chaussures (pas de chaussures marron avec un pantalon noir, ni de
   derbies avec un jogging), pas de jean sur jean du même bleu, et les couleurs de la saison.
   Chaque tenue dit pourquoi elle marche et donne une astuce pour la porter.
+- **Jamais deux jours de suite** : un haut, un pull, un pantalon porté hier ne t'est pas
+  reproposé aujourd'hui (il apparaît grisé, « Portée hier », si tu veux changer une pièce).
+  Seules tes vestes et manteaux, tes chaussures et tes accessoires peuvent revenir le
+  lendemain. Exception : si c'est ta seule pièce possible (un seul pantalon), l'app la
+  reprend et te le dit.
+- **Ta semaine** : touche un jour passé pour noter ce que tu portais, ou « Historique »
+  pour le calendrier complet.
 
 **Dressing**
 - Photo → détourage automatique du fond, recadrage, retouche douce, couleurs détectées.
@@ -53,7 +60,18 @@ tes goûts. Elle apprend de chacun de tes choix.
 
 **Profil**
 - Style dominant, palette, styles dominants, statistiques (taux d'utilisation du
-  dressing, série, pièces favorites, pièces oubliées), journal des tenues.
+  dressing, série, pièces favorites, pièces oubliées).
+- **Mieux te connaître** : l'app te pose des questions rapides, 5 à la fois, avec des
+  réponses en bulles (lues à voix haute si la voix est activée). D'abord sur toi : tes
+  styles, ta tenue au bureau, frileux ou pas, à pied, à vélo ou en voiture, tes coupes
+  préférées, couleurs, motifs, superpositions, baskets avec un pantalon habillé, haut
+  rentré ou non, revers du jean, accessoires, baskets claires sous la pluie. Puis sur tes
+  pièces : la chaleur réelle de chacune et ce que tu en penses. Chaque réponse change
+  aussitôt les tenues (un frileux a des tenues plus chaudes, un bureau décontracté donne
+  des tenues de bureau décontractées…). « Mes réponses » permet de tout modifier.
+- **Historique** : un calendrier de tes tenues, mois par mois. Touche un jour pour revoir
+  la tenue, la modifier, ou noter après coup ce que tu portais (en respectant la règle
+  « pas deux jours de suite », avec la veille et le lendemain).
 - Préférences : styles et couleurs aimés ou évités, « ce que je ne porte jamais »…
 
 ## Installer l'app sur ton iPhone (gratuit)
