@@ -27,6 +27,15 @@ export function wardrobeGaps(items, prefs = {}) {
   const tops = by('top'), knits = by('knit'), bottoms = by('bottom'), outers = by('outer'), shoes = by('shoes'), dresses = by('dress');
   const occ = prefs.occasions || [];
   const wantsSmart = occ.some((o) => ['work', 'meeting', 'event', 'evening'].includes(o));
+  // Style réel : le bureau seul ne veut pas dire costume. On ne propose des pièces habillées que
+  // si les goûts ou le dressing vont dans ce sens (réunions, cérémonies, style business ou chic).
+  const clothes = active.filter((i) => ['top', 'knit', 'bottom', 'outer', 'dress'].includes(i.category));
+  const fs = clothes.map(fOf).sort((a, b) => a - b);
+  const medianF = fs.length ? fs[Math.floor(fs.length / 2)] : 2;
+  const liked = prefs.likedStyles || [];
+  const disliked = prefs.dislikedStyles || [];
+  const formalLife = (occ.some((o) => ['meeting', 'event'].includes(o)) || liked.some((x) => ['Business', 'Chic'].includes(x)) || medianF >= 3.5) && !disliked.includes('Business');
+  const casualSide = !formalLife || liked.some((x) => ['Casual', 'Streetwear', 'Minimaliste', 'Workwear'].includes(x));
 
   if (!active.length) return [];
   if (!shoes.length) add({ title: 'Des sneakers blanches', why: 'Aucune paire de chaussures pour l’instant : les sneakers blanches vont avec presque tout.', category: 'shoes', type: 'Sneakers blanches', colors: ['Blanc'], priority: 1, query: 'sneakers blanches cuir' });
@@ -38,7 +47,16 @@ export function wardrobeGaps(items, prefs = {}) {
   if (!knits.length) add({ title: 'Un pull en mérinos', why: 'Une couche intermédiaire chaude et fine, facile à superposer.', category: 'knit', type: 'Pull', colors: ['Marine', 'Gris', 'Écru'], priority: 2, query: 'pull laine mérinos col rond' });
   if (wantsSmart && shoes.length && !shoes.some((s) => fOf(s) >= 4)) add({ title: 'Des chaussures habillées', why: 'Pour le bureau ou les soirées : derbies, mocassins ou bottines en cuir.', category: 'shoes', type: 'Derbies', colors: ['Marron', 'Noir'], priority: 2, query: 'derbies cuir' });
   if (wantsSmart && tops.length && !tops.some((t) => fOf(t) >= 3)) add({ title: 'Une chemise blanche ou bleu ciel', why: 'La pièce qui rend une tenue instantanément plus soignée.', category: 'top', type: 'Chemise', colors: ['Blanc', 'Bleu clair'], priority: 2, query: 'chemise oxford' });
-  if (wantsSmart && !outers.some((o) => fOf(o) >= 4)) add({ title: 'Un blazer marine', why: 'Il habille un jean comme un pantalon, du bureau au dîner.', category: 'outer', type: 'Blazer', colors: ['Marine'], priority: 3, query: 'blazer marine non doublé' });
+  const hasBlazer = outers.some((o) => typeInfo(o.type, 'outer').shape === 'blazer');
+  if (formalLife && !hasBlazer) add({ title: 'Un blazer marine', why: 'Il habille un jean comme un pantalon, du bureau au dîner.', category: 'outer', type: 'Blazer', colors: ['Marine'], priority: 3, query: 'blazer marine non doublé' });
+  else if (!formalLife && wantsSmart && !hasBlazer && !outers.some((o) => o.type === 'Surchemise')) add({ title: 'Une surchemise', why: 'Plus décontractée qu’un blazer : ouverte sur un t-shirt ou un pull fin, elle rend une tenue soignée sans faire habillé.', category: 'outer', type: 'Surchemise', colors: ['Kaki', 'Marine', 'Écru'], priority: 3, query: 'surchemise laine coupe droite' });
+  // Pièces dans l'air du temps, cohérentes avec un style décontracté ou minimaliste
+  if (casualSide) {
+    const warmBottom = bottoms.some((b) => b.type !== 'Jean' && wOf(b) >= 3 && fOf(b) <= 3 && !/\blin\b/i.test(b.material || ''));
+    if (bottoms.length && !warmBottom) add({ title: 'Un pantalon en velours côtelé', why: 'Tendance cet hiver, plus chaud que le lin : il change du jean, avec un sweat comme avec une chemise.', category: 'bottom', type: 'Pantalon', colors: ['Écru', 'Marron', 'Chocolat'], priority: 3, query: 'pantalon velours côtelé coupe droite' });
+    if (knits.length && !knits.some((k) => k.colors?.[0] && colorInfo(k.colors[0]).l > 0.7)) add({ title: 'Un pull écru', why: 'Tes pulls sont tous foncés : un écru en maille épaisse éclaire les tenues d’hiver et va avec tous tes jeans.', category: 'knit', type: 'Pull', colors: ['Écru'], priority: 3, query: 'pull grosse maille écru col rond' });
+    if (shoes.length && !shoes.some((x) => ['boot', 'tallboot'].includes(typeInfo(x.type, 'shoes').shape))) add({ title: 'Des boots en daim', why: 'Pour la pluie et le froid, plus décontractées que des derbies : avec un jean ou un pantalon droit.', category: 'shoes', type: 'Boots', colors: ['Marron', 'Chocolat'], priority: 3, query: 'boots daim marron homme' });
+  }
   if (bottoms.length && !bottoms.some((b) => b.colors?.[0] && colorInfo(b.colors[0]).neutral)) add({ title: 'Un bas neutre', why: 'Tes bas sont tous colorés : un noir, marine ou beige ouvrirait beaucoup d’associations.', category: 'bottom', type: 'Chino', colors: ['Beige', 'Marine', 'Noir'], priority: 2, query: 'chino coupe droite' });
   if (shoes.length >= 2 && shoes.every((s) => s.colors?.[0]?.name === 'Noir')) add({ title: 'Une paire marron ou blanche', why: 'Toutes tes chaussures sont noires : varier la couleur change toute la tenue.', category: 'shoes', type: 'Chelsea boots', colors: ['Marron', 'Blanc'], priority: 3, query: 'chelsea boots daim marron' });
   const accentTops = tops.filter((t) => t.colors?.[0] && !colorInfo(t.colors[0]).neutral);
@@ -47,6 +65,8 @@ export function wardrobeGaps(items, prefs = {}) {
   // Pièces orphelines : difficiles à associer avec le reste
   const partners = { top: bottoms, knit: bottoms, bottom: [...tops, ...knits], dress: shoes, outer: [...tops, ...knits], shoes: bottoms };
   for (const it of active) {
+    // une pièce habillée sert peu par nature : inutile d'acheter pour elle si tu ne t'habilles pas
+    if (!formalLife && fOf(it) >= 4) continue;
     const list = partners[it.category];
     if (!list || list.length < 3 || !it.colors?.[0]) continue;
     const good = list.filter((p) => p.colors?.[0] && harmony([it.colors[0], p.colors[0]]).score >= 0.3 && Math.abs(fOf(p) - fOf(it)) <= 1.5).length;
