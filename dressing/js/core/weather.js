@@ -215,3 +215,72 @@ export function weatherAdvice(w) {
   if (w.uv >= 6 && !w.rain) parts.push('UV forts');
   return parts.join(' · ');
 }
+
+/**
+ * Météo d'un jour passé (pour noter une tenue ajoutée après coup).
+ * Jusqu'à 3 mois : prévisions archivées d'Open-Meteo ; au-delà : archives (gratuites aussi).
+ */
+export async function fetchDayWeather(lat, lon, date) {
+  const base = {
+    latitude: lat.toFixed(3),
+    longitude: lon.toFixed(3),
+    hourly: 'temperature_2m,apparent_temperature,weather_code',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_sum,wind_speed_10m_max',
+    timezone: 'auto',
+    start_date: date,
+    end_date: date,
+  };
+  const ageDays = (Date.now() - new Date(date + 'T12:00:00').getTime()) / 86400000;
+  const hosts = ageDays < 85 ? ['https://api.open-meteo.com/v1/forecast', 'https://archive-api.open-meteo.com/v1/archive'] : ['https://archive-api.open-meteo.com/v1/archive'];
+  let lastErr = null;
+  for (const host of hosts) {
+    try {
+      const res = await fetch(`${host}?${new URLSearchParams(base)}`);
+      if (!res.ok) throw new Error(`Météo indisponible (${res.status})`);
+      const data = await res.json();
+      if (!data.daily?.time?.length) throw new Error('Météo indisponible');
+      return summarize({ ...data, current: {} }, new Date(date + 'T12:00:00'));
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('Météo indisponible');
+}
+
+/** Météo résumée, gardée avec une tenue portée (pour la noter plus tard, même hors ligne). */
+export function compactWeather(w) {
+  if (!w) return null;
+  return {
+    t: Math.round(w.dressTemp),
+    dressTemp: Math.round(w.dressTemp * 10) / 10,
+    min: w.min != null ? Math.round(w.min) : null,
+    max: w.max != null ? Math.round(w.max) : null,
+    rain: !!w.rain,
+    rainProb: Math.round(w.rainProb || 0),
+    snow: !!w.snow,
+    wind: Math.round(w.wind || 0),
+    uv: Math.round(w.uv || 0),
+    sky: w.daySky || w.sky,
+    daySky: w.daySky || w.sky,
+    label: w.label || '',
+  };
+}
+
+/** Inverse de compactWeather (accepte aussi les anciennes tenues qui n'ont que { t, sky, label }). */
+export function weatherFromRecord(rw) {
+  if (!rw || rw.t == null) return null;
+  const sky = rw.daySky || rw.sky || 'cloudy';
+  return {
+    dressTemp: rw.dressTemp ?? rw.t,
+    rain: rw.rain ?? ['rain', 'drizzle', 'storm'].includes(sky),
+    rainProb: rw.rainProb ?? (['rain', 'drizzle', 'storm'].includes(sky) ? 70 : 0),
+    snow: rw.snow ?? sky === 'snow',
+    wind: rw.wind ?? 0,
+    uv: rw.uv ?? 0,
+    sky,
+    daySky: sky,
+    label: rw.label || '',
+    min: rw.min,
+    max: rw.max,
+  };
+}

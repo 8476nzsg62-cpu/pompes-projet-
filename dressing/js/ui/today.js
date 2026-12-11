@@ -5,7 +5,9 @@ import { OutfitBoard, hydrate, toRecord, localTitle } from './outfit.js';
 import { recommend, alternativesFor, describeOutfit, lastWornMap, repeatBlocks, blockLabel } from '../core/engine.js';
 import { heroOf, openDay } from './history.js';
 import { OCCASIONS, OCC, CAT, detectOccasions, dominantOccasion } from '../core/taxonomy.js';
-import { weatherAdvice, manualWeather, searchCity, geolocate } from '../core/weather.js';
+import { weatherAdvice, manualWeather, searchCity, geolocate, compactWeather, weatherFromRecord } from '../core/weather.js';
+import { bestSwap } from '../core/rating.js';
+import { rateRecord, recSlots, ensureWeather, RatingCard } from './rating.js';
 import * as store from '../core/store.js';
 import { listen, voiceSupport } from '../core/voice.js';
 import { dayKey, addDays, formatLongDate, greeting, seasonOf, agoLabel, parseDayKey, debounce } from '../core/util.js';
@@ -126,7 +128,7 @@ export function Today() {
       status: 'worn',
       occasion,
       title: main.title || localTitle(main, ctx),
-      weather: weather ? { t: Math.round(weather.dressTemp), sky: weather.sky, label: weather.label } : null,
+      weather: weather && !weather.forTomorrow ? compactWeather(weather) : null,
     };
     await store.saveOutfit(rec);
     await store.learn({ type: 'wear', ids: rec.ids });
@@ -534,6 +536,17 @@ export function OutfitSheet({ id, closing, outfitId }) {
   const st = useStore();
   const rec = st.outfits.find((o) => o.id === outfitId);
   const itemsById = useMemo(() => Object.fromEntries(st.items.map((i) => [i.id, i])), [st.items]);
+  useEffect(() => ensureWeather(rec), [rec?.id, !!rec?.weather]);
+  const rated = useMemo(() => {
+    if (!rec) return null;
+    try {
+      const rating = rateRecord(rec, st.profile, itemsById);
+      const rctx = { date: rec.date, weather: weatherFromRecord(rec.weather), occasion: rec.occasion || 'casual', prefs: st.profile, items: st.items, history: st.outfits, outfitId: rec.id };
+      return { rating, swap: rating.note < 9.5 ? bestSwap(rctx, recSlots(rec, itemsById), rating) : null };
+    } catch {
+      return null;
+    }
+  }, [rec, st.profile, itemsById, st.outfits]);
   if (!rec) return html`<${Sheet} id=${id} closing=${closing} title="Tenue"><p class="muted">Tenue introuvable.</p><//>`;
   const ctx = { date: rec.date, weather: null, occasion: rec.occasion || 'casual', items: st.items, history: [], memory: st.memory, prefs: st.profile };
   const o = hydrate(rec, ctx, itemsById);
@@ -542,6 +555,7 @@ export function OutfitSheet({ id, closing, outfitId }) {
     ${o ? html`<${OutfitBoard} outfit=${o} mini />` : null}
     <h3 class="outfit-title">${rec.title || 'Tenue portée'}</h3>
     <p class="footnote" style="margin:0 4px 12px">${OCC[rec.occasion]?.label || ''}${rec.weather ? ` · ${rec.weather.t}° · ${rec.weather.label}` : ''}</p>
+    ${rated ? html`<${RatingCard} rating=${rated.rating} swap=${rated.swap} />` : null}
     <div class="group">
       ${items.map((it) => html`<button class="cell" onClick=${() => openSheet('item', { itemId: it.id })}><${Thumb} item=${it} /><span class="label">${it.name}</span><${Icon} name="chevronRight" class="chev" /></button>`)}
     </div>
