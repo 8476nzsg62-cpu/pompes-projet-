@@ -126,8 +126,10 @@ function weatherItemFit(item, P) {
   }
   if (cat === 'top' && linen && P.t < 14) s -= 0.3 + (14 - P.t) * 0.04;
   // pull ou sweat très fin (chaleur notée 1) par temps froid ; gros pull quand il fait doux
+  // « fin » se juge par rapport au type : un sweat noté 2 est fin (un sweat vaut 3), un cardigan noté 2 non
+  const typeW = typeInfo(item.type, cat).warmth ?? 3;
   if (cat === 'knit' && w <= 1 && P.t <= 12) s -= 0.6 + (12 - P.t) * 0.08;
-  else if (cat === 'knit' && w <= 2 && P.t <= 4) s -= 0.3;
+  else if (cat === 'knit' && w < typeW && w <= 2 && P.t <= 10) s -= 0.5 + (10 - P.t) * 0.08;
   if (cat === 'knit' && w >= 5 && P.t >= 15) s -= 0.4;
   if (cat === 'dress' && w <= 1 && P.t < 12) s -= 0.4;
   if (cat === 'shoes') {

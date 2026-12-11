@@ -44,6 +44,9 @@ const withThin = { ...base, items: [...items, linen, thin] };
 const coldPicks = ['casual', 'work'].flatMap((occasion) => [0, 1, 2].flatMap((variant) => recommend({ ...withThin, weather: manualWeather('cold'), occasion, variant }, { count: 3 })));
 check('Froid : jamais de pantalon en lin', !coldPicks.some((o) => o.ids.includes('lin')));
 check('Froid : jamais de sweat très fin', !coldPicks.some((o) => o.ids.includes('fin')));
+const thin2 = { ...thin, id: 'fin2', warmth: 2 };
+const coolPicks = ['casual', 'work'].flatMap((occasion) => [0, 1, 2].flatMap((variant) => recommend({ ...base, items: [...items, thin2], weather: manualWeather('cold'), occasion, variant }, { count: 3 })));
+check('Froid : un sweat noté 2 (plus fin qu’un sweat normal) est écarté', !coolPicks.some((o) => o.ids.includes('fin2')));
 const warmPicks = [0, 1, 2, 3].flatMap((variant) => recommend({ ...withThin, weather: manualWeather('warm'), occasion: 'casual', variant }, { count: 3 }));
 check('Temps doux : le pantalon en lin revient', warmPicks.some((o) => o.ids.includes('lin')));
 
