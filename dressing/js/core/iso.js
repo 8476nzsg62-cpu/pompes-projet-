@@ -63,8 +63,12 @@ const SHAPE_SPEC = {
 /** Spécification du modèle d'une pièce (type + couleurs + réglages enregistrés). Null si non géré. */
 export function isoSpecFor(item) {
   const shape = TYPES[item?.type]?.shape;
-  const model = MESH_OF_TYPE[item?.type];
-  if (model && !item?.isoSpec) return { kind: 'mesh', model, color: item?.colors?.[0]?.hex || '#8e8e93', color2: item?.colors?.[1]?.hex || null, leather: /Cuir/i.test(item?.material || ''), suede: /Daim/i.test(item?.material || '') };
+  const model = item?.mesh?.model || MESH_OF_TYPE[item?.type];
+  if (model && !item?.isoSpec) {
+    const sp = { kind: 'mesh', model, color: item?.colors?.[0]?.hex || '#8e8e93', color2: item?.colors?.[1]?.hex || null, leather: /Cuir/i.test(item?.material || ''), suede: /Daim/i.test(item?.material || '') };
+    // détails d'une référence connue (semelle, lacets, logo…) : la 2e couleur est alors celle du logo
+    return item?.mesh ? { ...sp, color2: null, ...item.mesh, model } : sp;
+  }
   const base = SHAPE_SPEC[shape];
   if (!base && !item?.isoSpec) return null;
   const colors = item?.colors || [];

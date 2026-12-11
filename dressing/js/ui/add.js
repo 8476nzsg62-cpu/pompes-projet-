@@ -4,6 +4,7 @@ import { Icon } from './icons.js';
 import { ItemForm, makeIso } from './wardrobe.js';
 import { processPhoto, processLabel, rotateBlob } from '../core/image.js';
 import { CAT, TYPES } from '../core/taxonomy.js';
+import { parseRef, splitRefs } from '../core/refs.js';
 import { isIOS } from '../core/util.js';
 import * as store from '../core/store.js';
 
@@ -38,6 +39,9 @@ export function AddItemSheet({ id, closing, initial }) {
   const [labels, setLabels] = useState([]);
   const [saving, setSaving] = useState(false);
   const [rotating, setRotating] = useState(false);
+  const [refText, setRefText] = useState('');
+  const refs = useMemo(() => splitRefs(refText).map(parseRef).filter(Boolean), [refText]);
+  const refOk = refs.filter((r) => r.ok);
   useEffect(() => () => {
     if (preview) URL.revokeObjectURL(preview);
   }, [preview]);
@@ -111,6 +115,43 @@ export function AddItemSheet({ id, closing, initial }) {
     }
   }
 
+  async function saveRefs() {
+    if (!refOk.length) return;
+    setSaving(true);
+    try {
+      for (const r of refOk) {
+        const saved = await store.saveItem(store.newItem({ ...r.item, createdAt: Date.now() }));
+        await makeIso(saved).catch((e) => console.warn('Modèle 3D', e));
+      }
+      closeSheet(id);
+      store.toast(refOk.length > 1 ? `${refOk.length} pièces ajoutées, avec leur modèle 3D` : 'Ajoutée à ton dressing, avec son modèle 3D', { icon: 'hanger' });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (step === 'ref') {
+    return html`<${Sheet} id=${id} closing=${closing} title="Depuis une référence"
+      left=${html`<button class="btn ghost small" onClick=${() => setStep('pick')}>Retour</button>`}
+      footer=${html`<button class="btn primary block" disabled=${saving || !refOk.length} onClick=${saveRefs}>${saving ? html`<${Spinner} />Création des modèles 3D` : html`<${Icon} name="check" />${refOk.length > 1 ? `Ajouter les ${refOk.length} pièces` : 'Ajouter au dressing'}`}</button>`}>
+      <p class="muted" style="margin:0 2px 10px">Marque, modèle, couleur… une pièce par ligne ou séparées par des virgules. Pas besoin de photo : je crée la fiche et son modèle 3D.</p>
+      <textarea class="textarea" rows="4" placeholder="Ex. : New Balance 2002R grise, Nike Killshot 2 blanche logo bleu marine, derbies noires en cuir" value=${refText} onInput=${(e) => setRefText(e.currentTarget.value)}></textarea>
+      ${refs.length
+        ? html`<div class="group" style="margin-top:14px">
+            ${refs.map((r, i) => r.ok
+              ? html`<div class="cell static" key=${i}>
+                  <span class="ic" style=${`background:${r.item.colors?.[0]?.hex || '#8e8e93'};box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2)`}></span>
+                  <span class="label"><b style="font-weight:600">${r.item.name}</b><br /><span class="caption">${[r.item.type, r.item.material, r.ref ? 'modèle reconnu' : null].filter(Boolean).join(' · ')}</span></span>
+                </div>`
+              : html`<div class="cell static" key=${i}>
+                  <span class="ic" style="background:#ff9f0a"><${Icon} name="info" /></span>
+                  <span class="label">${r.raw}<br /><span class="caption">Type non reconnu : précise baskets, derbies, jean, pull…</span></span>
+                </div>`)}
+          </div>`
+        : html`<div class="hint" style="margin-top:14px"><${Icon} name="mic" /><span>Touche le micro du clavier pour dicter. Je reconnais les modèles courants (2002R, Killshot, Gazelle, Samba, Air Force 1, Stan Smith…), les couleurs du logo, des lacets et de la semelle.</span></div>`}
+    <//>`;
+  }
+
   if (step === 'pick') {
     return html`<${Sheet} id=${id} closing=${closing} title="Nouvelle pièce">
       <div class="pick-grid">
@@ -121,7 +162,8 @@ export function AddItemSheet({ id, closing, initial }) {
         ${isIOS()
           ? html`<div class="hint"><${Icon} name="wand" /><span><b>Astuce iPhone :</b> dans Photos, appuie longuement sur le vêtement puis choisis « Partager » et enregistre l'image : le détourage d'Apple est parfait, et je le garde tel quel.</span></div>`
           : html`<div class="hint"><${Icon} name="wand" /><span>Photographie la pièce à plat sur un drap ou un mur uni : je retire le fond et je la retouche automatiquement.</span></div>`}
-        <button class="btn ghost" onClick=${() => setStep('review')}>Ajouter sans photo</button>
+        <button class="btn" onClick=${() => setStep('ref')}><${Icon} name="search" />Depuis une référence (sans photo)</button>
+        <button class="btn ghost" onClick=${() => setStep('review')}>Remplir la fiche à la main</button>
       </div>
     <//>`;
   }

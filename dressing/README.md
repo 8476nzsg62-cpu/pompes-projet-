@@ -27,6 +27,11 @@ tes goûts. Elle apprend de chacun de tes choix.
   enregistrer) est parfait, et il est conservé tel quel.
 - Fiche complète : type, couleurs, matière, chaleur, élégance, saisons, occasions, styles,
   coupe, marque, taille, prix (coût par port calculé), notes, entretien.
+- **Sans photo, depuis une référence** : écris ou dicte « New Balance 2002R grise, Nike
+  Killshot 2 blanche avec le logo bleu marine, derbies noires en cuir » et les fiches se
+  créent d'un coup, avec un modèle 3D fidèle (semelle gomme, couleur du logo et des lacets,
+  bandes, virgule…). Les modèles courants sont reconnus (2002R, 550, Killshot, Air Force 1,
+  Dunk, Gazelle, Samba, Stan Smith, Achilles, Chuck 70, Dr. Martens…).
 - **Questionnaire vocal** pour chaque pièce : l'app pose ses questions à voix haute et
   comprend tes réponses.
 - **Étiquette** : photographie-la (toutes les pages), les photos sont jointes à la fiche.
