@@ -279,6 +279,8 @@ export function ItemRefSheet({ id, closing, itemId }) {
       };
       if (p.mesh) next.mesh = p.mesh;
       else delete next.mesh;
+      if (p.meshRev) next.meshRev = p.meshRev;
+      else delete next.meshRev;
       const saved = await store.saveItem(next);
       await makeIso(saved).catch((e) => console.warn('Modèle 3D', e));
       closeSheet(id);

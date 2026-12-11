@@ -69,21 +69,38 @@ export function colorsInText(text) {
 const GUM = 'gum'; // semelle en gomme (teinte miel), rendue par le modèle 3D
 // m : expression reconnue ; mesh : détails du modèle 3D ; color : couleur par défaut du dessus
 const CATALOG = [
-  { brand: 'New Balance', model: '2002R Protection Pack', m: /\bprotection ?pack\b/, formality: 2, type: 'Baskets', material: 'Daim', styles: ['Streetwear', 'Casual'], color: 'Gris', hex: '#b2ada5', mesh: { model: 'runner', layered: true, base: '#6e6c68', overlayColor: '#86817a', darkColor: '#55534f', mid: '#d6d4cd', sole: '#47474a', accent: 'nlogo', accentColor: '#7f8285', accentOutline: '#3b3b3d', pod: '#2c6f6a', stripe: '#7a4652', laces: '#e9e6de' } },
+  {
+    brand: 'New Balance', model: '2002R Protection Pack', m: /\bprotection ?pack\b/, formality: 2, type: 'Baskets', material: 'Daim', styles: ['Streetwear', 'Casual'], color: 'Gris', hex: '#b2ada5',
+    rev: 2,
+    mesh: { model: 'runner', layered: true, base: '#404246', overlayColor: '#7f7d79', darkColor: '#2c2e32', mid: '#dedad0', sole: '#4e4d4a', accent: 'nlogo', accentColor: '#2a2d32', accentOutline: '#e6e4de', pod: '#1d6a62', pods: 3, stripe: '#9f9e99', laces: '#ecebe5', collar: '#7b7f84', lining: '#6a6e73', tongue: '#62666a', toeLogo: '#eceae4', text: [{ t: '2002R', at: [[0.095, 0.5], [0.2, 0.53]], h: 0.0085, color: '#5d5f63' }] },
+    was: { model: 'runner', layered: true, base: '#6e6c68', overlayColor: '#86817a', darkColor: '#55534f', mid: '#d6d4cd', sole: '#47474a', accent: 'nlogo', accentColor: '#7f8285', accentOutline: '#3b3b3d', pod: '#2c6f6a', stripe: '#7a4652', laces: '#e9e6de' },
+  },
   { brand: 'New Balance', model: '2002R', formality: 2, m: /\b2002 ?r\b/, type: 'Baskets', material: 'Daim', styles: ['Streetwear', 'Casual'], color: 'Gris', mesh: { model: 'runner', mid: '#d6d4cd', sole: '#55555a', accent: 'nlogo', accentColor: '#a9acae', accentOutline: '#4a4b4f', overlay: true, laces: '#e9e6de' } },
   { brand: 'New Balance', model: '9060', m: /\b9060\b/, type: 'Baskets', material: 'Daim', styles: ['Streetwear'], color: 'Gris', mesh: { model: 'runner', mid: '#e8e6e1', sole: '#8a8a8e', soleH: 0.13, accent: 'nlogo', overlay: true } },
   { brand: 'New Balance', model: '990', formality: 2, m: /\b99[0-3] ?(v\d)?\b/, type: 'Baskets', material: 'Daim', styles: ['Casual'], color: 'Gris', mesh: { model: 'runner', mid: '#e4e3df', sole: '#8a8a8e', accent: 'nlogo', overlay: true } },
   { brand: 'New Balance', model: '530', m: /\b530\b/, type: 'Baskets', material: 'Synthétique', styles: ['Streetwear', 'Casual'], color: 'Blanc', mesh: { model: 'runner', mid: '#f1f0ec', sole: '#c9c9cc', accent: 'nlogo', accentColor: '#c0c3c8' } },
   { brand: 'New Balance', model: '550', m: /\b550\b/, type: 'Baskets', material: 'Cuir', styles: ['Streetwear', 'Casual'], color: 'Blanc', mesh: { model: 'sneaker', soleH: 0.085, accent: 'nlogo', accentColor: '#2f6b46' } },
   { brand: 'New Balance', model: '327', m: /\b327\b/, type: 'Baskets', material: 'Daim', styles: ['Streetwear'], color: 'Gris', mesh: { model: 'runner', accent: 'nlogo', sole: GUM } },
-  { brand: 'Nike', model: 'Killshot 2', formality: 2, m: /\bkill ?shot( ?2)?\b/, type: 'Baskets', material: 'Cuir', styles: ['Casual', 'Preppy'], color: 'Blanc', mesh: { model: 'sneaker', soleH: 0.058, sole: GUM, accent: 'swoosh', accentColor: HEX.Marine, laces: '#f4f3ef' } },
+  {
+    brand: 'Nike', model: 'Killshot 2', formality: 2, m: /\bkill ?shot( ?2)?\b/, type: 'Baskets', material: 'Cuir', styles: ['Casual', 'Preppy'], color: 'Blanc',
+    rev: 2,
+    mesh: { model: 'sneaker', soleH: 0.062, base: '#efede5', sole: GUM, accent: 'swoosh', accentColor: HEX.Marine, laces: '#ebe9e2', toeCap: '#99968f', eyestay: '#99968f', heelCap: '#99968f', lining: '#f3f2ed', collar: '#efede6', tongue: '#efede6', tongueLabel: { text: 'NIKE', bg: HEX.Marine, color: '#ffffff' } },
+    was: { model: 'sneaker', soleH: 0.058, sole: GUM, accent: 'swoosh', accentColor: HEX.Marine, laces: '#f4f3ef' },
+  },
   { brand: 'Nike', model: 'Air Force 1', m: /\b(air force( ?1| one)?|af ?1)\b/, type: 'Baskets', material: 'Cuir', styles: ['Streetwear'], color: 'Blanc', mesh: { model: 'sneaker', soleH: 0.095, accent: 'swoosh' } },
   { brand: 'Nike', model: 'Dunk Low', m: /\bdunk\b/, type: 'Baskets', material: 'Cuir', styles: ['Streetwear'], color: 'Blanc', mesh: { model: 'sneaker', soleH: 0.075, accent: 'swoosh', overlay: true } },
   { brand: 'Nike', model: 'Cortez', formality: 2, m: /\bcortez\b/, type: 'Baskets', material: 'Cuir', styles: ['Casual', 'Vintage'], color: 'Blanc', mesh: { model: 'runner', soleH: 0.08, accent: 'swoosh' } },
   { brand: 'Nike', model: 'Air Max 90', m: /\bair ?max ?90\b/, type: 'Baskets', material: 'Synthétique', styles: ['Streetwear', 'Sportswear'], color: 'Blanc', mesh: { model: 'runner', accent: 'swoosh', overlay: true } },
   { brand: 'Nike', model: 'Air Max 1', m: /\bair ?max ?(1|one)\b/, type: 'Baskets', material: 'Synthétique', styles: ['Streetwear'], color: 'Blanc', mesh: { model: 'runner', accent: 'swoosh', overlay: true } },
   { brand: 'Nike', model: 'Blazer Low', formality: 2, m: /\bblazer (low|77)\b/, type: 'Baskets', material: 'Cuir', styles: ['Casual', 'Vintage'], color: 'Blanc', mesh: { model: 'sneaker', soleH: 0.06, accent: 'swoosh' } },
-  { brand: 'Adidas', model: 'Gazelle', formality: 2, m: /\bgazelle\b/, type: 'Baskets', material: 'Daim', styles: ['Casual', 'Vintage'], color: 'Gris', mesh: { model: 'sneaker', soleH: 0.05, accent: 'stripes', accentColor: '#f6f5f1', laces: '#f6f5f1', sole: '#f1efe9' } },
+  {
+    brand: 'Adidas', model: 'Gazelle', formality: 2, m: /\bgazelle\b/, type: 'Baskets', material: 'Daim', styles: ['Casual', 'Vintage'], color: 'Gris',
+    rev: 2,
+    mesh: { model: 'sneaker', soleH: 0.048, base: '#2f3235', accent: 'stripes', serrated: true, accentColor: '#f7f6f2', laces: '#1f2023', sole: '#d9d8d4', lining: '#f3f2ee', collar: '#f3f2ee', tongue: '#f1f0ec', heelTab: '#f6f5f1', text: [{ t: 'GAZELLE', at: [[0.262, 0.52], [0.418, 0.575]], h: 0.0125, color: '#d9b45c', metal: true, spacing: 0.04 }] },
+    // autres coloris : lacets blancs
+    alt: { laces: '#f6f5f1' },
+    was: { model: 'sneaker', soleH: 0.05, accent: 'stripes', accentColor: '#f6f5f1', laces: '#f6f5f1', sole: '#f1efe9' },
+  },
   { brand: 'Adidas', model: 'Samba', formality: 2, m: /\bsamba\b/, type: 'Baskets', material: 'Cuir', styles: ['Casual', 'Vintage'], color: 'Blanc', mesh: { model: 'sneaker', soleH: 0.05, accent: 'stripes', accentColor: HEX.Noir, sole: GUM } },
   { brand: 'Adidas', model: 'Spezial', formality: 2, m: /\bspezial\b/, type: 'Baskets', material: 'Daim', styles: ['Casual', 'Vintage'], color: 'Bleu', mesh: { model: 'sneaker', soleH: 0.05, accent: 'stripes', accentColor: '#f6f5f1', sole: GUM } },
   { brand: 'Adidas', model: 'Campus', m: /\bcampus\b/, type: 'Baskets', material: 'Daim', styles: ['Streetwear', 'Casual'], color: 'Gris', mesh: { model: 'sneaker', soleH: 0.065, accent: 'stripes', accentColor: '#f6f5f1', sole: '#f1efe9' } },
@@ -195,18 +212,47 @@ export function parseRef(text) {
   };
   if (isShoe) {
     const mesh = { ...(ref?.mesh || {}) };
-    if (main[0] && mesh.base) {
-      // couleur dite en toutes lettres : elle s'applique au dessus entier (mesh et empiècements)
+    if (main[0] && mesh.base && main[0] !== ref?.color) {
+      // autre couleur dite en toutes lettres : elle s'applique au dessus entier (mesh et empiècements)
       delete mesh.base;
       delete mesh.overlayColor;
       delete mesh.darkColor;
     }
+    if (main[0] && main[0] !== ref?.color) Object.assign(mesh, ref?.alt || {});
     if (accent) mesh.accentColor = hexOf(accent);
     else if (mesh.accent && !mesh.accentColor) mesh.accentColor = mainName === 'Blanc' ? '#d9dad8' : null;
     if (laces) mesh.laces = hexOf(laces);
     if (sole) mesh.sole = hexOf(sole);
     if (/\bsemelle (en )?gomme|gum\b/.test(t)) mesh.sole = GUM;
-    if (Object.keys(mesh).length) item.mesh = mesh;
+    if (Object.keys(mesh).length) {
+      item.mesh = mesh;
+      if (ref?.rev) item.meshRev = ref.rev;
+    }
   }
   return { raw, ok: true, ref: ref ? `${ref.brand} ${ref.model}` : null, item };
+}
+
+/**
+ * Modèle 3D revu d'une référence connue (ex. refait d'après de vraies photos) pour une pièce ajoutée
+ * avant la révision. Ce que la personne avait précisé (couleur du logo, des lacets…) et qui diffère de
+ * l'ancien modèle est gardé ; le reste prend les nouveaux détails. Renvoie null si rien ne change.
+ */
+export function refMeshUpdate(item) {
+  if (!item?.mesh || !item.ref) return null;
+  const t = ' ' + normalize(item.ref).replace(/[^a-z0-9& ]/g, ' ').replace(/\s+/g, ' ') + ' ';
+  const ref = CATALOG.find((r) => r.m.test(t));
+  if (!ref?.rev || (item.meshRev || 1) >= ref.rev) return null;
+  const was = ref.was || {};
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const mesh = { ...ref.mesh };
+  for (const [k, v] of Object.entries(item.mesh)) if (k !== 'model' && !same(v, was[k])) mesh[k] = v;
+  // teintes retirées à l'ajout (autre couleur dite en toutes lettres) : elles restent retirées
+  for (const k of Object.keys(was)) if (!(k in item.mesh)) delete mesh[k];
+  // pièce d'un autre coloris que celui de la référence : la teinte du dessus reste celle de la fiche
+  const main = item.colors?.[0]?.name;
+  if (main && main !== ref.color) {
+    for (const k of ['base', 'overlayColor', 'darkColor']) delete mesh[k];
+    for (const [k, v] of Object.entries(ref.alt || {})) if (same(item.mesh[k], was[k]) || !(k in item.mesh)) mesh[k] = v;
+  }
+  return { mesh, meshRev: ref.rev };
 }

@@ -160,6 +160,17 @@ doux, ombre légère), calculée sur ton téléphone à partir du type, de la co
 de la matière. Elle est refaite si tu changes ces informations. Les chaussures (en paire),
 accessoires et bijoux pour homme ont un vrai modèle 3D (three.js, calculé sur le téléphone). Pour tout afficher en photo : *Profil* › *Photos*.
 
+- **Baskets** : languette rembourrée, laçage croisé avec nœud, doublure, et pour les modèles
+  connus les vrais détails. Gazelle : daim gris foncé, bandes blanches dentelées, patte de
+  talon blanche, « GAZELLE » doré, lacets noirs. Killshot 2 : cuir écru, virgule marine, daim
+  gris clair au bout, au talon et aux œillets, étiquette « NIKE », semelle gomme. 2002R
+  Protection Pack : daim brut gris clair sur mesh foncé, grand « N » foncé cerné de clair,
+  capsules vertes au talon. Quand un modèle est revu, tes paires déjà ajoutées sont mises à
+  jour toutes seules au lancement, en gardant les couleurs que tu avais précisées.
+- **Vestes** : chaque type garde son caractère, même noir sur noir. Le manteau est épais et
+  mat (patte à pressions et col montant si la fiche en parle), le coupe-vent fin et brillant,
+  resserré aux poignets et en bas.
+
 ## Bon à savoir
 
 - **Voix** : les questions sont lues à voix haute. Sur iPhone, la reconnaissance vocale

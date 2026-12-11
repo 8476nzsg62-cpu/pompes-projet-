@@ -200,6 +200,93 @@ function tube(points, r, mat, closed = false) {
   return mesh(new THREE.TubeGeometry(curve, Math.max(24, points.length * 12), r, 12, closed), mat);
 }
 
+/**
+ * Bande rembourrée (languette) le long de points : section ovale aplatie, largeur variable,
+ * bout arrondi à la fin. widthDir donne le sens de la largeur.
+ */
+function pad(points, widthDir, width, thick, mat) {
+  const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
+  const N = 48, M = 24;
+  const wf = typeof width === 'function' ? width : () => width;
+  const wd = widthDir.clone().normalize();
+  const tr = Math.min(0.45, wf(1) / 2 / Math.max(0.01, curve.getLength()));
+  const pos = [];
+  const idx = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const p = curve.getPointAt(t);
+    const tg = curve.getTangentAt(t);
+    const nrm = new THREE.Vector3().crossVectors(tg, wd).normalize();
+    const side = new THREE.Vector3().crossVectors(nrm, tg).normalize();
+    const k = t > 1 - tr ? (t - (1 - tr)) / tr : 0;
+    const e = Math.sqrt(clamp01(1 - k * k));
+    const w = (wf(t) / 2) * e, th = (thick / 2) * Math.sqrt(e);
+    for (let j = 0; j < M; j++) {
+      const a = (j / M) * Math.PI * 2;
+      const c = Math.cos(a), s = Math.sin(a);
+      const q = p.clone().addScaledVector(side, Math.sign(c) * Math.pow(Math.abs(c), 0.5) * w).addScaledVector(nrm, Math.sign(s) * Math.pow(Math.abs(s), 0.8) * th);
+      pos.push(q.x, q.y, q.z);
+    }
+  }
+  for (let i = 0; i < N; i++)
+    for (let j = 0; j < M; j++) {
+      const a = i * M + j, b = i * M + ((j + 1) % M), c = (i + 1) * M + j, d = (i + 1) * M + ((j + 1) % M);
+      idx.push(a, c, b, b, c, d);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return mesh(g, mat);
+}
+
+/** Texte (logo, nom du modèle) dessiné sur une texture transparente, au rapport largeur / hauteur voulu. */
+function textTexture(text, { color = '#ffffff', bg = null, aspect = 4, weight = 700, serif = false, spacing = 0 } = {}) {
+  const h = 128, w = Math.round(h * aspect);
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const x = c.getContext('2d');
+  if (bg) {
+    x.fillStyle = bg;
+    x.beginPath();
+    x.roundRect ? x.roundRect(0, 0, w, h, h * 0.18) : x.rect(0, 0, w, h);
+    x.fill();
+  }
+  const family = serif ? 'Georgia, "Times New Roman", serif' : '-apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif';
+  let size = h * (bg ? 0.62 : 0.86);
+  x.font = `${weight} ${size}px ${family}`;
+  if ('letterSpacing' in x) x.letterSpacing = `${spacing * size}px`;
+  const m = x.measureText(text).width;
+  const room = w * (bg ? 0.8 : 0.97);
+  if (m > room) {
+    size *= room / m;
+    x.font = `${weight} ${size}px ${family}`;
+    if ('letterSpacing' in x) x.letterSpacing = `${spacing * size}px`;
+  }
+  x.fillStyle = color;
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillText(text, w / 2, h / 2 + size * 0.05);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/** Matière d'un texte posé sur la chaussure (dorure possible). */
+function textMat(text, { color, bg, aspect, metal = false, serif = false, spacing = 0, weight = 700 }) {
+  return new THREE.MeshPhysicalMaterial({
+    map: textTexture(text, { color, bg, aspect, serif, spacing, weight }),
+    transparent: true,
+    alphaTest: 0.35,
+    side: THREE.DoubleSide,
+    roughness: metal ? 0.32 : 0.6,
+    metalness: metal ? 0.55 : 0,
+    clearcoat: metal ? 0.4 : 0,
+  });
+}
+
 /* ---------------- Chaussures ---------------- */
 
 // Contour du pied vu de dessus (demi-largeur), u = 0 talon → 1 bout.
@@ -226,7 +313,7 @@ function shoe(sp, style) {
   const lc = lumOf(sp.color);
   let up = formal ? (sp.suede ? suede(sp.color) : leather(sp.color)) : style === 'runner' ? fabric(sp.color, { rough: 0.7, sheen: 0.7 }) : mainMat(sp);
   up.vertexColors = true;
-  const GUM_HEX = '#9c7651';
+  const GUM_HEX = '#93704c';
   const soleCol = sp.sole === 'gum' ? GUM_HEX : sp.sole || (formal ? (lc < 0.25 || style === 'boot' ? '#1d1d1f' : '#3a2a20') : style === 'espadrille' ? '#cdb48a' : lc > 0.85 ? '#ffffff' : '#f3f1ec');
   const soleH = sp.soleH || conf.sole;
   const lift = ['derby', 'oxford', 'boot', 'chelsea'].includes(style) ? 0.035 : 0;
@@ -252,16 +339,20 @@ function shoe(sp, style) {
   if (style === 'runner') {
     g.add(mesh(loft({ w: (u) => FOOT(u) * 1.035, h: () => 0.032, base: () => soleH - 0.012, n: 7, endExp: 7 }), rubber(sp.mid || sp.color2 || '#e6e4df')));
     if (sp.pod) {
-      // capsule d'amorti visible sur le flanc, au talon
-      const podMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(sp.pod), roughness: 0.35, clearcoat: 0.5 });
+      // capsules d'amorti visibles sur le flanc, au talon (une seule, ou une rangée de fenêtres)
+      const podMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(sp.pod), roughness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.12 });
+      const segs = sp.pods || 1;
       for (const sd of [-1, 1]) {
-        const pts = [];
-        for (let k = 0; k <= 10; k++) {
-          const u = 0.07 + (k / 10) * 0.16;
-          const e = Math.sqrt(clamp01(1 - Math.pow(Math.abs(2 * u - 1), 7)));
-          pts.push(V3(-0.5 + u, soleH * 0.5, sd * (FOOT(u) * 1.06 * e + 0.004)));
+        for (let s = 0; s < segs; s++) {
+          const u0 = segs > 1 ? 0.02 + s * 0.092 : 0.07, len = segs > 1 ? 0.074 : 0.16;
+          const pts = [];
+          for (let k = 0; k <= 10; k++) {
+            const u = u0 + (k / 10) * len;
+            const e = Math.sqrt(clamp01(1 - Math.pow(Math.abs(2 * u - 1), 7)));
+            pts.push(V3(-0.5 + u, soleH * (segs > 1 ? 0.44 : 0.5), sd * (FOOT(u) * 1.06 * e + (segs > 1 ? -0.002 : 0.004))));
+          }
+          g.add(tube(pts, segs > 1 ? 0.016 : 0.014, podMat));
         }
-        g.add(tube(pts, 0.014, podMat));
       }
     }
     if (sp.stripe) {
@@ -311,23 +402,70 @@ function shoe(sp, style) {
     const z = Math.sin(a) * owid * 1.05;
     rim.push(V3(-0.5 + u, surf(u, z) + 0.002, z));
   }
-  const rimMat = formal ? up.clone() : up.clone();
+  const sporty = style === 'sneaker' || style === 'runner';
+  const soft = (hex) => (style === 'runner' ? fabric(hex, { rough: 0.75, sheen: 0.6 }) : sp.suede && !sp.lining ? suede(hex) : leather(hex, 0.3));
+  const rimMat = sp.collar ? soft(sp.collar) : up.clone();
   rimMat.vertexColors = false;
-  if (!boot) g.add(tube(rim, style === 'sneaker' || style === 'runner' ? 0.018 : 0.011, rimMat, true));
+  if (!boot) g.add(tube(rim, style === 'runner' ? 0.017 : style === 'sneaker' ? 0.014 : 0.011, rimMat, true));
+  if (sp.lining && !boot) {
+    // doublure visible à l'intérieur du col (ex. blanche sur une Gazelle)
+    const pos = [];
+    const idx = [];
+    const R = 14, T = 56;
+    for (let i = 0; i <= R; i++) {
+      const r = (i / R) * 0.97;
+      for (let j = 0; j < T; j++) {
+        const a = (j / T) * Math.PI * 2;
+        const u = ou + Math.cos(a) * olen * r, z = Math.sin(a) * owid * r;
+        pos.push(-0.5 + u, surf(u, z) - odepth * Math.sqrt(Math.max(0, 1 - r * r)) + 0.003, z);
+      }
+    }
+    for (let i = 0; i < R; i++)
+      for (let j = 0; j < T; j++) {
+        const a = i * T + j, b = i * T + ((j + 1) % T), c = (i + 1) * T + j, d = (i + 1) * T + ((j + 1) % T);
+        idx.push(a, b, c, b, d, c);
+      }
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    lg.setIndex(idx);
+    lg.computeVertexNormals();
+    g.add(mesh(lg, fabric(sp.lining, { rough: 0.9, sheen: 0.3 }), false));
+  }
 
   const lace = rubber(sp.laces || (lc > 0.75 ? '#d9d8d4' : lc < 0.2 ? '#2c2c2e' : '#f7f6f2'));
   const plain = up.clone();
   plain.vertexColors = false;
+  const tongueMat = sp.tongue ? soft(sp.tongue) : plain;
   if (conf.laces) {
     const [from, to, count] = conf.laces;
     // languette
     const tpts = [];
+    const tEnd = sporty ? to - 0.005 : to + 0.01;
     for (let k = 0; k <= 12; k++) {
-      const u = from - 0.04 + (k / 12) * (to - from + 0.05);
+      const u = from - 0.04 + (k / 12) * (tEnd - from + 0.04);
       tpts.push(V3(-0.5 + u, surf(u, 0) + 0.006, 0));
     }
-    g.add(ribbon(tpts, V3(0, 0, 1), 0.1, 0.012, plain));
-    for (let i = 0; i < count; i++) {
+    g.add(ribbon(tpts, V3(0, 0, 1), sporty ? 0.09 : 0.1, 0.012, tongueMat));
+    if (sporty) {
+      // languette rembourrée qui dépasse du laçage, légèrement penchée vers l'arrière
+      const uf = ou + olen;
+      const topY = base + Hf(ou) + (style === 'runner' ? 0.04 : 0.03);
+      const pts = [V3(-0.5 + uf + 0.07, surf(uf + 0.07, 0) + 0.004, 0), V3(-0.5 + uf + 0.015, surf(uf + 0.015, 0) + 0.008, 0), V3(-0.5 + uf - 0.035, topY - 0.024, 0), V3(-0.5 + uf - 0.065, topY, 0)];
+      g.add(pad(pts, V3(0, 0, 1), (t) => 0.112 - 0.018 * t, style === 'runner' ? 0.028 : 0.022, tongueMat));
+      if (sp.tongueLabel) {
+        // étiquette sur le haut de la languette (ex. « NIKE » sur une Killshot)
+        const c = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+        const p = c.getPointAt(0.8), tg = c.getTangentAt(0.8);
+        const nrm = new THREE.Vector3().crossVectors(V3(0, 0, -1), tg).normalize();
+        const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.062, 0.03), textMat(sp.tongueLabel.text || '', { color: sp.tongueLabel.color || '#ffffff', bg: sp.tongueLabel.bg || null, aspect: 0.062 / 0.03, weight: 800 }));
+        const basis = new THREE.Matrix4().makeBasis(V3(0, 0, -1), tg.clone(), nrm);
+        lab.quaternion.setFromRotationMatrix(basis);
+        lab.position.copy(p).addScaledVector(nrm, (style === 'runner' ? 0.028 : 0.022) / 2 + 0.002);
+        g.add(lab);
+      }
+      sportLaces(g, { from, to, count, upperW, surf, W: upperGeo.userData.W, H: upperGeo.userData.H, base, mat: lace });
+    }
+    for (let i = 0; i < (sporty ? 0 : count); i++) {
       const u = from + ((i + 0.5) / count) * (to - from);
       const ww = upperW(u) * 0.5;
       const pts = [];
@@ -370,7 +508,7 @@ function shoe(sp, style) {
     }
     g.add(ribbon(pts, V3(1, 0, 0), 0.045, 0.008, leather(new THREE.Color(sp.color).multiplyScalar(0.88).getStyle())));
   }
-  if ((style === 'sneaker' || style === 'runner') && (sp.accent || sp.overlay)) {
+  if (sporty && (sp.accent || sp.overlay || sp.layered || sp.toeCap || sp.heelCap || sp.eyestay || sp.heelTab || sp.text)) {
     decorate(g, sp, upperGeo, base, style === 'runner' ? 2.4 : 2.2, up);
   } else if (style === 'sneaker' || style === 'runner') {
     // liseré à la jonction semelle / dessus
@@ -404,7 +542,8 @@ function shoe(sp, style) {
 
 /**
  * Empiècements et logos posés sur les flancs d'une basket, comme des décalcomanies épousant le
- * dessus : virgule, trois bandes, « N », et renfort bas (pare-boue) d'une autre teinte.
+ * dessus : virgule, trois bandes, « N », renfort bas (pare-boue), bout, talon et œillets d'une
+ * autre matière, patte de talon, et textes (nom du modèle).
  */
 function decorate(g, sp, upperGeo, base, n, up) {
   const W = upperGeo.userData.W, H = upperGeo.userData.H;
@@ -419,15 +558,19 @@ function decorate(g, sp, upperGeo, base, n, up) {
   };
   const HS = 0.2; // une unité de hauteur relative ≈ 0,2 de longueur de chaussure
   // keys : [u, s, demi-largeur] le long d'une ligne médiane ; mirror : écriture lisible des deux côtés
-  const decal = (keys, mat, off, mirror = false, rough = 0) => {
+  // opts.serr : bords dentelés (bandes Adidas) ; opts.uv : texture (texte) lisible des deux côtés
+  const decal = (keys, mat, off, mirror = false, rough = 0, opts = {}) => {
     for (const sd of [-1, 1]) {
       // bruit déterministe pour des bords de daim brut, différent de chaque côté
-      const jag = (i, e) => (rough ? 1 + rough * (Math.sin(i * 2.7 + e * 5.1 + sd) * 0.6 + Math.sin(i * 7.3 + e * 1.7) * 0.4) : 1);
-      const ks = mirror && sd < 0 ? keys.map(([u, s2, w]) => [2 * 0.45 - u, s2, w]) : keys;
+      const jag = (i, e) => (rough ? 1 + rough * (Math.sin(i * 1.9 + e * 5.1 + sd) * 0.45 + Math.sin(i * 5.3 + e * 1.7) * 0.3 + Math.sin(i * 13.1 + e * 3.3) * 0.25) : 1);
+      const flip = opts.uv && sd < 0;
+      let ks = mirror && sd < 0 ? keys.map(([u, s2, w]) => [2 * 0.45 - u, s2, w]) : keys;
+      if (flip) ks = ks.slice().reverse();
       const curve = new THREE.CatmullRomCurve3(ks.map(([u, s2]) => V3(u, s2 * HS, 0)), false, 'centripetal');
       const wf = smooth(ks.map(([, , w], i) => [i / (ks.length - 1), w]));
-      const N = rough ? 64 : 40, M = 6;
+      const N = rough ? 110 : opts.serr ? 90 : 40, M = 6;
       const pos = [];
+      const uv = [];
       const idx = [];
       for (let i = 0; i <= N; i++) {
         const t = i / N;
@@ -435,9 +578,11 @@ function decorate(g, sp, upperGeo, base, n, up) {
         const tg = curve.getTangent(t);
         const w = wf(t);
         for (let j = 0; j <= M; j++) {
-          const f = ((j / M) * 2 - 1) * jag(i, j < M / 2 ? 0 : 1);
+          let f = ((j / M) * 2 - 1) * jag(i, j < M / 2 ? 0 : 1);
+          if (opts.serr && (j === 0 || j === M)) f *= 1 + opts.serr * (i % 2 ? 1 : -1);
           const q = sidePt(p.x - tg.y * w * f, (p.y + tg.x * w * f) / HS, sd, off);
           pos.push(q.x, q.y, q.z);
+          uv.push(t, flip ? 1 - j / M : j / M);
         }
       }
       for (let i = 0; i < N; i++)
@@ -447,42 +592,96 @@ function decorate(g, sp, upperGeo, base, n, up) {
         }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      if (opts.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       geo.setIndex(idx);
       geo.computeVertexNormals();
       g.add(mesh(geo, mat, false));
     }
   };
   const tone = (hex, k) => new THREE.Color(hex).lerp(new THREE.Color(k > 0 ? '#ffffff' : '#000000'), Math.abs(k)).getStyle();
+  const overlayMat = (hex) => (sp.overlayLeather ? leather(hex, 0.4) : suede(hex));
   if (sp.layered) {
-    // daim superposé aux bords bruts : pare-boue, aile centrale, renforts plus foncés
+    // daim superposé aux bords bruts : talon, pare-boue, aile centrale, œillets et bout
     const light = suede(sp.overlayColor || tone(sp.color, 0.25));
     const deep = suede(sp.darkColor || tone(sp.color, -0.25));
-    decal([[0.08, 0.48, 0.045], [0.17, 0.44, 0.045]], deep, 0.003, false, 0.15);
-    decal([[0.05, 0.3, 0.05], [0.28, 0.21, 0.056], [0.58, 0.19, 0.056], [0.86, 0.25, 0.05], [0.985, 0.36, 0.035]], light, 0.0036, false, 0.32);
-    decal([[0.1, 0.66, 0.03], [0.24, 0.6, 0.04], [0.4, 0.52, 0.036], [0.52, 0.42, 0.02]], light, 0.0044, false, 0.3);
-    decal([[0.62, 0.36, 0.022], [0.74, 0.3, 0.024], [0.82, 0.3, 0.014]], deep, 0.0048, false, 0.25);
+    decal([[0.0, 0.42, 0.085], [0.12, 0.42, 0.085], [0.22, 0.36, 0.06], [0.3, 0.26, 0.04]], light, 0.0032, false, 0.15);
+    decal([[0.05, 0.3, 0.05], [0.28, 0.21, 0.056], [0.58, 0.19, 0.056], [0.86, 0.25, 0.05], [0.985, 0.36, 0.035]], light, 0.0036, false, 0.2);
+    decal([[0.1, 0.7, 0.03], [0.24, 0.62, 0.042], [0.4, 0.53, 0.038], [0.52, 0.43, 0.02]], light, 0.0044, false, 0.18);
+    decal([[0.36, 0.86, 0.016], [0.5, 0.84, 0.02], [0.66, 0.78, 0.02], [0.74, 0.7, 0.012]], light, 0.0046, false, 0.17);
+    decal([[0.04, 0.82, 0.03], [0.12, 0.84, 0.03]], deep, 0.005, false, 0.12);
+    decal([[0.62, 0.36, 0.022], [0.74, 0.3, 0.024], [0.82, 0.3, 0.014]], deep, 0.0048, false, 0.15);
   } else if (sp.overlay) {
     const oc = sp.overlayColor || (lc > 0.8 ? '#d6d7d9' : tone(sp.color, lc > 0.35 ? -0.16 : 0.12));
     const om = sp.suede || /runner/.test(sp.model) ? suede(oc) : leather(oc, 0.4);
     decal([[0.07, 0.3, 0.045], [0.25, 0.2, 0.05], [0.55, 0.17, 0.05], [0.85, 0.24, 0.05], [0.97, 0.34, 0.035]], om, 0.0035);
   }
+  // pièces d'une autre matière (ex. daim gris clair sur le cuir d'une Killshot)
+  if (sp.heelCap) decal([[0.0, 0.42, 0.088], [0.1, 0.42, 0.088], [0.17, 0.36, 0.066], [0.215, 0.26, 0.04]], overlayMat(sp.heelCap), 0.0034);
+  if (sp.toeCap) decal([[0.6, 0.15, 0.02], [0.74, 0.17, 0.03], [0.88, 0.21, 0.044], [0.985, 0.3, 0.052]], overlayMat(sp.toeCap), 0.0034);
+  if (sp.eyestay) decal([[0.35, 0.87, 0.017], [0.5, 0.855, 0.022], [0.62, 0.82, 0.022], [0.7, 0.76, 0.012]], overlayMat(sp.eyestay), 0.0038);
+  if (sp.heelTab) decal([[0.025, 0.04, 0.05], [0.025, 0.5, 0.046], [0.03, 0.96, 0.042]], leather(sp.heelTab, 0.4), 0.0052);
   const ac = sp.accentColor || (sp.accent === 'stripes' ? '#f6f5f1' : sp.accent === 'nlogo' ? (lc > 0.6 ? '#8e9095' : '#e9eaec') : tone(sp.color, lc > 0.6 ? -0.12 : 0.18));
   const am = leather(ac, 0.45);
-  if (sp.accent === 'swoosh') {
-    decal([[0.16, 0.64, 0.003], [0.29, 0.46, 0.012], [0.43, 0.29, 0.025], [0.55, 0.2, 0.034], [0.62, 0.21, 0.031], [0.665, 0.3, 0.021], [0.685, 0.43, 0.005]], am, 0.006);
-  } else if (sp.accent === 'stripes') {
-    for (let k = 0; k < 3; k++) decal([[0.5 + k * 0.058, 0.7, 0.012], [0.33 + k * 0.058, 0.04, 0.012]], am, 0.006);
-  } else if (sp.accent === 'nlogo') {
-    const L = 0.37, R = 0.53, B = 0.2, T = 0.62, w = 0.011;
+  const nMark = (L, R, B, T, w, fill, outline, off) => {
     const strokes = [[[L, B], [L, T]], [[L, T], [R, B]], [[R, B], [R, T]]];
-    if (sp.accentOutline) {
-      // contour foncé du « N »
-      const om = leather(sp.accentOutline, 0.3);
-      for (const [a, b] of strokes) decal([[a[0], a[1] - 0.02, w + 0.007], [b[0], b[1] + (b[1] > a[1] ? 0.02 : -0.02), w + 0.007]], om, 0.0066, true);
+    const d = (T - B) * 0.05;
+    if (outline) {
+      const om = leather(outline, 0.3);
+      for (const [a, b] of strokes) decal([[a[0], a[1] - d, w * 1.65], [b[0], b[1] + (b[1] > a[1] ? d : -d), w * 1.65]], om, off - 0.001, true);
     }
-    for (const [a, b] of strokes) decal([[a[0], a[1], w], [b[0], b[1], w]], am, 0.0076, true);
+    for (const [a, b] of strokes) decal([[a[0], a[1], w], [b[0], b[1], w]], fill, off, true);
+  };
+  if (sp.accent === 'swoosh') {
+    decal([[0.1, 0.7, 0.002], [0.24, 0.55, 0.012], [0.38, 0.4, 0.023], [0.49, 0.31, 0.03], [0.56, 0.285, 0.028], [0.605, 0.33, 0.02], [0.63, 0.43, 0.011], [0.643, 0.53, 0.002]], am, 0.006);
+  } else if (sp.accent === 'stripes') {
+    for (let k = 0; k < 3; k++) decal([[0.5 + k * 0.058, 0.7, 0.012], [0.33 + k * 0.058, 0.04, 0.012]], am, 0.006, false, 0, { serr: sp.serrated ? 0.22 : 0 });
+  } else if (sp.accent === 'nlogo') {
+    nMark(0.37, 0.53, 0.2, 0.62, 0.011, am, sp.accentOutline, 0.0076);
+  }
+  // petit « N » près du bout du laçage
+  if (sp.toeLogo) nMark(0.69, 0.725, 0.74, 0.86, 0.0042, leather(sp.toeLogo, 0.3), null, 0.0078);
+  // textes : [u début, s début], [u fin, s fin], hauteur (demi-largeur), couleur, dorure
+  for (const tx of sp.text || []) {
+    const [[u0, s0], [u1, s1]] = tx.at;
+    const hw = tx.h || 0.012;
+    const len = Math.hypot(u1 - u0, (s1 - s0) * HS);
+    decal([[u0, s0, hw], [u1, s1, hw]], textMat(tx.t, { color: tx.color, aspect: len / (2 * hw * 1.25), metal: tx.metal, serif: tx.serif, spacing: tx.spacing || 0, weight: tx.weight || 700 }), 0.0072, false, 0, { uv: true });
   }
   void up;
+}
+
+/** Laçage croisé d'une basket, avec nœud et bouts qui retombent sur les côtés. */
+function sportLaces(g, { from, to, count, upperW, surf, W, H, base, mat }) {
+  const us = Array.from({ length: count }, (_, i) => from + ((i + 0.5) / count) * (to - from)); // 0 : côté talon
+  const eye = (i, sd) => [us[i], sd * upperW(us[i]) * 0.5];
+  const P = (u, z, lift) => V3(-0.5 + u, surf(u, z) + lift, z);
+  const r = 0.0066;
+  const seg = (a, b, hi) => {
+    const pts = [];
+    for (let k = 0; k <= 8; k++) {
+      const t = k / 8;
+      pts.push(P(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0.011 + 0.007 * Math.sin(Math.PI * t) + hi));
+    }
+    g.add(tube(pts, r, mat));
+  };
+  const last = count - 1;
+  seg(eye(last, -1), eye(last, 1), 0);
+  for (let i = last; i > 0; i--) {
+    seg(eye(i, -1), eye(i - 1, 1), 0.0035);
+    seg(eye(i, 1), eye(i - 1, -1), 0);
+  }
+  // nœud et boucles posées sur le laçage
+  const u0 = us[0] - 0.006;
+  const zw = upperW(u0);
+  const top = (u, z, lift) => V3(-0.5 + u, surf(u, Math.sign(z) * Math.min(Math.abs(z), zw * 0.62)) + lift, z);
+  const knot = top(u0, 0, 0.024);
+  g.add(tube([knot.clone().add(V3(0.006, 0, -0.012)), knot, knot.clone().add(V3(-0.006, 0, 0.012))], r * 1.4, mat));
+  for (const sd of [-1, 1]) {
+    g.add(tube([knot, top(u0 + 0.02, sd * zw * 0.36, 0.026), top(u0 + 0.026, sd * zw * 0.7, 0.016), top(u0 + 0.004, sd * zw * 0.8, 0.014), top(u0 - 0.01, sd * zw * 0.45, 0.022), knot], r, mat));
+    // bout qui retombe sur le flanc
+    const ue = u0 - 0.02 - (sd > 0 ? 0.012 : 0);
+    g.add(tube([knot, top(u0 - 0.012, sd * zw * 0.4, 0.022), top(ue, sd * zw * 0.8, 0.012), V3(-0.5 + ue - 0.006, base + H(ue) * 0.62, sd * (W(ue) * 0.86 + 0.012)), V3(-0.5 + ue - 0.01, base + H(ue) * 0.36, sd * (W(ue) * 0.98 + 0.01))], r, mat));
+  }
 }
 
 /** Tige des bottines : un fût ovale ouvert en haut, intérieur sombre. */
