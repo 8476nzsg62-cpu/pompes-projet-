@@ -151,6 +151,10 @@ async function copyWorkerCode() {
 function ImageNotif({ n }) {
   const [busy, setBusy] = useState(false);
   const outdated = n.imageError === 'outdated';
+  // service pas encore à jour : il se redéploie tout seul depuis GitHub, on revérifie à l'ouverture
+  useEffect(() => {
+    if (n.imageMode && outdated) prepare(false);
+  }, []);
   const toggle = async (v) => {
     const patch = v ? { imageMode: true, useAlarm: true, alarmBefore: !!n.useAlarm, imageError: '' } : { imageMode: false, useAlarm: !!n.alarmBefore };
     await store.updateSettings({ notifier: patch });
@@ -185,10 +189,10 @@ function ImageNotif({ n }) {
       : "Sur iPhone, une web app ne peut pas mettre d'image dans ses notifications. L'app Raccourcis, elle, le peut : active ceci pour recevoir directement l'image de ta tenue."}</p>
     ${n.imageMode && outdated
       ? html`<div class="card stack img-update" style="margin-top:10px">
-          <b>Mets d'abord ton service à jour (2 minutes)</b>
-          <p class="footnote" style="margin:0;line-height:1.5">Ton service de notifications a été créé avant cette nouveauté. Copie son nouveau code, puis sur <b>dash.cloudflare.com</b> › <b>Workers et Pages</b> › ton service › <b>Modifier le code</b> : sélectionne tout le code, remplace-le par celui copié › <b>Déployer</b>.</p>
-          <button class="btn soft block" onClick=${copyWorkerCode}><${Icon} name="download" />Copier le nouveau code</button>
-          <button class="btn block" onClick=${() => prepare(false)} disabled=${busy}>${busy ? html`<${Spinner} />` : null}C'est fait, réessayer</button>
+          <b>Ton service se met à jour tout seul</b>
+          <p class="footnote" style="margin:0;line-height:1.5">Il est relié à ton projet GitHub : chaque nouvelle version de Dressing y arrive toute seule en 2 à 3 minutes. <b>Rien à copier ni à modifier dans Cloudflare.</b> Réessaie dans un instant.</p>
+          <button class="btn block" onClick=${() => prepare(false)} disabled=${busy}>${busy ? html`<${Spinner} />` : html`<${Icon} name="refresh" />`}Réessayer</button>
+          <p class="footnote" style="margin:0;line-height:1.5">Toujours bloqué au bout de 15 minutes ? Seulement depuis un ordinateur : <button class="link-btn" onClick=${copyWorkerCode}>copier le nouveau code</button> et le coller dans Cloudflare (le téléphone n'affiche pas le clavier dans cet éditeur).</p>
         </div>`
       : null}
     ${n.imageMode && !outdated

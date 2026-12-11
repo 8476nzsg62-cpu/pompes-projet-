@@ -150,8 +150,9 @@ Deux possibilités :
      (sinon deux notifications). La notification texte automatique est coupée d'elle-même.
 
   Si tu n'as pas ouvert Dressing la veille, l'image t'invite simplement à ouvrir l'app.
-  Les services créés avant cette nouveauté doivent être mis à jour une fois : l'app le
-  détecte et te guide (copier le nouveau code, le coller dans Cloudflare, *Déployer*).
+  Le service est relié au projet GitHub : chaque nouvelle version y est redéployée toute
+  seule en quelques minutes, rien à copier dans Cloudflare. Si l'app le trouve en retard,
+  elle revérifie d'elle-même (bouton *Réessayer*).
 
 ## Les modèles 3D
 
