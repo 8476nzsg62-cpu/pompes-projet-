@@ -30,6 +30,9 @@ const lum = (hex) => {
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 };
 
+/** Version du rendu : les modèles plus anciens sont recréés automatiquement. */
+export const ISO_VERSION = 2;
+
 /* ---------------- Spécification ---------------- */
 
 const SHAPE_SPEC = {
@@ -67,7 +70,7 @@ export function isoSpecFor(item) {
   const colors = item?.colors || [];
   const spec = { color: colors[0]?.hex || '#8e8e93', ...base };
   if (item?.pattern === 'Rayé' && colors[1]) spec.stripes = { color: colors[1].hex };
-  if (/Denim/i.test(item?.material || '') && spec.kind !== 'bottom') spec.finish = 'denim';
+  if (/Denim/i.test(item?.material || '') || shape === 'jeans') spec.finish = 'denim';
   if (/Cuir/i.test(item?.material || '')) spec.finish = 'leather';
   return { ...spec, ...(item?.isoSpec || {}) };
 }
@@ -538,7 +541,12 @@ function drawBottomDetails(g, geo, sp) {
   const { cx, ww, hip, crotch, L, legs } = geo;
   const seam = tone(sp.color, -0.3, 0.55);
   const soft = tone(sp.color, -0.2, 0.3);
-  const stitch = sp.stitch || seam;
+  let stitch = sp.stitch || seam;
+  if (sp.waist === 'jeans') {
+    // surpiqûres toujours visibles (orangées par défaut, sinon éclaircies si trop proches du tissu)
+    if (!sp.stitch) stitch = '#c98d4f';
+    if (Math.abs(lum(stitch) - lum(sp.color)) < 0.2) stitch = tone(stitch, lum(sp.color) < 0.4 ? 0.45 : -0.45);
+  }
   const band = 38;
   line(g, [[cx - ww - 2, band], [cx + ww + 2, band]], 1.6, seam);
   if (sp.waist === 'drawstring') {
@@ -552,7 +560,7 @@ function drawBottomDetails(g, geo, sp) {
     // passants
     for (const x of [-150, -60, 60, 150]) {
       g.save();
-      g.fillStyle = tone(sp.color, -0.08);
+      g.fillStyle = tone(sp.color, sp.waist === 'jeans' ? 0.06 : -0.08);
       g.fillRect(cx + x - 6, -2, 12, band + 6);
       g.lineWidth = 1;
       g.strokeStyle = seam;
@@ -565,15 +573,40 @@ function drawBottomDetails(g, geo, sp) {
     curve(g, [cx + 30, band], [cx + 36, crotch - 80], [cx + 2, crotch - 54], 1.6, stitch, sp.waist === 'jeans' ? [6, 5] : null);
   }
   if (sp.waist === 'jeans') {
+    const rivet = '#c08a52';
+    // ceinture surpiquée
+    line(g, [[cx - ww, 8], [cx + ww, 8]], 1.6, stitch, [6, 5]);
+    line(g, [[cx - ww, band - 6], [cx + ww, band - 6]], 1.6, stitch, [6, 5]);
     for (const s of [-1, 1]) {
-      curve(g, [cx + s * (ww - 42), band], [cx + s * (ww - 6), band + 40], [cx + s * (hip - 4), band + 90], 1.8, stitch, [6, 5]);
-      dot(g, cx + s * (hip - 8), band + 86, 3.5, '#b98b55');
+      // poches avant en arrondi, double surpiqûre
+      g.save();
+      g.clip(geo.parts[0].shape.p);
+      g.beginPath();
+      g.moveTo(cx + s * (ww - 70), band);
+      g.quadraticCurveTo(cx + s * (ww - 30), band + 96, cx + s * (hip - 2), band + 104);
+      g.lineTo(cx + s * (hip - 2), band);
+      g.closePath();
+      g.fillStyle = 'rgba(0,0,0,0.12)';
+      g.fill();
+      g.restore();
+      curve(g, [cx + s * (ww - 70), band], [cx + s * (ww - 30), band + 96], [cx + s * (hip - 2), band + 104], 2.4, tone(sp.color, -0.35, 0.8));
+      curve(g, [cx + s * (ww - 60), band], [cx + s * (ww - 24), band + 86], [cx + s * (hip - 2), band + 94], 1.8, stitch, [6, 5]);
+      dot(g, cx + s * (ww - 66), band + 4, 4.5, rivet, tone(rivet, -0.35));
+      dot(g, cx + s * (hip - 6), band + 100, 4.5, rivet, tone(rivet, -0.35));
+      // couture latérale
+      line(g, [[cx + s * (hip - 3), band + 110], [cx + s * (hip + 2), L - 30]], 1.6, stitch, [6, 5]);
     }
+    // petite poche à monnaie
     g.save();
     g.strokeStyle = stitch;
     g.setLineDash([5, 4]);
-    g.lineWidth = 1.4;
-    g.strokeRect(cx + 70, band + 8, 50, 34);
+    g.lineWidth = 1.6;
+    g.beginPath();
+    g.moveTo(cx + ww - 108, band + 8);
+    g.lineTo(cx + ww - 108, band + 48);
+    g.lineTo(cx + ww - 58, band + 52);
+    g.lineTo(cx + ww - 56, band + 12);
+    g.stroke();
     g.restore();
   } else if (sp.waist === 'trouser') {
     for (const s of [-1, 1]) line(g, [[cx + s * (ww - 30), band], [cx + s * (hip - 4), band + 120]], 2, seam);
@@ -614,6 +647,42 @@ function finish(g, geo, sp, bbox) {
     gr.addColorStop(0.78, 'rgba(255,255,255,0)');
     g.fillStyle = gr;
     g.fillRect(x0, y0, x1 - x0, y1 - y0);
+  }
+  if (sp.finish === 'denim') {
+    // sergé : fines diagonales, plus délavages (cuisses, genoux) et moustaches sur un jean
+    g.save();
+    g.lineWidth = 1.2;
+    g.strokeStyle = lum(sp.color) < 0.3 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)';
+    g.beginPath();
+    for (let x = x0 - (y1 - y0); x < x1; x += 7) {
+      g.moveTo(x, y1);
+      g.lineTo(x + (y1 - y0), y0);
+    }
+    g.stroke();
+    g.restore();
+    if (geo.legs) {
+      const fade = lum(sp.color) < 0.18 ? 0.1 : 0.2;
+      for (const leg of geo.legs) {
+        const mx = geo.cx + leg.side * (geo.hip * 0.5);
+        for (const [y, ry, a] of [[340, 150, fade], [620, 90, fade * 0.7]]) {
+          const gr = g.createRadialGradient(mx, y, 4, mx, y, ry);
+          gr.addColorStop(0, `rgba(255,255,255,${a})`);
+          gr.addColorStop(1, 'rgba(255,255,255,0)');
+          g.fillStyle = gr;
+          g.save();
+          g.translate(mx, y);
+          g.scale(0.55, 1);
+          g.translate(-mx, -y);
+          g.fillRect(mx - ry * 2, y - ry, ry * 4, ry * 2);
+          g.restore();
+        }
+        // moustaches
+        for (let k = 0; k < 4; k++) {
+          const y = 250 + k * 16;
+          curve(g, [geo.cx + leg.side * 22, y], [geo.cx + leg.side * 70, y - 8], [geo.cx + leg.side * (120 - k * 8), y - 22], 2.2, `rgba(255,255,255,${fade * 0.9})`);
+        }
+      }
+    }
   }
   if (sp.finish === 'nylon') {
     const gr = g.createLinearGradient(x0, y0, x1, y1 * 0.8);
@@ -750,8 +819,8 @@ export function renderIso(item, { size = 1024 } = {}) {
   }
   // liseré lumineux (bord arrondi)
   g.save();
-  g.lineWidth = 3;
-  g.strokeStyle = 'rgba(255,255,255,0.16)';
+  g.lineWidth = lum(sp.color) < 0.3 ? 4 : 3;
+  g.strokeStyle = lum(sp.color) < 0.3 ? 'rgba(255,255,255,0.3)' : 'rgba(255,255,255,0.16)';
   for (const sh of shapes) g.stroke(sh.p);
   g.restore();
   // modelé : lumière en haut à gauche, ombre en bas à droite

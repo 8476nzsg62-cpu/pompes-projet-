@@ -183,8 +183,12 @@ export function harmonyFromInfos(list) {
     score = -0.5;
     label = 'Beaucoup de couleurs à la fois';
   }
-  // noir + marine très proches : souvent jugé moins net
-  if (neutralNames.includes('noir') && neutralNames.includes('marine') && infos.length <= 3) score -= 0.08;
+  // noir + marine : trop proches, ils donnent l'impression d'une erreur ; on évite.
+  const allNames = infos.map((c) => c.name.toLowerCase());
+  if (allNames.includes('noir') && allNames.includes('marine')) {
+    score -= 2.5;
+    label = 'Marine et noir : à éviter ensemble';
+  }
   return { score, label };
 }
 

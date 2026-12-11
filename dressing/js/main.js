@@ -21,4 +21,7 @@ if (!preview && 'serviceWorker' in navigator && (location.protocol === 'https:' 
 }
 
 mount(document.getElementById('app'));
-init();
+init().then(() => {
+  // modèles 3D à remettre à jour, sans bloquer l'affichage
+  setTimeout(() => import('./ui/wardrobe.js').then((m) => m.refreshIsoModels()).catch(() => {}), 1500);
+});
