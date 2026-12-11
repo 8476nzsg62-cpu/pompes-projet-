@@ -68,7 +68,7 @@ export function Profile() {
     ${prof.stats.pieces
       ? html`<section class="section">
           <h2 class="section-title">Historique <small>tes tenues jour par jour</small></h2>
-          <div class="card"><${Calendar} outfits=${st.outfits} items=${st.items} /></div>
+          <div class="card"><${Calendar} outfits=${st.outfits} items=${st.items} profile=${st.profile} /></div>
         </section>`
       : null}
 

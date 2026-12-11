@@ -1,10 +1,13 @@
 // Historique : calendrier des tenues portées, et ajout après coup de la tenue d'un jour passé.
-import { html, useState, useMemo, useStore, openSheet, closeSheet, Sheet, Chips, ItemArt } from './kit.js';
+import { html, useState, useEffect, useMemo, useStore, openSheet, closeSheet, Sheet, Chips, ItemArt } from './kit.js';
 import { Icon } from './icons.js';
 import * as store from '../core/store.js';
 import { repeatBlocks, blockLabel, CORE_SLOTS } from '../core/engine.js';
 import { OCCASIONS } from '../core/taxonomy.js';
 import { dayKey, parseDayKey, formatLongDate, capitalize } from '../core/util.js';
+import { rateOutfit, fmtNote } from '../core/rating.js';
+import { weatherFromRecord } from '../core/weather.js';
+import { rateRecord, noteColor, weatherForDay, RatingMini } from './rating.js';
 
 const fmtMonth = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
 const DOW = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
@@ -22,7 +25,7 @@ export function openDay(date, outfits) {
   else if (date <= dayKey()) openSheet('logday', { date });
 }
 
-export function Calendar({ outfits, items }) {
+export function Calendar({ outfits, items, profile }) {
   const today = dayKey();
   const [month, setMonth] = useState(today.slice(0, 7));
   const itemsById = useMemo(() => Object.fromEntries(items.map((i) => [i.id, i])), [items]);
@@ -40,6 +43,15 @@ export function Calendar({ outfits, items }) {
   for (let d = 1; d <= nDays; d++) cells.push(dayKey(new Date(y, mo - 1, d, 12)));
   const shift = (n) => setMonth(dayKey(new Date(y, mo - 1 + n, 1, 12)).slice(0, 7));
   const count = cells.filter((d) => d && byDate[d]).length;
+  const notes = useMemo(() => {
+    const m = {};
+    for (const d of Object.keys(byDate)) if (d.startsWith(month)) {
+      try { m[d] = rateRecord(byDate[d], profile, itemsById).note; } catch { /* tenue incomplète */ }
+    }
+    return m;
+  }, [byDate, month, profile, itemsById]);
+  const vals = Object.values(notes);
+  const avg = vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10 : null;
   const isCurrent = month >= today.slice(0, 7);
   return html`<div class="cal">
     <div class="cal-head">
@@ -58,22 +70,23 @@ export function Calendar({ outfits, items }) {
           class=${'cal-day' + (o ? ' worn' : '') + (d === today ? ' today' : '') + (future ? ' future' : '')}
           onClick=${() => !future && openDay(d, outfits)}
           disabled=${future}
-          aria-label=${formatLongDate(parseDayKey(d)) + (o ? ' : tenue portée' : '')}
+          aria-label=${formatLongDate(parseDayKey(d)) + (o ? ' : tenue portée' + (notes[d] != null ? `, notée ${fmtNote(notes[d])} sur 10` : '') : '')}
         >
           <span class="bubble">${hero ? html`<${ItemArt} item=${hero} />` : null}</span>
+          ${notes[d] != null ? html`<span class="cal-note" style=${`background:${noteColor(notes[d])}`}>${fmtNote(notes[d])}</span>` : null}
           <span class="num">${Number(d.slice(8))}</span>
         </button>`;
       })}
     </div>
-    <p class="footnote cal-foot">${count ? `${count} tenue${count > 1 ? 's' : ''} ce mois-ci. ` : ''}Touche un jour passé pour noter ce que tu portais.</p>
+    <p class="footnote cal-foot">${count ? `${count} tenue${count > 1 ? 's' : ''} ce mois-ci${avg != null ? `, note moyenne ${fmtNote(avg)}/10` : ''}. ` : ''}Touche un jour passé pour ajouter ce que tu portais : je le note sur 10.</p>
   </div>`;
 }
 
 export function HistorySheet({ id, closing }) {
   const st = useStore();
   return html`<${Sheet} id=${id} closing=${closing} title="Historique">
-    <div class="card"><${Calendar} outfits=${st.outfits} items=${st.items} /></div>
-    <p class="group-foot">Un vêtement porté un jour ne t'est jamais reproposé le lendemain. Seules tes vestes, tes chaussures et tes accessoires peuvent revenir deux jours de suite.</p>
+    <div class="card"><${Calendar} outfits=${st.outfits} items=${st.items} profile=${st.profile} /></div>
+    <p class="group-foot">Chaque tenue reçoit une note sur 10 : couleurs, silhouette, météo du jour et occasion. Un vêtement porté un jour ne t'est jamais reproposé le lendemain. Seules tes vestes, tes chaussures et tes accessoires peuvent revenir deux jours de suite.</p>
   <//>`;
 }
 
@@ -112,9 +125,26 @@ export function LogDaySheet({ id, closing, date, outfitId }) {
   });
   const [occ, setOcc] = useState(existing?.occasion || 'casual');
   const byId = useMemo(() => Object.fromEntries(st.items.map((i) => [i.id, i])), [st.items]);
+  // Météo du jour (gratuite, Open-Meteo) pour que la note en tienne compte
+  const [wx, setWx] = useState(existing?.weather || null);
+  useEffect(() => {
+    if (wx) return;
+    let alive = true;
+    weatherForDay(date).then((w) => alive && w && setWx(w)).catch(() => {});
+    return () => { alive = false; };
+  }, [date]);
   const chosen = [...CORE_SLOTS.map((k) => sel[k]), ...sel.acc].filter(Boolean);
   const conflicts = chosen.filter((x) => blocks.has(x)).map((x) => byId[x]).filter(Boolean);
   const complete = (sel.top || sel.knit || sel.dress) && (sel.bottom || sel.dress);
+  const rating = useMemo(() => {
+    if (!complete) return null;
+    const slots = Object.fromEntries(CORE_SLOTS.map((k) => [k, sel[k] ? byId[sel[k]] || null : null]));
+    try {
+      return rateOutfit({ date, weather: weatherFromRecord(wx), occasion: occ, prefs: st.profile }, slots);
+    } catch {
+      return null;
+    }
+  }, [sel, occ, wx, st.profile, byId, date, complete]);
 
   const toggle = (sec, it) => {
     if (blocks.has(it.id)) {
@@ -143,6 +173,7 @@ export function LogDaySheet({ id, closing, date, outfitId }) {
       accessories: sel.acc,
       ids,
       occasion: occ,
+      weather: wx || existing?.weather || null,
       source: existing?.source || 'manual',
       title: existing?.title || '',
     };
@@ -153,7 +184,7 @@ export function LogDaySheet({ id, closing, date, outfitId }) {
   };
 
   return html`<${Sheet} id=${id} closing=${closing} title=${formatLongDate(parseDayKey(date))} full
-    footer=${html`<button class="btn primary block" onClick=${save} disabled=${!complete || conflicts.length > 0}>${existing ? 'Enregistrer' : 'Ajouter à mon historique'}</button>`}>
+    footer=${html`<${RatingMini} rating=${rating} /><button class="btn primary block" onClick=${save} disabled=${!complete || conflicts.length > 0}>${existing ? 'Enregistrer' : 'Ajouter à mon historique'}</button>`}>
     <p class="muted" style="margin:2px 4px 6px;font-size:15px;line-height:1.45">${existing ? 'Corrige la tenue de ce jour.' : 'Qu’est-ce que tu portais ce jour-là ? Touche les pièces.'}</p>
     ${conflicts.length
       ? html`<div class="hint"><${Icon} name="info" /><span>${conflicts.map((c) => c.name).join(', ')} : ${blockLabel(blocks.get(conflicts[0].id), isToday).toLowerCase()}. Choisis une autre pièce : pas deux jours de suite.</span></div>`

@@ -27,9 +27,9 @@ const std = (a) => {
   return Math.sqrt(mean(a.map((x) => (x - m) ** 2)));
 };
 
-const wOf = (it) => it.warmth ?? typeInfo(it.type, it.category).warmth ?? 2;
-const fOf = (it) => it.formality ?? typeInfo(it.type, it.category).formality ?? 2;
-const shapeOf = (it) => typeInfo(it.type, it.category).shape;
+export const wOf = (it) => it.warmth ?? typeInfo(it.type, it.category).warmth ?? 2;
+export const fOf = (it) => it.formality ?? typeInfo(it.type, it.category).formality ?? 2;
+export const shapeOf = (it) => typeInfo(it.type, it.category).shape;
 
 export function warmthTarget(t) {
   return clamp((24 - t) * 0.34 + 1, 0.8, 12);
@@ -37,8 +37,8 @@ export function warmthTarget(t) {
 
 const MID_OUTER_SHAPES = ['blazer', 'overshirt'];
 /** Pièces portables en couche intermédiaire : pulls, mais aussi blazer ou surchemise sous un manteau. */
-const isMidLayer = (it) => it.category === 'knit' || (it.category === 'outer' && MID_OUTER_SHAPES.includes(typeInfo(it.type, 'outer').shape));
-const NEEDS_TOP_UNDER = ['cardigan', 'vest'];
+export const isMidLayer = (it) => it.category === 'knit' || (it.category === 'outer' && MID_OUTER_SHAPES.includes(typeInfo(it.type, 'outer').shape));
+export const NEEDS_TOP_UNDER = ['cardigan', 'vest'];
 
 /** Réponses du questionnaire du profil (voir questions.js). */
 const answersOf = (prefs) => prefs?.answers || {};
@@ -171,7 +171,7 @@ function fitPref(it, want) {
 // Vestes et chaussures peuvent revenir le lendemain : la météo compte plus que la variété pour elles.
 const FRESH_WEIGHT = { top: 1, knit: 0.8, dress: 1, bottom: 0.65, outer: 0.15, shoes: 0.2, accessory: 0.25 };
 
-function occasionFit(item, occ) {
+export function occasionFit(item, occ) {
   const f = fOf(item);
   let s = 0;
   if (f < occ.lo) s -= 0.5 * Math.pow(occ.lo - f, 1.2);
@@ -187,7 +187,7 @@ function occasionFit(item, occ) {
   return s;
 }
 
-function weatherItemFit(item, P) {
+export function weatherItemFit(item, P) {
   if (!P.known) return 0;
   let s = 0;
   const w = wOf(item);
@@ -276,7 +276,7 @@ function comboParts(c) {
   return CORE_SLOTS.map((k) => c[k]).filter(Boolean);
 }
 
-function comboWarmth(c) {
+export function comboWarmth(c) {
   let warm = 0;
   if (c.dress) warm += wOf(c.dress);
   if (c.top) warm += wOf(c.top);
@@ -302,7 +302,7 @@ function weatherFitOf(item, P) {
 }
 
 /** Chaleur des couches portées sous la veste (haut, pull, bas). */
-function innerWarmth(c) {
+export function innerWarmth(c) {
   let w = 0;
   if (c.dress) w += wOf(c.dress);
   if (c.top) w += wOf(c.top);
@@ -311,7 +311,7 @@ function innerWarmth(c) {
   return w;
 }
 /** Chaleur attendue sous la veste selon la température ressentie (0 quand il fait doux). */
-function innerTarget(t) {
+export function innerTarget(t) {
   return t > 14 ? 0 : clamp((16 - t) * 0.22 + 1.2, 1.5, 4.4);
 }
 

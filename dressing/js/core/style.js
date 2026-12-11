@@ -108,6 +108,8 @@ function meta(it) {
 
 /* ---------------- Analyse d'une tenue ---------------- */
 
+const capFirst = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+
 /**
  * Note de style d'une tenue (combinaison de cases) : couleurs, proportions, chaussures, denim,
  * tendance. Renvoie { score, color, silhouette, tip }.
@@ -115,7 +117,7 @@ function meta(it) {
 export function styleAnalysis(c, ctx = {}) {
   let score = 0;
   const parts = [c.outer, c.knit, c.top, c.dress, c.bottom, c.shoes].filter(Boolean);
-  if (parts.length < 2) return { score: 0 };
+  if (parts.length < 2) return { score: 0, parts: { color: 0, cut: 0, shoes: 0, trend: 0 }, issues: [] };
   const M = new Map(parts.map((p) => [p, meta(p)]));
   const upperOut = c.outer || c.knit || c.top || c.dress;
   const upper = c.knit || c.top || c.dress; // couche visible sous la veste
@@ -129,7 +131,8 @@ export function styleAnalysis(c, ctx = {}) {
   if (c.dress) vis.push([c.dress, 1]);
   if (c.bottom) vis.push([c.bottom, 1]);
   if (c.shoes) vis.push([c.shoes, 0.5]);
-  let sum = 0, wsum = 0, best = null;
+  const issues = [];
+  let sum = 0, wsum = 0, best = null, worst = null;
   for (let i = 0; i < vis.length; i++)
     for (let j = i + 1; j < vis.length; j++) {
       const a = M.get(vis[i][0]).color, b = M.get(vis[j][0]).color;
@@ -141,9 +144,12 @@ export function styleAnalysis(c, ctx = {}) {
       // accord principal à mettre en avant : haut visible / bas
       const key = (vis[i][0] === lower || vis[j][0] === lower) && vis[i][0] !== c.shoes && vis[j][0] !== c.shoes;
       if (a !== b && v >= 0.6 && vis[i][1] >= 0.6 && vis[j][1] >= 0.6 && (!best || v + (key ? 0.2 : 0) > best.v)) best = { a, b, v: v + (key ? 0.2 : 0) };
+      if (a !== b && v <= -0.4 && vis[i][1] >= 0.45 && vis[j][1] >= 0.45 && (!worst || v < worst.v)) worst = { a, b, v };
     }
   const pairAvg = wsum ? sum / wsum : 0;
   score += pairAvg * 0.9;
+  const nmc = (n) => (n === 'Denim' ? 'jean' : n.toLowerCase());
+  if (worst) issues.push(`${capFirst(nmc(worst.a))} et ${nmc(worst.b)} : un accord à éviter`);
   let color = null;
   if (best) {
     const nm = (n) => (n === 'Denim' ? 'jean' : n.toLowerCase());
@@ -166,11 +172,18 @@ export function styleAnalysis(c, ctx = {}) {
   if (upperOut && c.bottom) {
     const d = Math.abs(M.get(upperOut).l - M.get(c.bottom).l);
     if (d >= 0.3) { score += 0.1; color = color || 'Contraste clair-foncé qui structure la tenue'; }
-    else if (d < 0.08 && M.get(upperOut).color !== M.get(c.bottom).color && familyOf(M.get(upperOut).color) !== familyOf(M.get(c.bottom).color)) score -= 0.15;
+    else if (d < 0.08 && M.get(upperOut).color !== M.get(c.bottom).color && familyOf(M.get(upperOut).color) !== familyOf(M.get(c.bottom).color)) {
+      score -= 0.15;
+      issues.push('Haut et bas de tons très proches sans être assortis : la tenue manque de relief');
+    }
   }
   // Pas plus de 3 couleurs bien visibles (hors chaussures et pièce cachée sous un pull)
   const distinct = new Set(vis.filter(([p, w]) => p !== c.shoes && w >= 0.8).map(([p]) => M.get(p).color).filter(Boolean)).size;
-  if (distinct >= 4) score -= 0.2 * (distinct - 3);
+  if (distinct >= 4) {
+    score -= 0.2 * (distinct - 3);
+    issues.push(`${distinct} couleurs bien visibles : au-delà de trois, la tenue s'éparpille`);
+  }
+  const colorPart = score;
 
   // Proportions
   let silhouette = null;
@@ -179,11 +192,11 @@ export function styleAnalysis(c, ctx = {}) {
     const ui = upper ? M.get(upper).vol : uo;
     const up = c.outer ? 0.6 * uo + 0.4 * ui : ui;
     const bv = M.get(c.bottom).vol;
-    if (up >= 2.3 && bv >= 2.3) score -= 0.35; // tout ample : la silhouette se perd
+    if (up >= 2.3 && bv >= 2.3) { score -= 0.35; issues.push('Tout est ample en haut comme en bas : la silhouette se perd'); }
     else if (up <= 1.3 && bv >= 2.3) { score += 0.2; silhouette = 'Haut net et pantalon large : la silhouette tendance'; }
     else if (up >= 1.8 && bv >= 0.8 && bv <= 1.6) { score += 0.2; silhouette = 'Haut ample, pantalon droit : proportions équilibrées'; }
     else if (up >= 1.8 && bv < 0.6) score += 0.05;
-    else if (up < 0.6 && bv < 0.6) score -= 0.15; // tout ajusté : un peu daté
+    else if (up < 0.6 && bv < 0.6) { score -= 0.15; issues.push('Tout est ajusté : un peu daté, mise sur un volume plus ample en haut ou en bas'); }
     if (c.outer && LONG_COATS.includes(c.outer.type) && bv >= 2 && up <= 1.6) silhouette = "Manteau long et pantalon ample : l'allure fluide de l'hiver";
     if (c.outer && SHORT_JACKETS.includes(c.outer.type) && bv >= 0.8) {
       score += 0.12;
@@ -197,29 +210,32 @@ export function styleAnalysis(c, ctx = {}) {
     if (mats.size >= 2) { score += 0.06; silhouette = silhouette || 'Superposition de matières, très hiver'; }
   }
 
+  const cutPart = score - colorPart;
   // Denim sur denim
   const den = parts.filter((p) => M.get(p).denim && p !== c.shoes);
   if (den.length >= 2) {
     const [a, b] = den.map((p) => M.get(p));
-    if (Math.abs(a.l - b.l) < 0.12) score -= 0.6;
+    if (Math.abs(a.l - b.l) < 0.12) { score -= 0.6; issues.push('Jean sur jean du même bleu : à éviter'); }
     else score += 0.05;
   }
+  const denimPart = score - colorPart - cutPart;
 
   // Chaussures
   const A = ctx.prefs?.answers || {};
   if (c.shoes) {
     const sh = M.get(c.shoes);
     const bt = c.bottom ? M.get(c.bottom) : null;
-    if (bt && bt.color === 'Noir' && ['Marron', 'Chocolat', 'Camel'].includes(sh.color) && sh.leather) score -= 0.5;
-    if (bt && ['joggers', 'cargo', 'shorts'].includes(bt.shape) && sh.formality >= 4) score -= 0.8;
-    if (bt && bt.formal && sh.sport) score -= 0.8;
+    if (bt && bt.color === 'Noir' && ['Marron', 'Chocolat', 'Camel'].includes(sh.color) && sh.leather) { score -= 0.5; issues.push('Chaussures marron avec un pantalon noir : préfère du noir'); }
+    if (bt && ['joggers', 'cargo', 'shorts'].includes(bt.shape) && sh.formality >= 4) { score -= 0.8; issues.push('Chaussures habillées avec un bas décontracté : prends des baskets'); }
+    if (bt && bt.formal && sh.sport) { score -= 0.8; issues.push('Chaussures de sport avec un pantalon habillé'); }
     if (bt && bt.formal && sh.shape === 'sneaker' && sh.l > 0.8) {
       // tu as dit si tu aimes ou non les baskets avec un pantalon habillé
-      if (A.smartSneakers === 'no') score -= 0.4;
+      if (A.smartSneakers === 'no') { score -= 0.4; issues.push('Baskets avec un pantalon habillé : tu m’as dit ne pas aimer'); }
       else { score += A.smartSneakers === 'yes' ? 0.25 : 0.15; silhouette = silhouette || 'Pantalon habillé et baskets blanches : le smart casual moderne'; }
     }
-    if (bt && bt.shape === 'shorts' && ['boot', 'tallboot'].includes(sh.shape)) score -= 0.6;
+    if (bt && bt.shape === 'shorts' && ['boot', 'tallboot'].includes(sh.shape)) { score -= 0.6; issues.push('Des boots avec un short : à éviter'); }
   }
+  const shoesPart = score - colorPart - cutPart - denimPart;
 
   // Tendance de la saison
   const trend = trendFor(ctx.date);
@@ -230,7 +246,8 @@ export function styleAnalysis(c, ctx = {}) {
     if (tc.some((n) => ['Chocolat', 'Camel', 'Écru', 'Bordeaux'].includes(n))) trendNote = `Couleur phare de l'${trend.label} : ${tc.find((n) => ['Chocolat', 'Camel', 'Écru', 'Bordeaux'].includes(n)).toLowerCase()}`;
   }
 
-  return { score, color, silhouette, trend: trendNote, tip: stylingTip(c, M, A) };
+  const breakdown = { color: colorPart + denimPart, cut: cutPart, shoes: shoesPart, trend: score - colorPart - cutPart - denimPart - shoesPart };
+  return { score, color, silhouette, trend: trendNote, tip: stylingTip(c, M, A), parts: breakdown, issues };
 }
 
 /** Un conseil pour porter la tenue. */

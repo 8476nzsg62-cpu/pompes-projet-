@@ -10,6 +10,7 @@ const { evaluatePurchase, wardrobeGaps } = await import(new URL('js/core/shoppin
 const W = await import(new URL('notifier/worker.js', here));
 const { styleAnalysis } = await import(new URL('js/core/style.js', here));
 const { parseRef, splitRefs } = await import(new URL('js/core/refs.js', here));
+const R = await import(new URL('js/core/rating.js', here));
 
 let failed = 0;
 const check = (name, ok, detail = '') => {
@@ -121,6 +122,29 @@ check('Référence : derbies noires en cuir', refs[2].item.type === 'Derbies' &&
 const pp = parseRef('New Balance 2002R Protection Pack Rain Cloud');
 check('Référence : coloris Protection Pack Rain Cloud', pp.item.name === 'New Balance 2002R Protection Pack Rain Cloud' && pp.item.mesh.layered && pp.item.colors[0].name === 'Gris', pp.item.name);
 check('Référence : lacets blancs sur la Gazelle', refs[3].item.colors.length === 1 && !!refs[3].item.mesh.laces && refs[3].item.mesh.accent === 'stripes');
+
+// Note des tenues
+{
+  const S = (o) => Object.fromEntries(['top', 'knit', 'bottom', 'dress', 'outer', 'shoes'].map((k) => [k, o[k] ? byId[o[k]] : null]));
+  const rctx = (w, occasion = 'casual') => ({ date: '2026-11-26', weather: w ? manualWeather(w) : null, occasion, prefs: {} });
+  const recos = ['cold', 'cool', 'mild', 'hot'].map((w) => [w, recommend({ ...base, weather: manualWeather(w), occasion: 'casual' })[0]]);
+  const notes = recos.map(([w, o]) => [w, R.rateOutfit(rctx(w), o.slots).note]);
+  check('Note : les tenues proposées ont au moins 8/10', notes.every(([, n]) => n >= 8), notes.map((x) => x.join(' ')).join(', '));
+  const navyBlack = R.rateOutfit(rctx('cool'), S({ knit: 'demo-merino', top: 'demo-tee-white', bottom: 'demo-trousers', shoes: 'demo-derbies' }));
+  const colors = navyBlack.parts.find((p) => p.key === 'colors');
+  check('Note : marine + noir pénalisé sur les couleurs', colors.note <= 6 && navyBlack.better.length > 0, `${colors.note} · ${navyBlack.better[0] || ''}`);
+  const summerInWinter = R.rateOutfit(rctx('cold'), S({ top: 'demo-linen', bottom: 'demo-shorts', shoes: 'demo-sneakers' }));
+  check('Note : lin + short par grand froid < 4', summerInWinter.note < 4, `${summerInWinter.note} ${summerInWinter.verdict}`);
+  const lazyWork = R.rateOutfit(rctx('mild', 'work'), S({ top: 'demo-tee-grey', knit: 'demo-hoodie', bottom: 'demo-jogger', shoes: 'demo-derbies' }));
+  check('Note : hoodie + jogging au bureau ≤ 5', lazyWork.note <= 5 && lazyWork.better.some((t) => t.includes('décontracté')), `${lazyWork.note}`);
+  const noWx = R.rateOutfit(rctx(null), recos[1][1].slots);
+  check('Note : sans météo, pas de note météo', !noWx.weatherKnown && !noWx.parts.some((p) => p.key === 'weather'), noWx.parts.map((p) => p.key).join(','));
+  const swap = R.bestSwap({ ...rctx('cool'), items, history: [] }, S({ knit: 'demo-merino', top: 'demo-tee-white', bottom: 'demo-trousers', shoes: 'demo-derbies' }), navyBlack);
+  check('Note : une meilleure pièce est suggérée', !!swap && swap.note >= navyBlack.note + 1, swap ? `${swap.to.name} → ${swap.note}` : 'aucune');
+  const yesterday = [{ id: 'y', date: '2026-11-25', status: 'worn', ids: swap ? [swap.to.id] : [] }];
+  const swap2 = R.bestSwap({ ...rctx('cool'), items, history: yesterday }, S({ knit: 'demo-merino', top: 'demo-tee-white', bottom: 'demo-trousers', shoes: 'demo-derbies' }), navyBlack);
+  check('Note : la suggestion respecte « pas deux jours de suite »', !swap || ['outer', 'shoes'].includes(swap.to.category) || swap2?.to.id !== swap.to.id, swap2 ? swap2.to.name : 'aucune');
+}
 
 // Shopping
 const bold = evaluatePurchase({ type: 'Pantalon', category: 'bottom', colors: ['Fuchsia'], pattern: 'Imprimé' }, items, {});

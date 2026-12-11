@@ -622,3 +622,19 @@ a { color: var(--accent); text-decoration: none; }
 .pick.on .pick-name { color: var(--ink); font-weight: 600; }
 .pick.blocked .pick-art { opacity: 0.4; box-shadow: none; background: var(--tile); }
 .cell.blocked > .thumb, .cell.blocked .label > div:first-child { opacity: 0.45; }
+
+/* Note d'une tenue */
+.rating { padding: 16px; margin-bottom: 14px; }
+.rating-head { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; }
+.rating-head .grow { min-width: 0; }
+.rating-verdict { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 2px; }
+.rating-bars { margin-bottom: 14px; }
+.rating-list { margin: 0 0 4px; }
+.rating .tip { margin-top: 10px; }
+.rating-mini { display: flex; gap: 12px; align-items: center; margin: 0 2px 12px; font-size: 15px; line-height: 1.3; }
+.rating-mini.muted { font-size: 14px; color: var(--ink-2); justify-content: center; text-align: center; }
+.rating-mini .grow { min-width: 0; display: grid; gap: 1px; }
+.rating-mini small { font-size: 13px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.mini-note { flex: none; min-width: 40px; height: 40px; padding: 0 6px; border-radius: 20px; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 16px; letter-spacing: -0.02em; }
+.cal-day { position: relative; }
+.cal-note { position: absolute; top: -3px; right: -2px; min-width: 22px; padding: 1px 4px; border-radius: 99px; color: #fff; font-size: 10px; font-weight: 700; line-height: 1.35; box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
