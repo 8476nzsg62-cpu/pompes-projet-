@@ -58,8 +58,15 @@ tes goûts. Elle apprend de chacun de tes choix.
   *Photo / 3D* sur chaque fiche), et effet « relief » (incline le téléphone).
 
 **Shopping**
-- Ce qui manque à ton dressing (manteau chaud, chaussures habillées, pièces orphelines…),
-  avec des liens de recherche (Vinted en premier, Google, Zalando).
+- Ce qui manque à ton dressing (manteau chaud, chaussures habillées, pièces orphelines…).
+- **Où l'acheter : Vinted + 3 marques**, sur chaque conseil et chaque envie. Vinted d'abord
+  (seconde main), puis exactement 3 marques choisies pour cette pièce parmi une sélection
+  (Uniqlo, Zara, Levi's, Ralph Lauren, BonneGueule, Loom, Asphalte, COS, Arket, Saint James,
+  Paraboot, Veja…) : celles que tu portes déjà (« Tu en as 5 »), celles qui font le mieux ce
+  genre de pièce, ton style, ton budget, ta silhouette (gammes « Tall », longueurs de jambe
+  au choix, ourlet en magasin), et toujours une marque à découvrir si les deux premières
+  sont déjà à toi. Chaque lien ouvre la recherche de la pièce sur le site de la marque, avec
+  ta taille probable en dessous (« W32 L32 », « M », « col 40 », « pointure 43 »).
 - **Idées pour toi** : des pièces qui compléteraient ton dressing, toujours renouvelées
   avec « Actualiser » (ou « D'autres idées » en bas). Elles sont choisies d'après le
   nombre de tes vêtements avec lesquels elles iraient, les couleurs qui manquent (des
@@ -96,6 +103,24 @@ tes goûts. Elle apprend de chacun de tes choix.
   être mieux, et la pièce de ton dressing qui l'aurait améliorée. La note s'affiche en
   direct quand tu ajoutes un jour passé, et en pastille sur le calendrier (avec ta
   moyenne du mois). La météo d'un jour passé vient d'Open-Meteo (gratuit).
+- **Le grand questionnaire : ta morphologie et tes couleurs.** Tes mensurations une par
+  une (taille, carrure, poitrine, taille, bassin, cou, bras, buste, entrejambe, cuisse,
+  pied), chacune avec un schéma qui montre où mesurer et comment. L'app en déduit ta
+  silhouette (en V, rectangle, ronde, en A ; grand ou petit gabarit ; jambes longues ou
+  buste long), tes tailles probables et ce qui te met en valeur. Les idées d'achat en
+  tiennent compte. Tout reste sur ton téléphone.
+- **Ta colorimétrie** : 11 questions (veines, métal, blanc ou écru, peau, cheveux, yeux,
+  contraste…) pour trouver ta saison parmi 12, ou « Je connais ma saison » pour la choisir
+  directement. Tu vois tes meilleures couleurs, tes bases, celles à éviter près du visage,
+  ton blanc, ton foncé, ton métal, et la part de ton dressing qui est dans tes couleurs.
+  Les tenues mettent en avant les hauts dans tes couleurs, et les conseils d'achat ne
+  proposent plus de haut dans une couleur qui te ternit (sauf si tu l'aimes) : « Un pull
+  écru » devient « Un pull gris clair » pour un hiver.
+- **Les mesures de tes vêtements** : sur la fiche d'une pièce, « Sur toi » dit si sa couleur
+  te va, et « Mesurer cette pièce » (à plat, avec un schéma) compare le vêtement à ton
+  corps : t-shirt trop court ou à la bonne longueur, manches, épaules, aisance à la
+  poitrine, jean trop long ou trop court selon sa coupe, taille, cuisses, montant. Une
+  pièce qui ne te va pas est un peu moins proposée dans les tenues.
 - Préférences : styles et couleurs aimés ou évités, « ce que je ne porte jamais »…
 
 ## Installer l'app sur ton iPhone (gratuit)

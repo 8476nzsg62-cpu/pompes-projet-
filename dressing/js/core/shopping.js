@@ -4,19 +4,10 @@ import { typeInfo, TYPES } from './taxonomy.js';
 import { colorInfo, harmony, deltaE, rgbToLab, hexToRgb, normalizeColor } from './colors.js';
 import { recommend, emptyMemory } from './engine.js';
 import { manualWeather } from './weather.js';
+import { seasonOf, paletteFit } from './colorimetry.js';
 
 const fOf = (it) => it.formality ?? typeInfo(it.type, it.category).formality ?? 2;
 const wOf = (it) => it.warmth ?? typeInfo(it.type, it.category).warmth ?? 2;
-
-export function searchLinks(query, department = '') {
-  const q = [query, department === 'homme' ? 'homme' : department === 'femme' ? 'femme' : ''].filter(Boolean).join(' ');
-  const e = encodeURIComponent(q);
-  return [
-    { label: 'Vinted', url: `https://www.vinted.fr/catalog?search_text=${e}`, note: 'seconde main' },
-    { label: 'Google', url: `https://www.google.com/search?tbm=shop&q=${e}` },
-    { label: 'Zalando', url: `https://www.zalando.fr/catalogue/?q=${e}` },
-  ];
-}
 
 /** Raisons proposées quand tu supprimes un conseil d'achat, et ce qu'elles changent. */
 export const HIDE_REASONS = [
@@ -142,7 +133,35 @@ export function wardrobeGaps(items, prefs = {}) {
       add({ id: 'orphan-' + it.id, title: `Associer : ${it.name}`, why: `Cette pièce ${col} va avec peu de choses. Avec ${need}, elle sortira plus souvent.`, category: it.category === 'bottom' ? 'top' : 'bottom', type: it.category === 'bottom' ? 'T-shirt' : 'Chino', colors: it.category === 'bottom' ? ['Blanc', 'Marine'] : ['Beige', 'Marine'], priority: 3, query: it.category === 'bottom' ? 't-shirt uni' : 'chino neutre', orphan: it.id });
     }
   }
+  fitPalette(gaps, prefs);
   return applyHidden(gaps.sort((a, b) => a.priority - b.priority), prefs).slice(0, 8);
+}
+
+/**
+ * Ta colorimétrie : pour les pièces portées près du visage, tes couleurs passent en premier et celles
+ * qui te ternissent disparaissent (sauf si tu les aimes). Si plus rien ne reste, on prend la plus
+ * proche dans ta palette, et le titre suit (« Un pull écru » devient « Un pull blanc »).
+ */
+function fitPalette(gaps, prefs) {
+  const season = seasonOf(prefs);
+  if (!season) return;
+  const liked = new Set(prefs.likedColors || []);
+  const fit = (c) => (liked.has(c) ? 1 : paletteFit(c, season));
+  for (const g of gaps) {
+    if (!['top', 'knit', 'outer', 'dress'].includes(g.category) || !g.colors?.length) continue;
+    const ok = g.colors.filter((c) => fit(c) >= 0).sort((a, b) => fit(b) - fit(a));
+    if (ok.length) { g.colors = ok; continue; }
+    const from = g.colors[0];
+    const l = colorInfo({ name: from }).l;
+    const mine = [...season.best, ...season.neutrals];
+    const to = mine.slice().sort((a, b) => Math.abs(colorInfo({ name: a }).l - l) - Math.abs(colorInfo({ name: b }).l - l))[0];
+    if (!to) continue;
+    const swap = (txt) => (txt || '').replace(new RegExp(from, 'gi'), (m) => (m[0] === m[0].toUpperCase() ? to : to.toLowerCase()));
+    g.title = swap(g.title);
+    g.why = swap(g.why);
+    g.query = swap(g.query);
+    g.colors = [to];
+  }
 }
 
 /** Évalue un achat envisagé par rapport au dressing actuel. */

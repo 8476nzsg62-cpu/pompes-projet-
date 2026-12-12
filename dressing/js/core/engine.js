@@ -5,6 +5,8 @@ import { typeInfo, OCC, fearsRain } from './taxonomy.js';
 import { harmony, harmonyFromInfos, colorInfo } from './colors.js';
 import { styleAnalysis } from './style.js';
 import { rng, hashString, daysBetween, clamp, addDays } from './util.js';
+import { seasonOf, paletteFit, nearFace } from './colorimetry.js';
+import { fitPenalty } from './morpho.js';
 
 export const CORE_SLOTS = ['outer', 'knit', 'top', 'dress', 'bottom', 'shoes'];
 
@@ -42,6 +44,14 @@ export const NEEDS_TOP_UNDER = ['cardigan', 'vest'];
 
 /** Réponses du questionnaire du profil (voir questions.js). */
 const answersOf = (prefs) => prefs?.answers || {};
+
+// Ta saison de colorimétrie (calculée une fois par profil).
+const SEASON_CACHE = new WeakMap();
+export function paletteOf(prefs) {
+  if (!prefs || typeof prefs !== 'object') return null;
+  if (!SEASON_CACHE.has(prefs)) SEASON_CACHE.set(prefs, seasonOf(prefs));
+  return SEASON_CACHE.get(prefs);
+}
 
 /**
  * Décalage de température ressentie selon toi : frileux ou pas, et ton moyen de transport
@@ -248,10 +258,19 @@ function itemScore(item, ctx, P, lastWorn) {
     if (prefs.likedColors?.includes(cname)) s += 0.12;
     if (prefs.dislikedColors?.includes(cname)) s -= 0.4;
     s += clamp(mem.color?.[cname] || 0, -1, 1) * 0.12;
+    // Colorimétrie : ce qui se porte près du visage
+    const season = paletteOf(prefs);
+    if (season && nearFace(item)) {
+      const pf = paletteFit(cname, season);
+      if (pf > 0) s += season.best.includes(cname) ? 0.12 : 0.05;
+      else if (pf < 0 && !prefs.likedColors?.includes(cname)) s -= 0.16;
+    }
   }
   s += occasionFit(item, occOf(ctx));
   // Tes réponses : coupes préférées, motifs
   const A = answersOf(prefs);
+  // Mesures : un vêtement trop court, trop long ou trop serré sur toi sort un peu moins
+  if (item.measures) s -= fitPenalty(item, prefs.body, A);
   if (A.fitBottom && item.category === 'bottom') s += fitPref(item, A.fitBottom);
   if (A.fitTop && (item.category === 'top' || item.category === 'knit')) s += fitPref(item, A.fitTop);
   if (A.patterns && item.pattern && !['Uni', 'Texturé'].includes(item.pattern)) s += A.patterns === 'plain' ? -0.35 : A.patterns === 'love' ? 0.12 : 0;
@@ -501,6 +520,10 @@ function explain(o, ctx, P, lastWorn) {
   const st = o.style || {};
   const colorTxt = o.harmony?.score < 0 ? o.harmony.label : st.color || o.harmony?.label;
   if (colorTxt) reasons.push({ icon: 'palette', text: colorTxt });
+  const season = paletteOf(ctx.prefs);
+  const face = o.slots.knit || o.slots.top || o.slots.dress;
+  const fc = face?.colors?.[0]?.name;
+  if (season && fc && season.best.includes(fc)) reasons.push({ icon: 'sparkles', text: `${/^[aeiouyéèêàâ]/i.test(fc) ? 'L’' : 'Le '}${fc.toLowerCase()} près du visage : une de tes couleurs (${season.name})` });
   if (st.silhouette) reasons.push({ icon: 'ruler', text: st.silhouette });
   else if (st.trend) reasons.push({ icon: 'star', text: st.trend });
   const wd = answersOf(ctx.prefs).workDress;
