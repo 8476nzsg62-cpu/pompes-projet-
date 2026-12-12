@@ -389,6 +389,13 @@ check('Mensurations : valeurs hors bornes refusées', M.cleanMeasure('height', '
 const sz = M.sizesFor(me);
 check('Mensurations : tailles déduites', sz.top === 'M' && sz.w === 32 && sz.l === 32 && sz.collar === 40 && sz.shoes === 43, JSON.stringify(sz));
 check('Mensurations : silhouette en V', M.silhouette(me)?.shape?.key === 'V' && M.silhouette({ height: 178, chest: 100, waist: 104 })?.shape?.key === 'O');
+{
+  const fin = { height: 176, weight: 58, chest: 86, waist: 66, inseam: 76, neck: 33 };
+  const sf = M.silhouette(fin), zf = M.sizesFor(fin);
+  check('Mensurations : silhouette fine, pas « en V » pour une taille juste fine', sf.slim && sf.shape.key === 'H' && sf.tags.includes('Silhouette fine') && !sf.tips.some((t) => /épaulettes/.test(t)), JSON.stringify(sf));
+  check('Mensurations : buste long → la taille au-dessus proposée, col 36 minimum', zf.top === 'XS' && zf.topAlt === 'S' && zf.collar === 36 && M.sizesLabel(zf).startsWith('XS ou S'), JSON.stringify(zf));
+  check('Mensurations : volume conseillé à une silhouette fine', M.morphoBonus('chunky', fin).bonus > 0 && /volume/.test(M.morphoBonus('chunky', fin).why));
+}
 check('Mensurations : grand gabarit repéré', M.silhouette({ height: 190 }).tags.includes('Grand gabarit'));
 check('Mensurations : longueur estimée d’après la taille', M.bodyValue({ height: 180 }, 'inseam')?.est === true && M.bodyValue(me, 'inseam')?.v === 81);
 {

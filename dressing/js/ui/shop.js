@@ -38,7 +38,7 @@ function sizeHint(advice, body) {
   const s = sizesFor(body);
   const cat = advice.category;
   if (cat === 'bottom' && s.w) return `Ta taille probable : W${s.w}${s.l ? ' L' + s.l : ''}${advice.type === 'Jean' ? '' : ' (environ ' + (s.w + 10) + ' en taille française)'}`;
-  if (['top', 'knit', 'outer'].includes(cat) && s.top) return `Ta taille probable : ${s.top}${/Chemise/.test(advice.type || '') && s.collar ? ` (col ${s.collar})` : ''}${s.topEstimated ? ', estimée' : ''}`;
+  if (['top', 'knit', 'outer'].includes(cat) && s.top) return `Ta taille probable : ${s.top}${s.topAlt ? ' ou ' + s.topAlt : ''}${/Chemise/.test(advice.type || '') && s.collar ? ` (col ${s.collar})` : ''}${s.topEstimated ? ', estimée' : ''}`;
   if (cat === 'shoes' && s.shoes) return `Ta pointure probable : ${String(s.shoes).replace('.', ',')}`;
   return '';
 }

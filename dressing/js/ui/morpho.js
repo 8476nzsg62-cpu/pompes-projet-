@@ -270,6 +270,7 @@ export function MorphoSheet({ id, closing }) {
           <div class="row between"><b class="morpho-shape">${sil.shape ? shapeName(sil.shape) : 'Ta silhouette'}</b>${sil.tags.map((t) => html`<span class="tag accent">${t}</span>`)}</div>
           ${sil.shape ? html`<p class="footnote" style="margin:2px 0 0">${sil.shape.sub}</p>` : null}
           ${sizesLabel(sizes) ? html`<p class="morpho-sizes"><${Icon} name="ruler" />${sizesLabel(sizes)}${sizes.topEstimated ? ' (taille estimée)' : ''}</p>` : null}
+          ${sizes.topWhy ? html`<p class="footnote" style="margin:0">${sizes.topWhy}</p>` : null}
           <ul class="bullets">${sil.tips.map((t) => html`<li>${t}</li>`)}</ul>
           <p class="footnote" style="margin:0">Les tailles varient d'une marque à l'autre : vérifie toujours leur guide des tailles.</p>
         </div>`

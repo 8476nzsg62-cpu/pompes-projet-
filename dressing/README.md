@@ -106,8 +106,9 @@ tes goûts. Elle apprend de chacun de tes choix.
 - **Le grand questionnaire : ta morphologie et tes couleurs.** Tes mensurations une par
   une (taille, carrure, poitrine, taille, bassin, cou, bras, buste, entrejambe, cuisse,
   pied), chacune avec un schéma qui montre où mesurer et comment. L'app en déduit ta
-  silhouette (en V, rectangle, ronde, en A ; grand ou petit gabarit ; jambes longues ou
-  buste long), tes tailles probables et ce qui te met en valeur. Les idées d'achat en
+  silhouette (en V, rectangle, ronde, en A ; silhouette fine ; grand ou petit gabarit ;
+  jambes longues ou buste long), tes tailles probables (avec la taille au-dessus quand tu
+  es entre deux, ou quand ton buste est long) et ce qui te met en valeur. Les idées d'achat en
   tiennent compte. Tout reste sur ton téléphone.
 - **Ta colorimétrie** : 11 questions (veines, métal, blanc ou écru, peau, cheveux, yeux,
   contraste…) pour trouver ta saison parmi 12, ou « Je connais ma saison » pour la choisir
