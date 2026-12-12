@@ -394,6 +394,8 @@ check('Mensurations : silhouette en V', M.silhouette(me)?.shape?.key === 'V' && 
   const sf = M.silhouette(fin), zf = M.sizesFor(fin);
   check('Mensurations : silhouette fine, pas « en V » pour une taille juste fine', sf.slim && sf.shape.key === 'H' && sf.tags.includes('Silhouette fine') && !sf.tips.some((t) => /épaulettes/.test(t)), JSON.stringify(sf));
   check('Mensurations : buste long → la taille au-dessus proposée, col 36 minimum', zf.top === 'XS' && zf.topAlt === 'S' && zf.collar === 36 && M.sizesLabel(zf).startsWith('XS ou S'), JSON.stringify(zf));
+  const corrige = { ...fin, inseam: 80, neck: 36 };
+  check('Mensurations : entrejambe 80 → L32, plus de buste long ; cou 36 → col 37', M.sizesFor(corrige).l === 32 && M.sizesFor(corrige).collar === 37 && !M.silhouette(corrige).tags.includes('Buste long'), JSON.stringify(M.sizesFor(corrige)));
   check('Mensurations : volume conseillé à une silhouette fine', M.morphoBonus('chunky', fin).bonus > 0 && /volume/.test(M.morphoBonus('chunky', fin).why));
 }
 check('Mensurations : grand gabarit repéré', M.silhouette({ height: 190 }).tags.includes('Grand gabarit'));
