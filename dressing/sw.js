@@ -1,6 +1,6 @@
 // Service worker : fonctionnement hors ligne + notifications du matin.
 // Après une modification de l'app, change VERSION pour que tous les fichiers soient renouvelés.
-const VERSION = 'dressing-v30';
+const VERSION = 'dressing-v31';
 const SHELL = [
   './',
   'index.html',

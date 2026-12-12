@@ -230,7 +230,8 @@ export function sizesFor(body = {}) {
   }
   if (body.waist) out.w = Math.round(body.waist / 2.54);
   const ins = body.inseam;
-  if (ins) out.l = Math.max(28, Math.min(36, Math.round(ins / 2.54)));
+  // longueurs vendues : L28, L30, L32, L34, L36 (la plus proche)
+  if (ins) out.l = Math.max(28, Math.min(36, Math.round(ins / 2.54 / 2) * 2));
   // col de chemise : tour de cou + 1 cm, 36 étant la plus petite taille courante
   if (body.neck) out.collar = Math.max(36, Math.round(body.neck + 1));
   if (body.foot) out.shoes = Math.round(((body.foot + 1.5) * 1.5) * 2) / 2;
