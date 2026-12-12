@@ -219,11 +219,20 @@ export function sizesFor(body = {}) {
     chest = 52 + bmi * 1.9 + (body.height - 175) * 0.12;
     out.topEstimated = true;
   }
-  if (chest) out.top = LETTER.find(([, max]) => chest < max)[0];
+  if (chest) {
+    const i = LETTER.findIndex(([, max]) => chest < max);
+    out.top = LETTER[i][0];
+    const next = LETTER[i + 1]?.[0];
+    // entre deux tailles, ou buste long : la taille au-dessus peut mieux aller (longueur)
+    const longTorso = body.height && ((body.torso && body.torso / body.height >= 0.405) || (body.inseam && body.inseam / body.height <= 0.44));
+    if (next && LETTER[i][1] - chest <= 1.5) [out.topAlt, out.topWhy] = [next, 'Tu es entre deux tailles.'];
+    else if (next && longTorso && i <= 1) [out.topAlt, out.topWhy] = [next, `Ton buste est long : en ${out.top}, vérifie que le haut couvre bien la ceinture, sinon prends du ${next}.`];
+  }
   if (body.waist) out.w = Math.round(body.waist / 2.54);
   const ins = body.inseam;
   if (ins) out.l = Math.max(28, Math.min(36, Math.round(ins / 2.54)));
-  if (body.neck) out.collar = Math.round(body.neck + 1);
+  // col de chemise : tour de cou + 1 cm, 36 étant la plus petite taille courante
+  if (body.neck) out.collar = Math.max(36, Math.round(body.neck + 1));
   if (body.foot) out.shoes = Math.round(((body.foot + 1.5) * 1.5) * 2) / 2;
   return out;
 }
@@ -231,7 +240,7 @@ export function sizesFor(body = {}) {
 /** « M · jean W32 L32 · col 40 » */
 export function sizesLabel(sizes) {
   if (!sizes) return '';
-  return [sizes.top, sizes.w ? `jean W${sizes.w}${sizes.l ? ' L' + sizes.l : ''}` : '', sizes.collar ? `col ${sizes.collar}` : '', sizes.shoes ? `pointure ${String(sizes.shoes).replace('.', ',')}` : ''].filter(Boolean).join(' · ');
+  return [sizes.top ? sizes.top + (sizes.topAlt ? ' ou ' + sizes.topAlt : '') : '', sizes.w ? `jean W${sizes.w}${sizes.l ? ' L' + sizes.l : ''}` : '', sizes.collar ? `col ${sizes.collar}` : '', sizes.shoes ? `pointure ${String(sizes.shoes).replace('.', ',')}` : ''].filter(Boolean).join(' · ');
 }
 
 const SHAPES = {
@@ -245,11 +254,25 @@ const SHAPES = {
 export function silhouette(body = {}) {
   if (!body.height && !body.chest) return null;
   const out = { tips: [], tags: [] };
+  const bmi = body.weight && body.height ? body.weight / Math.pow(body.height / 100, 2) : null;
+  // silhouette fine : peu de poids pour la taille, ou un torse étroit
+  out.slim = (bmi != null && bmi < 19.5) || (!!body.chest && body.chest < 88 && (body.height || 175) >= 170);
   if (body.chest && body.waist) {
     const drop = body.chest - body.waist;
-    const key = body.hips && body.hips - body.chest > 4 ? 'A' : drop >= 14 ? 'V' : drop < 1 ? 'O' : 'H';
+    // en V : un vrai torse large, pas seulement une taille très fine
+    const broad = body.chest >= 92 || (body.shoulders >= 47 && !out.slim);
+    const key = body.hips && body.hips - body.chest > 4 ? 'A' : drop >= 14 && broad ? 'V' : drop < 1 ? 'O' : 'H';
     out.shape = { key, ...SHAPES[key] };
-    out.tips.push(...SHAPES[key].tips);
+    // silhouette fine : ses conseils de structure sont repris plus bas, sans doublon
+    out.tips.push(...(out.slim && key === 'H' ? SHAPES.H.tips.slice(0, 1) : SHAPES[key].tips));
+  }
+  if (out.slim) {
+    out.tags.push('Silhouette fine');
+    out.tips.push(
+      'Donne du volume : superpositions (surchemise ouverte, chemise sur t-shirt) et matières épaisses (maille côtelée, molleton, flanelle, velours).',
+      'Ajusté sans être moulant : trop ample, tu flottes dedans ; trop serré, tu parais encore plus fin.',
+      'Des épaules nettes (couture d’épaule au bon endroit, vestes un peu structurées) et du clair en haut élargissent la carrure.',
+    );
   }
   if (body.height) {
     out.height = body.height < 170 ? 'petit' : body.height > 184 ? 'grand' : 'moyen';
@@ -292,6 +315,7 @@ export function morphoBonus(kind, body = {}) {
   if (shape === 'O' && ['turtle', 'merino'].includes(k)) bonus -= 0.06;
   if (shape === 'A' && ['blazer', 'chore', 'overshirt', 'denimjacket', 'bomber'].includes(k)) { bonus += 0.06; why.push('élargit le haut de ta silhouette'); }
   if (shape === 'H' && ['overshirt', 'blazer', 'chore', 'cardigan'].includes(k)) { bonus += 0.04; why.push('structure ta silhouette'); }
+  if (sil.slim && ['overshirt', 'chore', 'chunky', 'cardigan', 'denimjacket', 'bomber'].includes(k)) { bonus += 0.06; why.push('donne du volume à ta silhouette fine'); }
   if (sil.height === 'petit' && ['bomber', 'denimjacket', 'chore', 'gilet'].includes(k)) { bonus += 0.06; why.push('une veste courte qui allonge'); }
   if (sil.height === 'petit' && ['woolcoat', 'trench', 'wide', 'pleated'].includes(k)) bonus -= 0.06;
   if (sil.height === 'grand' && ['woolcoat', 'trench', 'wide', 'pleated', 'peacoat'].includes(k)) { bonus += 0.05; why.push('ta taille la porte bien'); }
