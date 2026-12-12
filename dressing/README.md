@@ -80,9 +80,16 @@ tes goûts. Elle apprend de chacun de tes choix.
   plaisent pas : elles disparaissent de tous les conseils), je n'en ai pas besoin, pas
   maintenant (revient dans un mois), pas le budget (revient dans deux mois), ou autre
   raison en quelques mots. « Conseils supprimés » en bas de la liste permet de les remettre.
-- **Évaluer un achat** : photo ou description → note sur 10, verdict (« Fonce »,
+- **Ajouter un lien** : sur chaque idée, colle le lien de la pièce que tu as trouvée
+  (bouton « Coller ») et un prix si tu veux : elle part dans tes envies avec son lien.
+  L'app reconnaît le site (Uniqlo, Zara, Vinted, Zalando…) et, quand l'adresse contient le
+  nom de l'article, la pièce elle-même.
+- **Évaluer un achat** : lien, photo ou description → note sur 10, verdict (« Fonce »,
   « À réfléchir », « Passe ton tour »), tenues possibles, doublons, avec quoi la porter.
-- Liste d'envies.
+  Colle le lien en premier : la marque, le type et la couleur se remplissent tout seuls
+  quand l'adresse les contient.
+- **Mes envies** : chaque envie garde son lien (« Voir sur Uniqlo », « Changer le lien »)
+  et peut être évaluée avec ton dressing en un geste (« Évaluer avec mon dressing »).
 
 **Profil**
 - Style dominant, palette, styles dominants, statistiques (taux d'utilisation du

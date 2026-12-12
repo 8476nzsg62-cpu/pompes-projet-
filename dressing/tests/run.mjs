@@ -19,6 +19,7 @@ const T = await import(new URL('js/core/taxonomy.js', here));
 const CL = await import(new URL('js/core/colorimetry.js', here));
 const M = await import(new URL('js/core/morpho.js', here));
 const B = await import(new URL('js/core/brands.js', here));
+const L = await import(new URL('js/core/links.js', here));
 const PAL = new Set((await import(new URL('js/core/colors.js', here))).PALETTE.map((c) => c.name));
 
 let failed = 0;
@@ -427,6 +428,18 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Marques : spécialistes pour les chaussures', shoes.length === 3 && shoes.every((p) => !['uniqlo', 'hm', 'levis', 'loom'].includes(p.id)), shoes.map((p) => p.label).join(', '));
   const tall = B.brandPicks({ id: 'chino', query: 'chino', type: 'Chino', category: 'bottom' }, { prefs: { body: { height: 192, inseam: 92 } } });
   check('Marques : grand gabarit → longueurs ou Tall', tall.some((p) => /Tall|Longueurs/.test(p.why)), tall.map((p) => p.label + ' ' + p.why).join(', '));
+}
+
+// Liens d'articles
+{
+  const u = L.linkInfo('Découvre ce produit : https://www.uniqlo.com/fr/fr/products/E491520-000/00?colorDisplayCode=03');
+  check('Lien : extrait d’un texte partagé, Uniqlo reconnu', u?.site === 'Uniqlo' && u.brand === 'Uniqlo' && u.url.startsWith('https://www.uniqlo.com/') && u.title === '', JSON.stringify(u));
+  const z = L.linkInfo('https://www.zara.com/fr/fr/pantalon-large-plisse-p01234567.html?v1=2');
+  check('Lien : nom tiré de l’adresse', z?.site === 'Zara' && z.title === 'Pantalon large plisse', JSON.stringify(z));
+  const v = L.linkInfo('https://www.vinted.fr/items/4567890123-pull-ralph-lauren-marine');
+  check('Lien : Vinted, pas une marque', v?.site === 'Vinted' && v.brand === '' && /pull ralph lauren marine/i.test(v.title), JSON.stringify(v));
+  check('Lien : refuse ce qui n’est pas un lien web', L.linkInfo('javascript:alert(1)') === null && L.linkInfo('pantalon gris') === null && L.linkInfo('') === null);
+  check('Lien : site inconnu nommé d’après son adresse', L.linkInfo('www.exemple-boutique.fr/chemise-oxford-bleue')?.site === 'Exemple-boutique');
 }
 
 console.log(failed ? `\n${failed} échec(s)` : '\nTout est bon.');
