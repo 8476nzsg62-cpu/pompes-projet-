@@ -34,6 +34,8 @@ export const DEFAULT_PROFILE = {
   skipped: [], // questions passées, reposées plus tard
   shopHidden: [], // conseils d'achat supprimés, avec la raison (shopping.js)
   shopIdeas: { round: 0, seen: [] }, // « Idées pour toi » : lot affiché et idées déjà vues (ideas.js)
+  body: {}, // mensurations en cm et kg (morpho.js)
+  colorimetry: null, // { season, answers } : ta saison de couleurs (colorimetry.js)
 };
 
 const freshDay = (date) => ({ date, occasion: null, note: '', variant: 0, shown: [], exclude: [], ai: null, events: [], current: null });

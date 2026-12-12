@@ -14,6 +14,7 @@ import { embellishItem, makeIso } from './wardrobe.js';
 import { isoSpecFor } from '../core/iso.js';
 import { KnowYou } from './questions.js';
 import { Calendar } from './history.js';
+import { MorphoColorCard } from './morpho.js';
 
 export function Profile() {
   const st = useStore();
@@ -35,6 +36,8 @@ export function Profile() {
       <p class="footnote" style="margin:0">Chaque réponse, chaque tenue portée, chaque « j'aime » ou pièce changée affine mes propositions.</p>
       <${KnowYou} />
     </div>
+
+    <${MorphoColorCard} />
 
     ${prof.stats.pieces
       ? html`<section class="section">

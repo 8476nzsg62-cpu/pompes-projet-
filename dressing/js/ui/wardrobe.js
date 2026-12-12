@@ -11,6 +11,7 @@ import * as store from '../core/store.js';
 import { rotateBlob, studioBlob, processPhoto } from '../core/image.js';
 import { isoBlobs, isoSpecFor, isoOutdated, ISO_VERSION } from '../core/iso.js';
 import { refMeshUpdate } from '../core/refs.js';
+import { OnYouCard } from './morpho.js';
 
 const SORTS = [
   { value: 'recent', label: 'Récentes' },
@@ -348,6 +349,8 @@ export function ItemSheet({ id, closing, itemId }) {
           ${it.care ? html`<p class="footnote" style="margin:0"><b>Entretien :</b> ${it.care}</p>` : null}
         </div>`
       : null}
+
+    <${OnYouCard} item=${it} />
 
     <section class="section">
       <h2 class="section-title">Avec quoi la porter</h2>

@@ -1,7 +1,9 @@
 // Onglet « Shopping » : ce qui manque, évaluer un achat, liste d'envies.
 import { html, useState, useMemo, useStore, openSheet, closeSheet, Sheet, Chips, Segmented, Swatches, Field, ScoreRing, Thumb, ItemArt, Spinner, Empty, askConfirm, useImage } from './kit.js';
 import { Icon } from './icons.js';
-import { wardrobeGaps, evaluatePurchase, searchLinks, HIDE_REASONS, HIDE_REASON, hideEntry, activeHidden } from '../core/shopping.js';
+import { wardrobeGaps, evaluatePurchase, HIDE_REASONS, HIDE_REASON, hideEntry, activeHidden } from '../core/shopping.js';
+import { shopLinks } from '../core/brands.js';
+import { sizesFor } from '../core/morpho.js';
 import { CATEGORIES, CAT, typesOf, TYPES } from '../core/taxonomy.js';
 import { colorByName } from '../core/colors.js';
 import { processPhoto } from '../core/image.js';
@@ -17,8 +19,28 @@ function Prio({ p }) {
   return html`<span class=${'tag ' + tone} style="flex:none">${label}</span>`;
 }
 
-function Links({ query, department }) {
-  return html`<div class="links">${searchLinks(query, department).map((l) => html`<a class="chip small" href=${l.url} target="_blank" rel="noopener"><${Icon} name="arrowUpRight" />${l.label}</a>`)}</div>`;
+/** Vinted, puis 3 marques choisies pour cette pièce (tes marques, les meilleures pour ce genre de pièce, une à découvrir). */
+function Links({ advice }) {
+  const st = useStore();
+  const links = useMemo(() => shopLinks(advice, { items: st.items, prefs: st.profile }), [advice, st.items, st.profile]);
+  const size = sizeHint(advice, st.profile.body);
+  return html`<div class="shop-links">
+    ${links.map((l) => html`<a class=${'shop-link' + (l.id === 'vinted' ? ' vinted' : '')} href=${l.url} target="_blank" rel="noopener">
+      <b>${l.label}</b><span>${l.why}</span><${Icon} name="arrowUpRight" />
+    </a>`)}
+    ${size ? html`<p class="footnote shop-size"><${Icon} name="ruler" />${size}</p>` : null}
+  </div>`;
+}
+
+/** « Ta taille probable : M » ou « jean W32 L32 », d'après tes mensurations. */
+function sizeHint(advice, body) {
+  if (!body || !Object.keys(body).length) return '';
+  const s = sizesFor(body);
+  const cat = advice.category;
+  if (cat === 'bottom' && s.w) return `Ta taille probable : W${s.w}${s.l ? ' L' + s.l : ''}${advice.type === 'Jean' ? '' : ' (environ ' + (s.w + 10) + ' en taille française)'}`;
+  if (['top', 'knit', 'outer'].includes(cat) && s.top) return `Ta taille probable : ${s.top}${/Chemise/.test(advice.type || '') && s.collar ? ` (col ${s.collar})` : ''}${s.topEstimated ? ', estimée' : ''}`;
+  if (cat === 'shoes' && s.shoes) return `Ta pointure probable : ${String(s.shoes).replace('.', ',')}`;
+  return '';
 }
 
 /** Carte d'un conseil : « Ce qui manque » ou « Idées pour toi » (même croix, même écran de raison). */
@@ -36,7 +58,7 @@ function AdviceCard({ g, itemsById, department, onWish, index = 0 }) {
     <p>${g.why}</p>
     ${ref && itemsById[ref] ? html`<div class="row"><${Thumb} item=${itemsById[ref]} /></div>` : null}
     <div class="row wrap">${toColors(g.colors).map((c) => html`<span class="tag"><i style=${`display:inline-block;width:10px;height:10px;border-radius:50%;background:${c.hex};box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2)`}></i>${c.name}</span>`)}</div>
-    <${Links} query=${g.query} department=${department} />
+    <${Links} advice=${g} />
     <button class="btn small soft" style="justify-self:start" onClick=${() => onWish(g)}><${Icon} name="heart" />Ajouter à mes envies</button>
   </div>`;
 }
@@ -259,7 +281,7 @@ export function WishSheet({ id, closing, wishId }) {
     ${w.note ? html`<p style="line-height:1.45">${w.note}</p>` : null}
     ${w.url && /^https:\/\//.test(w.url) ? html`<a class="btn small soft" href=${w.url} target="_blank" rel="noopener" style="margin-top:8px"><${Icon} name="link" />Voir la pièce</a>` : null}
     <${ResultCards} local=${local} />
-    ${w.query ? html`<div class="section"><h2 class="section-title">Chercher</h2><${Links} query=${w.query} department=${st.profile.department} /></div>` : null}
+    ${w.query ? html`<div class="section"><h2 class="section-title">Où la trouver</h2><${Links} advice=${{ id: w.id, query: w.query, type: w.type, category: w.category, title: w.name }} /></div>` : null}
     <div class="btn-row" style="margin-top:22px">
       <button class="btn danger" onClick=${del}><${Icon} name="trash" />Retirer</button>
       <button class="btn primary" onClick=${bought}><${Icon} name="bag" />Je l'ai acheté</button>

@@ -16,6 +16,10 @@ const I = await import(new URL('js/core/ideas.js', here));
 const C = await import(new URL('js/core/compose.js', here));
 const { summarize } = await import(new URL('js/core/weather.js', here));
 const T = await import(new URL('js/core/taxonomy.js', here));
+const CL = await import(new URL('js/core/colorimetry.js', here));
+const M = await import(new URL('js/core/morpho.js', here));
+const B = await import(new URL('js/core/brands.js', here));
+const PAL = new Set((await import(new URL('js/core/colors.js', here))).PALETTE.map((c) => c.name));
 
 let failed = 0;
 const check = (name, ok, detail = '') => {
@@ -347,6 +351,73 @@ check('Notifications : chiffrement conforme à la RFC 8291', W.b64url(out) === '
   check('Service : lien image protégé par la clé', (await req('/outfit.jpg?k=mauvaise')).status === 403);
   const st = await (await req('/status', { headers: { 'x-owner-key': key } })).json();
   check("Service : annonce qu'il sait garder l'image", st.features?.includes('image'));
+}
+
+
+// Colorimétrie
+check('Colorimétrie : pas de saison avec trop peu de réponses', CL.seasonFromAnswers({ veins: 'blue', metal: 'silver' }) === null);
+const winter = CL.seasonFromAnswers({ veins: 'blue', metal: 'silver', white: 'white', sun: 'burn', skin: 'light', hair: 'black', hairTone: 'ash', eyes: 'darkbrown', eyesLook: 'bright', contrast: 'high', black: 'good' });
+check('Colorimétrie : froid et contrasté → hiver', winter?.season.family === 'Hiver', winter?.season.name);
+const autumn = CL.seasonFromAnswers({ veins: 'green', metal: 'gold', white: 'ecru', sun: 'tan', skin: 'medium', hair: 'brown', hairTone: 'golden', eyes: 'hazel', eyesLook: 'soft', contrast: 'low', black: 'harsh' });
+check('Colorimétrie : chaud et doux → automne', autumn?.season.family === 'Automne', autumn?.season.name);
+const summer = CL.seasonFromAnswers({ veins: 'blue', metal: 'silver', white: 'both', sun: 'burn', skin: 'vlight', hair: 'lightbrown', hairTone: 'ash', eyes: 'blue', eyesLook: 'soft', contrast: 'low', black: 'harsh' });
+check('Colorimétrie : froid, clair et doux → été', summer?.season.family === 'Été', summer?.season.name);
+check('Colorimétrie : 12 saisons, palettes connues', CL.SEASONS.length === 12 && CL.SEASONS.every((s) => [...s.best, ...s.neutrals, ...s.avoid].every((c) => PAL.has(c))), CL.SEASONS.flatMap((s) => [...s.best, ...s.neutrals, ...s.avoid].filter((c) => !PAL.has(c))).join(', '));
+check('Colorimétrie : saison choisie à la main prioritaire', CL.seasonOf({ colorimetry: { season: 'automne-chaud', answers: { veins: 'blue', metal: 'silver', white: 'white', skin: 'light' } } })?.id === 'automne-chaud');
+const hf = CL.SEASON['hiver-froid'];
+check('Colorimétrie : bordeaux oui, camel non pour un hiver froid', CL.paletteFit('Bordeaux', hf) === 1 && CL.paletteFit('Camel', hf) === -1 && CL.paletteFit('Vert', hf) === 0);
+check('Colorimétrie : seuls les hauts comptent', CL.nearFace({ category: 'knit' }) && !CL.nearFace({ category: 'bottom' }) && CL.nearFace({ category: 'accessory', type: 'Écharpe' }));
+{
+  const pull = (id, color) => ({ id, name: 'Pull ' + color, category: 'knit', type: 'Pull col rond', colors: [{ name: color }], warmth: 3, formality: 2, styles: ['Casual'], occasions: ['casual', 'work'], seasons: ['automne', 'hiver'] });
+  const its = [...demoItems().filter((i) => i.category !== 'knit'), pull('k-bdx', 'Bordeaux'), pull('k-camel', 'Camel')];
+  const run = (prefs) => recommend({ ...base, items: its, weather: manualWeather('cool'), occasion: 'casual', prefs }, { count: 3 }).map((o) => o.slots.knit?.id).filter(Boolean);
+  const withS = run({ colorimetry: { season: 'hiver-froid' } });
+  check('Colorimétrie : le pull dans ta couleur passe devant', withS[0] === 'k-bdx' && withS.filter((k) => k === 'k-camel').length <= withS.filter((k) => k === 'k-bdx').length, withS.join(', '));
+  const cands = I.ideaCandidates(demoItems(), { colorimetry: { season: 'hiver-froid' } });
+  const bad = cands.filter((c) => ['top', 'knit', 'outer'].includes(c.cat)).flatMap((c) => c.scored.map((x) => x.c)).filter((c) => hf.avoid.includes(c));
+  check('Colorimétrie : pas d’idée d’achat de haut dans une couleur à éviter', bad.length === 0, bad.join(', '));
+  const knitsDark = [...demoItems().filter((i) => i.category !== 'knit'), pull('k-navy', 'Marine')];
+  const g0 = wardrobeGaps(knitsDark, { occasions: ['casual'] }).find((g) => g.id === 'Un pull écru');
+  const g1 = wardrobeGaps(knitsDark, { occasions: ['casual'], colorimetry: { season: 'hiver-froid' } }).find((g) => g.id === 'Un pull écru');
+  check('Colorimétrie : « Ce qui manque » suit ta palette', !g0 || (g1 && !g1.colors.some((c) => hf.avoid.includes(c)) && !/écru/i.test(g1.title + g1.query)), JSON.stringify(g1));
+}
+
+// Morphologie
+const me = { height: 178, weight: 72, chest: 98, waist: 82, hips: 96, shoulders: 46, arm: 62, torso: 70, inseam: 81, thigh: 56, neck: 39, foot: 27 };
+check('Mesures : un short de 20 cm d’entrejambe accepté', M.cleanMeasure(M.garmentFields({ category: 'bottom' }).find((f) => f.id === 'inseam'), '20') === 20);
+check('Mensurations : valeurs hors bornes refusées', M.cleanMeasure('height', '17,8') === null && M.cleanMeasure('height', '178,5') === 178.5 && M.cleanMeasure('chest', 'abc') === null);
+const sz = M.sizesFor(me);
+check('Mensurations : tailles déduites', sz.top === 'M' && sz.w === 32 && sz.l === 32 && sz.collar === 40 && sz.shoes === 43, JSON.stringify(sz));
+check('Mensurations : silhouette en V', M.silhouette(me)?.shape?.key === 'V' && M.silhouette({ height: 178, chest: 100, waist: 104 })?.shape?.key === 'O');
+check('Mensurations : grand gabarit repéré', M.silhouette({ height: 190 }).tags.includes('Grand gabarit'));
+check('Mensurations : longueur estimée d’après la taille', M.bodyValue({ height: 180 }, 'inseam')?.est === true && M.bodyValue(me, 'inseam')?.v === 81);
+{
+  const tee = { category: 'top', type: 'T-shirt', measures: { length: 70, chestW: 53, shoulders: 46 } };
+  const vt = M.garmentFit(tee, me, {});
+  check('Mesures : t-shirt à la bonne longueur', vt.find((v) => v.key === 'length')?.tone === 'good', JSON.stringify(vt));
+  const shortTee = M.garmentFit({ ...tee, measures: { length: 62 } }, me, {});
+  check('Mesures : t-shirt trop court repéré', ['warn', 'bad'].includes(shortTee.find((v) => v.key === 'length')?.tone) && /court/i.test(shortTee[0].text), JSON.stringify(shortTee));
+  const jean = { category: 'bottom', type: 'Jean', fit: 'Droit', measures: { inseam: 86, waistW: 41 } };
+  const vj = M.garmentFit(jean, me, {});
+  check('Mesures : jean un peu long', /long/i.test(vj.find((v) => v.key === 'inseam')?.text || ''), JSON.stringify(vj));
+  check('Mesures : pénalité modérée et bornée', M.fitPenalty(jean, me, {}) > 0 && M.fitPenalty(jean, me, {}) <= 0.28 && M.fitPenalty(tee, me, {}) === 0);
+  check('Mesures : rien sans mensurations', M.garmentFit(tee, {}, {}).length === 0);
+  check('Mesures : champs selon la pièce', M.garmentFields({ category: 'bottom' }).some((f) => f.id === 'inseam') && M.garmentFields({ category: 'shoes' }).length === 0);
+}
+check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee', me).bonus > 0 && M.morphoBonus('woolcoat', { height: 165 }).bonus < 0);
+
+// Marques : Vinted + 3
+{
+  const mine = [{ name: 'Pull Uniqlo', brand: 'Uniqlo', category: 'knit' }, { name: 'Polo', brand: 'Ralph Lauren', category: 'top' }, { name: 'Jean', brand: 'Zara', category: 'bottom' }];
+  const links = B.shopLinks({ id: 'merino', query: 'pull mérinos', type: 'Pull col rond', category: 'knit' }, { items: mine, prefs: { likedStyles: ['Minimaliste'] } });
+  check('Marques : Vinted puis exactement 3 marques', links.length === 4 && links[0].id === 'vinted' && new Set(links.map((l) => l.id)).size === 4, links.map((l) => l.label).join(', '));
+  check('Marques : liens valides', links.every((l) => /^https:\/\//.test(l.url) && l.url.includes(encodeURIComponent('pull').slice(0, 4))));
+  check('Marques : au moins une à découvrir', links.slice(1).some((l) => !/Tu en as/.test(l.why)), links.map((l) => l.why).join(', '));
+  check('Marques : tes marques reconnues', B.ownedBrands(mine).uniqlo?.n === 1 && B.ownedBrands(mine).rl?.n === 1);
+  const shoes = B.brandPicks({ id: 'derby', query: 'derbies cuir', type: 'Derbies', category: 'shoes' }, { items: [] });
+  check('Marques : spécialistes pour les chaussures', shoes.length === 3 && shoes.every((p) => !['uniqlo', 'hm', 'levis', 'loom'].includes(p.id)), shoes.map((p) => p.label).join(', '));
+  const tall = B.brandPicks({ id: 'chino', query: 'chino', type: 'Chino', category: 'bottom' }, { prefs: { body: { height: 192, inseam: 92 } } });
+  check('Marques : grand gabarit → longueurs ou Tall', tall.some((p) => /Tall|Longueurs/.test(p.why)), tall.map((p) => p.label + ' ' + p.why).join(', '));
 }
 
 console.log(failed ? `\n${failed} échec(s)` : '\nTout est bon.');

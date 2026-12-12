@@ -6,6 +6,8 @@ import { TYPES, typeInfo } from './taxonomy.js';
 import { PALETTE, colorByName, colorInfo, harmony, deltaE, rgbToLab, hexToRgb } from './colors.js';
 import { applyHidden, activeHidden } from './shopping.js';
 import { wearCountMap } from './engine.js';
+import { seasonOf, paletteFit } from './colorimetry.js';
+import { morphoBonus } from './morpho.js';
 
 const fOf = (it) => it.formality ?? typeInfo(it.type, it.category).formality ?? 2;
 
@@ -164,6 +166,8 @@ function context(items, prefs, { memory = {}, history = [], wishlist = [], gaps 
     season: seasonNow(now),
     wishes: new Set((wishlist || []).map((w) => `${w.type}|${w.colors?.[0]?.name || ''}`)),
     gapTypes: new Set((gaps || []).filter((g) => !String(g.id).startsWith('orphan-')).map((g) => g.type)),
+    palette: seasonOf(prefs),
+    body: prefs.body || {},
   };
 }
 
@@ -194,6 +198,11 @@ function scoreIdea(ctx, e, colorName, cat) {
   if (cat === 'accessory' && A.accessories === 'rarely') return null;
   if (A.fitBottom === 'slim' && e.wide) return null;
   if (A.workDress === 'casual' && f >= 4 && !ctx.liked.some((s) => ['Chic', 'Business'].includes(s))) return null;
+  // Ta colorimétrie : près du visage, on écarte les couleurs qui te ternissent (sauf si tu les aimes)
+  const face = ['top', 'knit', 'outer'].includes(cat) || (cat === 'accessory' && /Écharpe|Bonnet|Casquette/.test(e.type));
+  const pf = face ? paletteFit(colorName, ctx.palette) : 0;
+  if (pf < 0 && !ctx.likedColors.has(colorName)) return null;
+  const seasonHit = pf > 0 && ctx.palette.best.includes(colorName);
   const own = ownership(ctx, e, color, cat);
   if (own.close) return null; // tu l'as déjà
   if (ctx.wishes.has(`${e.type}|${colorName}`)) return null; // déjà dans tes envies
@@ -228,6 +237,8 @@ function scoreIdea(ctx, e, colorName, cat) {
   const memC = ctx.memColor[colorName] || 0;
   let colorPref = ctx.likedColors.has(colorName) ? 1 : ci.neutral ? 0.7 : A.colors === 'bold' ? 0.85 : A.colors === 'touch' ? 0.6 : 0.45;
   colorPref += Math.tanh(memC / 4) * 0.25;
+  if (seasonHit) colorPref = Math.max(colorPref, 1) + 0.15;
+  else if (pf > 0) colorPref = Math.max(colorPref, 0.8);
   // Saison, élégance, coupe, occasions
   const seasonFit = SEASON_FIT[ctx.season][e.season] ?? 0.8;
   let formFit = Math.abs(f - ctx.medianF) <= 1.5 ? 1 : 0.5;
@@ -240,12 +251,14 @@ function scoreIdea(ctx, e, colorName, cat) {
   if ((ctx.prefs.occasions || []).includes('sport') && e.type === 'Running') bonus += 0.05;
   if (A.workDress === 'smart' && ['oxford', 'merino', 'chino', 'pleated', 'loafers', 'knitpolo'].includes(e.key)) bonus += 0.05;
   if (A.commute === 'bike' && ['rain', 'parka', 'gilet'].includes(e.key)) bonus += 0.05;
+  const morph = morphoBonus(e.key, ctx.body);
+  bonus += morph.bonus;
   if (ctx.gapTypes.has(e.type)) bonus -= 0.3; // déjà dans « Ce qui manque »
   if (seasonFit <= 0.1) bonus -= 0.18; // pas d'espadrilles en décembre
   else if (seasonFit <= 0.3) bonus -= 0.07;
   let score = 0.3 * complement + 0.12 * typeNovelty + 0.12 * colorNovelty + 0.06 * catNeed + 0.16 * style + 0.1 * colorPref + 0.09 * seasonFit + 0.05 * formFit + bonus;
   if (cat === 'accessory') score *= 0.85;
-  return { score, color, good, bests, brightens, styleHit, liked: ctx.likedColors.has(colorName) || memC >= 3, f };
+  return { score, color, good, bests, brightens, styleHit, liked: ctx.likedColors.has(colorName) || memC >= 3, f, seasonHit, season: ctx.palette?.name, morphWhy: morph.bonus > 0 ? morph.why : '' };
 }
 
 /** Les raisons propres à toi, sans répéter la même phrase ni la même pièce d'une carte à l'autre (used). */
@@ -256,7 +269,10 @@ function personalWhy(s, colorName, used = new Set()) {
     used.add('p:' + ex.id);
     out.push(`Va avec ${s.good} de tes pièces, par exemple « ${ex.name} ».`);
   }
-  if (s.brightens && !used.has('light')) {
+  if (s.seasonHit && !used.has('season:' + colorName)) {
+    used.add('season:' + colorName);
+    out.push(`${/^[aeiouyéèêàâ]/i.test(colorName) ? 'L’' : 'Le '}${colorName.toLowerCase()} fait partie de tes meilleures couleurs (${s.season}).`);
+  } else if (s.brightens && !used.has('light')) {
     used.add('light');
     out.push('Une couleur claire pour éclairer tes tenues, souvent foncées.');
   } else if (s.liked && !used.has('c:' + colorName)) {
@@ -266,11 +282,17 @@ function personalWhy(s, colorName, used = new Set()) {
     used.add('s:' + s.styleHit);
     out.push(`Dans l’esprit ${s.styleHit.toLowerCase()} que tu aimes.`);
   }
+  if (s.morphWhy && !used.has('m:' + s.morphWhy)) {
+    used.add('m:' + s.morphWhy);
+    out.push(`Pour ta silhouette : ${s.morphWhy}.`);
+  }
   return out.join(' ');
 }
 
 function tagOf(s, fav) {
   if (fav) return 'D’après tes favoris';
+  if (s.seasonHit) return 'Ta colorimétrie';
+  if (s.morphWhy) return 'Ta silhouette';
   if (s.good >= 12) return 'Va avec tout';
   if (s.brightens) return 'Plus de lumière';
   if (s.liked) return 'Tes couleurs';

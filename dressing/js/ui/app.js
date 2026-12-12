@@ -11,6 +11,7 @@ import { Profile, PrefsSheet, NotifSheet, VoiceSheet, CutoutSheet, DataSheet } f
 import { Onboarding } from './onboarding.js';
 import { QuestionsSheet, AnswersSheet } from './questions.js';
 import { HistorySheet, LogDaySheet } from './history.js';
+import { BigQuizSheet, MorphoSheet, ColorSheet, MeasureSheet } from './morpho.js';
 import { syncNotifier } from '../core/notify.js';
 import * as store from '../core/store.js';
 
@@ -21,6 +22,7 @@ const SHEETS = {
   voice: VoiceSheet, cutout: CutoutSheet, data: DataSheet, confirm: ConfirmSheet,
   questions: QuestionsSheet, answers: AnswersSheet, history: HistorySheet, logday: LogDaySheet,
   hidegap: HideGapSheet, hiddengaps: HiddenGapsSheet,
+  bigquiz: BigQuizSheet, morpho: MorphoSheet, colorimetry: ColorSheet, measures: MeasureSheet,
 };
 
 const TABS = [
