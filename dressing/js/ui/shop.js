@@ -11,8 +11,45 @@ import { listen, voiceSupport } from '../core/voice.js';
 import * as store from '../core/store.js';
 import { parseDayKey } from '../core/util.js';
 import { shoppingIdeas, nextIdeasState } from '../core/ideas.js';
+import { linkInfo } from '../core/links.js';
+import { parseRef } from '../core/refs.js';
 
 const toColors = (names) => (names || []).map((n) => ({ name: n, hex: colorByName(n)?.hex || '#999999' }));
+
+/** Champ « lien de l'article » : coller depuis le presse-papiers, site reconnu sous le champ. */
+function LinkField({ value, onChange, onInfo, autoFocus }) {
+  const [txt, setTxt] = useState(value || '');
+  const info = linkInfo(txt);
+  const set = (t) => {
+    setTxt(t);
+    const i = linkInfo(t);
+    onChange(i ? i.url : '');
+    if (i && onInfo) onInfo(i);
+  };
+  const paste = async () => {
+    try {
+      const t = await navigator.clipboard.readText();
+      if (!linkInfo(t)) return store.toast('Pas de lien dans le presse-papiers', { icon: 'link' });
+      set(t);
+    } catch {
+      store.toast('Appuie longuement dans le champ, puis « Coller »', { icon: 'link' });
+    }
+  };
+  return html`<div class="link-field">
+    <div class="row">
+      <input class="input" type="url" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="https://…" value=${txt} autofocus=${autoFocus}
+        aria-label="Lien de l'article" onInput=${(e) => set(e.currentTarget.value)} />
+      ${navigator.clipboard?.readText ? html`<button type="button" class="btn small soft" onClick=${paste}>Coller</button>` : null}
+    </div>
+    ${txt.trim()
+      ? info
+        ? html`<p class="footnote link-site"><${Icon} name="link" />${info.site}${info.title ? ' · ' + info.title : ''}</p>`
+        : html`<p class="footnote link-site" style="color:var(--bad)">Ce n'est pas un lien web.</p>`
+      : null}
+  </div>`;
+}
+
+const siteOf = (url) => linkInfo(url)?.site || '';
 
 function Prio({ p }) {
   const [label, tone] = p <= 1 ? ['Essentiel', 'warn'] : p === 2 ? ['Utile', 'accent'] : ['Bonus', ''];
@@ -59,7 +96,10 @@ function AdviceCard({ g, itemsById, department, onWish, index = 0 }) {
     ${ref && itemsById[ref] ? html`<div class="row"><${Thumb} item=${itemsById[ref]} /></div>` : null}
     <div class="row wrap">${toColors(g.colors).map((c) => html`<span class="tag"><i style=${`display:inline-block;width:10px;height:10px;border-radius:50%;background:${c.hex};box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2)`}></i>${c.name}</span>`)}</div>
     <${Links} advice=${g} />
-    <button class="btn small soft" style="justify-self:start" onClick=${() => onWish(g)}><${Icon} name="heart" />Ajouter à mes envies</button>
+    <div class="row gap-actions">
+      <button class="btn small soft" onClick=${() => onWish(g)}><${Icon} name="heart" />Mes envies</button>
+      <button class="btn small soft" onClick=${() => openSheet('wishlink', { gap: g })}><${Icon} name="link" />Ajouter un lien</button>
+    </div>
   </div>`;
 }
 
@@ -77,7 +117,7 @@ export function Shop() {
   );
 
   const addWish = async (g) => {
-    await store.saveWish({ name: g.title, category: g.category, type: g.type, colors: toColors(g.colors), note: g.why, query: g.query || g.searchQuery, priceRange: g.priceRange || '', source: g.source || 'gap' });
+    await store.saveWish(wishFromGap(g));
     store.toast('Ajouté à tes envies', { icon: 'heartFill' });
   };
   // Nouvelles idées : on retient celles qu'on vient de voir pour ne pas les remontrer tout de suite
@@ -143,6 +183,27 @@ export function Shop() {
   </main>`;
 }
 
+const wishFromGap = (g) => ({ name: g.title, category: g.category, type: g.type, colors: toColors(g.colors), note: g.why, query: g.query || g.searchQuery, priceRange: g.priceRange || '', source: g.source || 'gap' });
+
+/** « Ajouter un lien » sur une idée : l'article trouvé rejoint tes envies, avec l'idée et ses conseils. */
+export function WishLinkSheet({ id, closing, gap }) {
+  const [url, setUrl] = useState('');
+  const [price, setPrice] = useState('');
+  const save = async () => {
+    await store.saveWish({ ...wishFromGap(gap), url, price: price ? Number(String(price).replace(',', '.')) : null });
+    closeSheet(id);
+    store.toast('Ajouté à tes envies, avec le lien', { icon: 'heartFill' });
+  };
+  return html`<${Sheet} id=${id} closing=${closing} title="Ajouter un lien"
+    footer=${html`<button class="btn primary block" disabled=${!url} onClick=${save}><${Icon} name="heart" />Ajouter à mes envies</button>`}>
+    <p class="muted" style="margin:0 4px 14px;line-height:1.45">Tu as trouvé un article pour « ${gap.title} » ? Colle son lien (Uniqlo, Zara, Vinted…) : je le garde dans tes envies avec cette idée.</p>
+    <${LinkField} value=${url} onChange=${setUrl} />
+    <div class="group" style="margin-top:14px">
+      <label class="cell no-icon"><span class="label">Prix (€)</span><input type="text" inputmode="decimal" placeholder="Facultatif" value=${price} onInput=${(e) => setPrice(e.currentTarget.value)} /></label>
+    </div>
+  <//>`;
+}
+
 function wishItem(w) {
   return { id: w.id, name: w.name, type: w.type, category: w.category, colors: w.colors, thumb: w.photo || null, isCutout: w.isCutout };
 }
@@ -153,7 +214,7 @@ function WishRow({ wish: w }) {
   return html`<button class="cell" onClick=${() => openSheet('wish', { wishId: w.id })}>
     <${Thumb} item=${wishItem(w)} />
     <span class="label"><div style="font-weight:600;font-size:16px">${w.name}</div>
-      <div class="footnote">${[verdict, score != null ? `${String(score).replace('.', ',')}/10` : '', w.price ? `${w.price} €` : w.priceRange].filter(Boolean).join(' · ') || 'Pas encore évaluée'}</div></span>
+      <div class="footnote">${[verdict, score != null ? `${String(score).replace('.', ',')}/10` : '', w.price ? `${String(w.price).replace(".", ",")} €` : w.priceRange, w.url ? siteOf(w.url) : ''].filter(Boolean).join(' · ') || 'Pas encore évaluée'}</div></span>
     <${Icon} name="chevronRight" class="chev" />
   </button>`;
 }
@@ -199,6 +260,18 @@ export function EvaluateSheet({ id, closing, withPhoto }) {
     }
   }
 
+  // Lien collé : la marque et, si l'adresse le dit, la pièce (type, couleur) remplissent la fiche
+  function fromLink(info) {
+    const r = info.title ? parseRef(info.title) : null;
+    if (r?.ok) {
+      const it = r.item;
+      if (it.category && CAT[it.category]) setCat(it.category);
+      if (it.type) setType(it.type);
+      if (it.colors?.length && !colors.length) setColors(it.colors.slice(0, 2).map(({ name, hex }) => ({ name, hex })));
+    }
+    if (!desc.trim() && (info.title || info.brand)) setDesc([info.title, info.brand && !info.title.toLowerCase().includes(info.brand.toLowerCase()) ? info.brand : ''].filter(Boolean).join(' '));
+  }
+
   async function evaluate() {
     const cand = { name: desc || type || CAT[cat].one, category: TYPES[type]?.cat || cat, type: type || typesOf(cat)[0], colors };
     setLocal(evaluatePurchase(cand, st.items, { prefs: st.profile }));
@@ -240,6 +313,7 @@ export function EvaluateSheet({ id, closing, withPhoto }) {
         </label>`}
     ${busy && !local ? html`<div class="thinking" style="margin:12px 0 0"><span class="orb-mini"></span>${busy}…</div>` : null}
     <div class="form-stack">
+      <${Field} label="Lien de l'article (facultatif)" hint="Colle le lien du site : je reconnais la marque, et souvent la pièce."><${LinkField} value=${url} onChange=${setUrl} onInfo=${fromLink} /><//>
       <${Field} label="Description">
         <textarea class="textarea" rows="2" placeholder="Ex. : surchemise en velours côtelé vert olive" value=${desc} onInput=${(e) => setDesc(e.currentTarget.value)}></textarea>
         ${voiceSupport().listen ? html`<button class="btn small soft" style="justify-self:start" onClick=${dictate}><${Icon} name=${rec ? 'stop' : 'mic'} />${rec ? 'Arrêter' : 'Dicter'}</button>` : null}
@@ -249,7 +323,6 @@ export function EvaluateSheet({ id, closing, withPhoto }) {
       <${Field} label="Couleur"><${Swatches} value=${colors} onChange=${setColors} max=${2} /><//>
       <div class="group">
         <label class="cell no-icon"><span class="label">Prix (€)</span><input type="number" inputmode="decimal" placeholder="—" value=${price} onInput=${(e) => setPrice(e.currentTarget.value)} /></label>
-        <label class="cell no-icon"><span class="label">Lien</span><input type="url" placeholder="https://…" value=${url} onInput=${(e) => setUrl(e.currentTarget.value)} /></label>
       </div>
     </div>
     <${ResultCards} local=${local} />
@@ -277,16 +350,50 @@ export function WishSheet({ id, closing, wishId }) {
   return html`<${Sheet} id=${id} closing=${closing} title="Envie" full>
     <div class="relief"><div class=${'relief-card' + (photoUrl && !w.isCutout ? ' photo' : '')}><${ItemArt} item=${wishItem(w)} full /></div></div>
     <h2 class="item-title">${w.name}</h2>
-    <p class="muted" style="margin:4px 0 0">${[w.type, w.colors?.map((c) => c.name).join(', '), w.price ? `${w.price} €` : w.priceRange].filter(Boolean).join(' · ')}</p>
+    <p class="muted" style="margin:4px 0 0">${[w.type, w.colors?.map((c) => c.name).join(', '), w.price ? `${String(w.price).replace(".", ",")} €` : w.priceRange].filter(Boolean).join(' · ')}</p>
     ${w.note ? html`<p style="line-height:1.45">${w.note}</p>` : null}
-    ${w.url && /^https:\/\//.test(w.url) ? html`<a class="btn small soft" href=${w.url} target="_blank" rel="noopener" style="margin-top:8px"><${Icon} name="link" />Voir la pièce</a>` : null}
-    <${ResultCards} local=${local} />
+    <${WishLink} wish=${w} />
+    ${local
+      ? html`<${ResultCards} local=${local} />`
+      : html`<button class="btn soft block" style="margin-top:14px" onClick=${() => evaluateWish(w, st)}><${Icon} name="sparkles" />Évaluer avec mon dressing</button>`}
     ${w.query ? html`<div class="section"><h2 class="section-title">Où la trouver</h2><${Links} advice=${{ id: w.id, query: w.query, type: w.type, category: w.category, title: w.name }} /></div>` : null}
     <div class="btn-row" style="margin-top:22px">
       <button class="btn danger" onClick=${del}><${Icon} name="trash" />Retirer</button>
       <button class="btn primary" onClick=${bought}><${Icon} name="bag" />Je l'ai acheté</button>
     </div>
   <//>`;
+}
+
+/** Lien d'une envie : l'ouvrir, le changer ou en ajouter un. */
+function WishLink({ wish: w }) {
+  const [editing, setEditing] = useState(false);
+  const [url, setUrl] = useState(w.url || '');
+  const ok = linkInfo(w.url || '');
+  const save = async (v) => {
+    await store.saveWish({ ...w, url: v });
+    setEditing(false);
+  };
+  if (ok && !editing) {
+    return html`<div class="row wrap" style="margin-top:10px">
+      <a class="btn small primary" href=${ok.url} target="_blank" rel="noopener"><${Icon} name="arrowUpRight" />Voir sur ${ok.site}</a>
+      <button class="btn small soft" onClick=${() => setEditing(true)}><${Icon} name="pencil" />Changer le lien</button>
+    </div>`;
+  }
+  return html`<div class="card" style="margin-top:12px">
+    <b style="display:block;margin-bottom:8px">Lien de l'article</b>
+    <${LinkField} value=${url} onChange=${setUrl} />
+    <div class="btn-row" style="margin-top:10px">
+      ${ok ? html`<button class="btn small" onClick=${() => save('')}>Retirer le lien</button>` : null}
+      <button class="btn small primary" disabled=${!url} onClick=${() => save(url)}>Enregistrer</button>
+    </div>
+  </div>`;
+}
+
+/** Avis du moteur local sur une envie (ajoutée depuis une idée, sans évaluation). */
+async function evaluateWish(w, st) {
+  const cat = w.category || TYPES[w.type]?.cat || 'top';
+  const local = evaluatePurchase({ name: w.name, category: cat, type: w.type || typesOf(cat)[0], colors: w.colors || [] }, st.items, { prefs: st.profile });
+  await store.saveWish({ ...w, local: { score: local.score, verdict: local.verdict, outfits: local.outfits, pros: local.pros, cons: local.cons, pairs: local.pairsWith.map((i) => i.id) } });
 }
 
 const fmtShort = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' });
