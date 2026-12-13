@@ -3,7 +3,7 @@
 
 import {
   CORE_SLOTS, weatherPlan, occOf, occasionFit, weatherItemFit, comboWarmth, innerWarmth, innerTarget,
-  wOf, fOf, shapeOf, isMidLayer, NEEDS_TOP_UNDER, repeatBlocks,
+  wOf, fOf, shapeOf, isMidLayer, coversMid, NEEDS_TOP_UNDER, repeatBlocks,
 } from './engine.js';
 import { styleAnalysis } from './style.js';
 import { harmonyFromInfos, colorInfo } from './colors.js';
@@ -62,7 +62,10 @@ export function rateOutfit(ctx, slots) {
     const ts = c.top ? shapeOf(c.top) : null;
     if (NEEDS_TOP_UNDER.includes(ks) && !c.top && !c.dress) { cutRaw -= 0.8; better.push(`${c.knit.name} se porte sur un haut`); }
     if (ks === 'turtleneck' && ['shirt', 'polo', 'turtleneck'].includes(ts)) { cutRaw -= 0.7; better.push('Col roulé sur un col de chemise ou de polo : à éviter'); }
-    if (c.knit.category === 'outer' && (!c.outer || isMidLayer(c.outer) || wOf(c.outer) < 3)) { cutRaw -= 0.6; better.push(`${c.knit.name} se porte sous un manteau, pas comme pull`); }
+    if (c.knit.category === 'outer' && !coversMid(c.outer)) {
+      cutRaw -= 0.8;
+      better.push(c.outer ? `${c.knit.name} sous ${c.outer.name} : deux vestes l’une sur l’autre. Garde-en une seule` : `${c.knit.name} se porte comme une veste, pas comme un pull`);
+    }
   }
   const silhouette = half(7 + cutRaw * 5);
   if (silhouette >= 7.5 && st.silhouette) good.push(st.silhouette);
