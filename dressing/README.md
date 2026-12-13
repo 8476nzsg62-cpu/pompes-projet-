@@ -23,6 +23,11 @@ tes goûts. Elle apprend de chacun de tes choix.
 - **Chaleur respectée pièce par pièce** : la chaleur que tu notes sur chaque fiche compte
   vraiment. Par temps frais, pas de pantalon en lin ni de sweat très fin, même sous un
   manteau chaud : les couches du dessous doivent suffire quand tu enlèves ta veste.
+- **Jamais deux vestes l'une sur l'autre** : un blazer ou une surchemise fine peut aller
+  sous un vrai manteau (manteau, caban, trench, parka, doudoune), jamais sous un blouson,
+  une veste en jean ou un coupe-vent. Une surchemise épaisse (chaleur 4 ou plus) est une
+  veste : elle se porte seule, avec au plus un pull dessous. Réglable sur sa fiche :
+  « Se met sous un manteau ».
 - **Conseils de mode intégrés** : les accords de couleurs reconnus (marine + camel,
   jean + blanc, olive + écru, noir + gris clair… et jamais marine + noir), le bon équilibre
   des coupes (haut net avec pantalon large, haut ample avec pantalon droit, jamais tout

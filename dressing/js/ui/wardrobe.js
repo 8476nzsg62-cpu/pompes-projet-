@@ -4,7 +4,7 @@ import { Icon } from './icons.js';
 import { OutfitBoard, toRecord, localTitle } from './outfit.js';
 import { useTodayContext } from './today.js';
 import { CATEGORIES, CAT, TYPES, typesOf, typeInfo, PATTERNS, MATERIALS, SEASONS, OCCASIONS, OCC, STYLES, FITS, materialWarmthDelta, suggestOccasions } from '../core/taxonomy.js';
-import { wearCountMap, lastWornMap, outfitsWithItem } from '../core/engine.js';
+import { wearCountMap, lastWornMap, outfitsWithItem, isMidOuter, canLayerUnder } from '../core/engine.js';
 import { colorInfo, colorsLabel } from '../core/colors.js';
 import { agoLabel, normalize, capitalize, formatPrice } from '../core/util.js';
 import * as store from '../core/store.js';
@@ -341,6 +341,7 @@ export function ItemSheet({ id, closing, itemId }) {
         ${attr('Taille', it.size)}
         ${attr('Prix', it.price ? formatPrice(it.price) : '')}
         ${attr('Pluie', it.rainOk ? 'Résiste à la pluie' : '')}
+        ${isMidOuter(it) ? attr('Se porte', canLayerUnder(it) ? 'Seule ou sous un manteau' : 'Comme une veste, rien par-dessus') : ''}
       </dl>
     </div>
     ${it.notes || it.care
@@ -433,10 +434,14 @@ export function ItemForm({ value: it, onChange }) {
     <${Field} label="Coup de cœur"><${Stars} value=${it.rating} onChange=${(v) => set({ rating: v })} /><//>
     <div class="group">
       <div class="cell no-icon"><span class="label">Résiste à la pluie</span><${Switch} checked=${it.rainOk} onChange=${(v) => set({ rainOk: v })} label="Résiste à la pluie" /></div>
+      ${isMidOuter(it) ? html`<div class="cell no-icon"><span class="label">Se met sous un manteau</span><${Switch} checked=${canLayerUnder(it)} onChange=${(v) => set({ underOk: v })} label="Se met sous un manteau" /></div>` : null}
       <label class="cell no-icon"><span class="label">Marque</span><input type="text" value=${it.brand} placeholder="—" onInput=${(e) => set({ brand: e.currentTarget.value })} /></label>
       <label class="cell no-icon"><span class="label">Taille</span><input type="text" value=${it.size} placeholder="—" onInput=${(e) => set({ size: e.currentTarget.value })} /></label>
       <label class="cell no-icon"><span class="label">Prix payé (€)</span><input type="number" inputmode="decimal" value=${it.price ?? ''} placeholder="—" onInput=${(e) => set({ price: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })} /></label>
     </div>
+    ${isMidOuter(it) ? html`<p class="footnote" style="margin:-6px 4px 0">${canLayerUnder(it)
+      ? 'Assez fine pour aller sous un manteau long. Jamais sous un blouson ou une veste en jean : ça ferait deux vestes.'
+      : 'Épaisse comme une veste : elle se porte seule, avec au plus un pull dessous, et jamais une autre veste par-dessus.'}</p>` : null}
     <${Field} label="Notes"><textarea class="textarea" placeholder="Ce qu'il faut savoir : elle gratte, taille petit, parfaite avec mon jean brut…" value=${it.notes} onInput=${(e) => set({ notes: e.currentTarget.value })}></textarea><//>
   </div>`;
 }

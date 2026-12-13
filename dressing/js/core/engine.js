@@ -37,9 +37,24 @@ export function warmthTarget(t) {
   return clamp((24 - t) * 0.34 + 1, 0.8, 12);
 }
 
-const MID_OUTER_SHAPES = ['blazer', 'overshirt'];
-/** Pièces portables en couche intermédiaire : pulls, mais aussi blazer ou surchemise sous un manteau. */
-export const isMidLayer = (it) => it.category === 'knit' || (it.category === 'outer' && MID_OUTER_SHAPES.includes(typeInfo(it.type, 'outer').shape));
+export const MID_OUTER_SHAPES = ['blazer', 'overshirt'];
+/** Blazer ou surchemise : une veste fine qui peut aussi se glisser sous un manteau. */
+export const isMidOuter = (it) => it?.category === 'outer' && MID_OUTER_SHAPES.includes(typeInfo(it.type, 'outer').shape);
+/**
+ * Se met sous un manteau ? Ton choix sur la fiche (underOk), sinon d'après la chaleur :
+ * une surchemise épaisse (chaleur 4 ou plus) est une vraie veste, jamais une couche du dessous.
+ */
+export const canLayerUnder = (it) => isMidOuter(it) && (it.underOk ?? wOf(it) <= 3);
+/** Pièces portables en couche intermédiaire : pulls, mais aussi blazer ou surchemise fine sous un manteau. */
+export const isMidLayer = (it) => it.category === 'knit' || canLayerUnder(it);
+const COVER_SHAPES = ['coat', 'parka', 'puffer'];
+const NO_COVER = /^(Doudoune légère|Coupe-vent)$/;
+/**
+ * Un blazer ou une surchemise sous ce vêtement, ça marche ? Seulement sous un vrai manteau
+ * (manteau, caban, trench, parka, doudoune) : sous un blouson, une veste en jean ou un
+ * coupe-vent, ça fait deux vestes l'une sur l'autre, et la surchemise dépasse en bas.
+ */
+export const coversMid = (outer) => !!outer && !isMidOuter(outer) && COVER_SHAPES.includes(shapeOf(outer)) && !NO_COVER.test(outer.type || '') && wOf(outer) >= 3;
 export const NEEDS_TOP_UNDER = ['cardigan', 'vest'];
 
 /** Réponses du questionnaire du profil (voir questions.js). */
@@ -412,8 +427,8 @@ function evaluate(c, ctx, P, scores, have, recentSets) {
     if (ks === 'turtleneck' && (ts === 'shirt' || ts === 'polo' || ts === 'turtleneck')) s -= 0.9;
     if ((ks === 'hoodie' || ks === 'sweater') && fOf(c.knit) <= 1 && ts === 'shirt' && fOf(c.top) >= 3) s -= 0.25;
     if (c.knit.category === 'outer') {
-      // blazer ou surchemise sous un manteau uniquement
-      if (!c.outer || isMidLayer(c.outer) || wOf(c.outer) < 3) s -= 2;
+      // blazer ou surchemise sous un vrai manteau uniquement
+      if (!coversMid(c.outer) || !canLayerUnder(c.knit)) s -= 3;
     }
   }
   // Nouveauté
@@ -499,7 +514,11 @@ function explain(o, ctx, P, lastWorn) {
     const t = Math.round(P.realT ?? P.t);
     let txt;
     if (P.veryCold) txt = `${t}° ressentis : superposition bien chaude`;
-    else if (P.cold) txt = `${t}° ressentis : couche chaude et manteau`;
+    else if (P.cold) {
+      const out = o.slots.outer;
+      const coat = out && COVER_SHAPES.includes(shapeOf(out)) && !NO_COVER.test(out.type || '');
+      txt = `${t}° ressentis : couche chaude${out ? (coat ? ' et manteau' : ' et veste chaude') : ''}`;
+    }
     else if (P.t <= 12) txt = `${t}° ressentis : une veste pour rester au chaud`;
     else if (P.t <= 17) txt = `${t}° ressentis : une couche légère suffit`;
     else if (P.t <= 23) txt = `${t}° : une tenue légère`;
@@ -641,6 +660,7 @@ export function recommend(ctx, { count = 3 } = {}) {
             for (const sh of shoes) {
               if (!top && !knit) continue;
               if (knit && outer && knit.id === outer.id) continue;
+              if (knit?.category === 'outer' && !coversMid(outer)) continue;
               push({ top, knit, bottom, outer, shoes: sh, dress: null });
             }
   }
@@ -652,6 +672,7 @@ export function recommend(ctx, { count = 3 } = {}) {
           for (const sh of shoes) {
             if (!dress) continue;
             if (knit && outer && knit.id === outer.id) continue;
+            if (knit?.category === 'outer' && !coversMid(outer)) continue;
             push({ dress, knit, outer, shoes: sh, top: null, bottom: null });
           }
   }

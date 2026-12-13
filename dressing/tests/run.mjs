@@ -442,5 +442,30 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Lien : site inconnu nommé d’après son adresse', L.linkInfo('www.exemple-boutique.fr/chemise-oxford-bleue')?.site === 'Exemple-boutique');
 }
 
+// Surchemise et blazer : sous un vrai manteau seulement
+{
+  const EN = await import(new URL('js/core/engine.js', here));
+  const mk = (id, type, warmth, extra = {}) => ({ id, name: type + ' ' + id, category: 'outer', type, warmth, formality: 3, colors: [{ name: 'Marine' }], seasons: [], occasions: [], styles: ['Casual'], status: 'active', ...extra });
+  check('Couches : surchemise fine → sous un manteau, épaisse → non', EN.canLayerUnder(mk('a', 'Surchemise', 2)) && !EN.canLayerUnder(mk('b', 'Surchemise', 4)) && EN.canLayerUnder(mk('c', 'Surchemise', 4, { underOk: true })) && !EN.canLayerUnder(mk('d', 'Surchemise', 2, { underOk: false })));
+  check('Couches : seul un vrai manteau couvre une surchemise', EN.coversMid(mk('m', 'Manteau', 4)) && EN.coversMid(mk('p', 'Parka', 5)) && !EN.coversMid(mk('h', 'Blouson', 3)) && !EN.coversMid(mk('j', 'Veste en jean', 3)) && !EN.coversMid(mk('l', 'Doudoune légère', 3)) && !EN.coversMid(mk('k', 'Coupe-vent', 4)) && !EN.coversMid(null));
+  const thick = { ...mk('thick', 'Surchemise', 4), name: 'Surchemise épaisse', seasons: ['automne', 'hiver'], occasions: ['casual', 'work'] };
+  const thin = { ...mk('thin', 'Surchemise', 2), name: 'Surchemise fine', colors: [{ name: 'Kaki' }], seasons: ['automne', 'hiver'], occasions: ['casual', 'work'] };
+  const harr = { ...mk('harr', 'Blouson', 3), name: 'Harrington', colors: [{ name: 'Beige' }], seasons: ['automne', 'hiver'], occasions: ['casual', 'work'] };
+  const pool = [...items.filter((i) => i.category !== 'outer' || i.type === 'Manteau'), thick, thin, harr];
+  let bad = 0, thickOut = 0, thinUnder = 0;
+  for (const preset of ['cool', 'cold', 'rain', 'mild']) for (const occasion of ['casual', 'work']) for (let k = 0; k < 4; k++) {
+    for (const o of recommend({ ...base, items: pool, date: `2026-12-${String(2 + k * 5).padStart(2, '0')}`, season: 'hiver', weather: manualWeather(preset), occasion }, { count: 3 })) {
+      const mid = o.slots.knit, out = o.slots.outer;
+      if (mid?.category === 'outer' && (!EN.coversMid(out) || mid.id === 'thick')) bad++;
+      if (out?.id === 'thick') thickOut++;
+      if (mid?.id === 'thin') thinUnder++;
+    }
+  }
+  check('Couches : jamais une veste par-dessus une surchemise épaisse ni sous un blouson', bad === 0, `${bad} tenue(s)`);
+  check('Couches : la surchemise épaisse sert de veste', thickOut > 0, `${thickOut}`);
+  const alts = EN.alternativesFor({ ...base, items: pool, weather: manualWeather('cold'), occasion: 'casual' }, { slots: { top: items.find((i) => i.category === 'top'), bottom: items.find((i) => i.category === 'bottom'), outer: harr, shoes: items.find((i) => i.category === 'shoes') } }, 'knit');
+  check('Couches : la surchemise épaisse n’est pas proposée comme pull', !alts.some((a) => a.item.id === 'thick'), alts.map((a) => a.item.name).join(', '));
+}
+
 console.log(failed ? `\n${failed} échec(s)` : '\nTout est bon.');
 process.exit(failed ? 1 : 0);
