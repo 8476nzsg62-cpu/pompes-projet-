@@ -6,8 +6,8 @@ import { recommend, alternativesFor, describeOutfit, lastWornMap, repeatBlocks, 
 import { heroOf, openDay } from './history.js';
 import { OCCASIONS, OCC, CAT, detectOccasions, dominantOccasion } from '../core/taxonomy.js';
 import { weatherAdvice, manualWeather, searchCity, geolocate, compactWeather, weatherFromRecord } from '../core/weather.js';
-import { bestSwap } from '../core/rating.js';
-import { rateRecord, recSlots, ensureWeather, RatingCard } from './rating.js';
+import { bestSwap, rateOutfit } from '../core/rating.js';
+import { rateRecord, recSlots, ensureWeather, RatingCard, NotePill, consFor } from './rating.js';
 import * as store from '../core/store.js';
 import { listen, voiceSupport } from '../core/voice.js';
 import { dayKey, addDays, formatLongDate, greeting, seasonOf, agoLabel, parseDayKey, debounce } from '../core/util.js';
@@ -116,6 +116,14 @@ export function Today() {
   // Une tenue choisie plus tôt qui reprend un vêtement d'hier (noté depuis) est écartée
   const blocks = useMemo(() => repeatBlocks(outfits, day.date, items), [outfits, day.date, items]);
   const main = useMemo(() => pickMain({ worn, day, recs, ctx, itemsById, blocks }), [worn, day.current, recs, ctx, itemsById, blocks]);
+  // Sa note, avec ses points faibles pour contrebalancer ce qui marche
+  const rating = useMemo(() => {
+    try {
+      return main ? rateOutfit({ ...ctx, future: !!weather?.forTomorrow, outfitId: worn?.id }, main.slots) : null;
+    } catch (_) {
+      return null;
+    }
+  }, [main, ctx, worn?.id]);
 
   const tomorrow = useMemo(() => {
     try {
@@ -269,6 +277,7 @@ export function Today() {
           : html`<${OutfitCard}
               main=${main}
               ctx=${ctx}
+              rating=${rating}
               worn=${worn}
               liked=${day.liked === main.key}
               onPiece=${onPiece}
@@ -310,8 +319,9 @@ export function WearTips({ tips, title = 'Comment la porter' }) {
   </div>`;
 }
 
-function OutfitCard({ main, ctx, worn, liked, onPiece, onWear, onUnwear, onLike, onAnother, onDislike }) {
+function OutfitCard({ main, ctx, rating, worn, liked, onPiece, onWear, onUnwear, onLike, onAnother, onDislike }) {
   const title = main.title || localTitle(main, ctx);
+  const cons = consFor(rating, main);
   return html`<article class="card outfit-card">
     <div class="outfit-top">
       <h2>${worn ? 'Ta tenue du jour · portée' : ctx.weather?.forTomorrow ? 'Ta tenue de demain' : 'Ta tenue du jour'}</h2>
@@ -319,10 +329,14 @@ function OutfitCard({ main, ctx, worn, liked, onPiece, onWear, onUnwear, onLike,
     </div>
     <${OutfitBoard} outfit=${main} onPiece=${onPiece} />
     ${worn ? null : html`<p class="caption center" style="margin:8px 0 0"><${Icon} name="shuffle" style="width:13px;height:13px;vertical-align:-2px" /> Touche une pièce pour l'échanger</p>`}
-    <h3 class="outfit-title">${title}</h3>
+    <div class="outfit-head">
+      <h3 class="outfit-title">${title}</h3>
+      <${NotePill} rating=${rating} />
+    </div>
     ${main.why ? html`<p class="outfit-why">${main.why}</p>` : null}
     <ul class="reasons">
-      ${(main.reasons || []).map((r) => html`<li><${Icon} name=${r.icon === 'occasion' ? 'checkCircle' : r.icon} />${r.text}</li>`)}
+      ${(main.reasons || []).slice(0, cons.length ? 4 : 5).map((r) => html`<li><${Icon} name=${r.icon === 'occasion' ? 'checkCircle' : r.icon} />${r.text}</li>`)}
+      ${cons.map((t) => html`<li class="con"><${Icon} name="info" />${t}</li>`)}
     </ul>
     <${WearTips} tips=${main.wear} />
     ${main.tip || main.tips?.length
