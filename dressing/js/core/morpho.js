@@ -197,6 +197,16 @@ export function garmentFit(item, body = {}, answers = {}) {
   return out;
 }
 
+/** Centimètres de trop à l'entrejambe par rapport à la bonne longueur pour sa coupe (null si inconnu). */
+export function inseamExcess(item, body = {}) {
+  const m = item?.measures || {};
+  const inseam = bodyValue(body, 'inseam');
+  if (item?.category !== 'bottom' || !m.inseam || !inseam || /short|bermuda/i.test(item.type || '')) return null;
+  const shape = m.opening ? (m.opening < 16.5 ? 'slim' : m.opening <= 20 ? 'straight' : 'wide') : /ajust|slim/i.test(item.fit || '') ? 'slim' : /ample|large|oversize/i.test(`${item.fit} ${item.type}`) ? 'wide' : 'straight';
+  const hi = shape === 'slim' ? 0 : shape === 'wide' ? 4 : 2;
+  return m.inseam - inseam.v - hi;
+}
+
 /** Pénalité légère pour le moteur : un vêtement trop court, trop long ou trop serré sort moins. */
 export function fitPenalty(item, body, answers) {
   if (!item?.measures || !body || !Object.keys(body).length) return 0;

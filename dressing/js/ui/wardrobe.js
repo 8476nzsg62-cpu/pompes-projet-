@@ -11,6 +11,7 @@ import * as store from '../core/store.js';
 import { rotateBlob, studioBlob, processPhoto } from '../core/image.js';
 import { isoBlobs, isoSpecFor, isoOutdated, ISO_VERSION } from '../core/iso.js';
 import { refMeshUpdate } from '../core/refs.js';
+import { hemLong, lowShoe } from '../core/hem.js';
 import { OnYouCard } from './morpho.js';
 
 const SORTS = [
@@ -403,6 +404,7 @@ function CellBtn({ icon, color, label, onClick, danger }) {
 /* ---------------- Formulaire ---------------- */
 
 export function ItemForm({ value: it, onChange }) {
+  const { profile } = useStore();
   const set = (patch) => {
     const next = { ...it, ...patch };
     // Occasions automatiques tant que l'utilisateur ne les a pas choisies lui-même
@@ -435,6 +437,8 @@ export function ItemForm({ value: it, onChange }) {
     <div class="group">
       <div class="cell no-icon"><span class="label">Résiste à la pluie</span><${Switch} checked=${it.rainOk} onChange=${(v) => set({ rainOk: v })} label="Résiste à la pluie" /></div>
       ${isMidOuter(it) ? html`<div class="cell no-icon"><span class="label">Se met sous un manteau</span><${Switch} checked=${canLayerUnder(it)} onChange=${(v) => set({ underOk: v })} label="Se met sous un manteau" /></div>` : null}
+      ${it.category === 'shoes' ? html`<div class="cell no-icon"><span class="label">Semelle basse</span><${Switch} checked=${lowShoe(it)} onChange=${(v) => set({ lowProfile: v })} label="Semelle basse" /></div>` : null}
+      ${it.category === 'bottom' && !/short|bermuda/i.test(it.type || '') ? html`<div class="cell no-icon"><span class="label">Un peu long</span><${Switch} checked=${hemLong(it, profile)} onChange=${(v) => set({ hemLong: v })} label="Un peu long" /></div>` : null}
       <label class="cell no-icon"><span class="label">Marque</span><input type="text" value=${it.brand} placeholder="—" onInput=${(e) => set({ brand: e.currentTarget.value })} /></label>
       <label class="cell no-icon"><span class="label">Taille</span><input type="text" value=${it.size} placeholder="—" onInput=${(e) => set({ size: e.currentTarget.value })} /></label>
       <label class="cell no-icon"><span class="label">Prix payé (€)</span><input type="number" inputmode="decimal" value=${it.price ?? ''} placeholder="—" onInput=${(e) => set({ price: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })} /></label>
@@ -442,6 +446,12 @@ export function ItemForm({ value: it, onChange }) {
     ${isMidOuter(it) ? html`<p class="footnote" style="margin:-6px 4px 0">${canLayerUnder(it)
       ? 'Assez fine pour aller sous un manteau long. Jamais sous un blouson ou une veste en jean : ça ferait deux vestes.'
       : 'Épaisse comme une veste : elle se porte seule, avec au plus un pull dessous, et jamais une autre veste par-dessus.'}</p>` : null}
+    ${it.category === 'shoes' ? html`<p class="footnote" style="margin:-6px 4px 0">${lowShoe(it)
+      ? 'Semelle fine : un pantalon un peu long traîne par terre avec. L’app ne les associe pas.'
+      : 'Active « Semelle basse » si tes pantalons un peu longs traînent par terre avec ces chaussures.'}</p>` : null}
+    ${it.category === 'bottom' && !/short|bermuda/i.test(it.type || '') ? html`<p class="footnote" style="margin:-6px 4px 0">${hemLong(it, profile)
+      ? 'Il traîne par terre avec des chaussures basses : l’app le met plutôt avec des paires plus hautes.'
+      : 'Active « Un peu long » s’il traîne par terre avec des chaussures basses.'}</p>` : null}
     <${Field} label="Notes"><textarea class="textarea" placeholder="Ce qu'il faut savoir : elle gratte, taille petit, parfaite avec mon jean brut…" value=${it.notes} onInput=${(e) => set({ notes: e.currentTarget.value })}></textarea><//>
   </div>`;
 }

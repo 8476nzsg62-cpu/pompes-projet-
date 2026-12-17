@@ -47,6 +47,12 @@ tes goûts. Elle apprend de chacun de tes choix.
   qui dépasse de 1 à 2 cm sous le pull ou rentrée avec un pantalon habillé, poignets qui
   dépassent d'1 cm, t-shirt qui ne doit pas se voir, boutons d'un polo, surchemise ouverte,
   revers du jean, ceinture assortie aux chaussures, chaussettes.
+- **Pantalon un peu long et chaussures basses** : un pantalon qui traîne par terre avec des
+  chaussures à semelle fine n'est plus proposé avec elles (il passe avec une paire plus
+  haute). Le pantalon est « un peu long » si tu l'as noté (« Un peu long » sur sa fiche, ou
+  dans ses notes) ou si ses mesures le montrent ; les chaussures sont « basses » si tu l'as
+  dit (« Semelle basse » sur leur fiche) ou si c'est un modèle connu à semelle fine (Nike
+  Killshot 2). S'il n'y a pas d'autre paire, la tenue conseille un revers de 3 à 4 cm.
 - **La tenue de demain** : en bas de l'écran du jour, un aperçu de la tenue de demain avec
   la météo de demain, sa note sur 10 et ses points forts. Touche-la pour le détail (pourquoi
   elle marche, comment la porter), une autre idée, ou « Je la garde pour demain » pour la retrouver telle
@@ -279,6 +285,7 @@ dressing/
 │   ├── iso.js        modèles 3D des vêtements (dessinés sur l'appareil)
 │   ├── shoes3d.js    modèles 3D des chaussures (forme, semelle, coutures, laçage)
 │   ├── wear.js       conseils pour porter la tenue · podium.js  pièces qui manquent
+│   ├── hem.js        pantalon un peu long et chaussures basses
 │   ├── widget.js     script du widget (Scriptable)
 │   ├── compose.js    mise en page d'une tenue sur un mannequin invisible, à l'échelle
 │   ├── image.js      détourage, cadrage, retouche, couleurs dominantes (sur l'appareil)

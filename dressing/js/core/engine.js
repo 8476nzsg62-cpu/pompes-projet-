@@ -8,6 +8,7 @@ import { styleAnalysis } from './style.js';
 import { rng, hashString, daysBetween, clamp, addDays } from './util.js';
 import { seasonOf, paletteFit, nearFace } from './colorimetry.js';
 import { fitPenalty } from './morpho.js';
+import { dragsOnFloor } from './hem.js';
 
 export const CORE_SLOTS = ['outer', 'knit', 'top', 'dress', 'bottom', 'shoes'];
 
@@ -451,6 +452,8 @@ function evaluate(c, ctx, P, scores, have, recentSets) {
       if (!coversMid(c.outer) || !canLayerUnder(c.knit)) s -= 3;
     }
   }
+  // Pantalon un peu long avec des chaussures basses : il traîne par terre (à éviter s'il y a mieux)
+  if (dragsOnFloor(c.bottom, c.shoes, ctx.prefs)) s -= 2;
   // Vestes : pas la même plus de 2 fois par semaine, et on fait tourner dès la 2e
   const ww = ctx.outerWeek || {};
   const cap = outerCap(ctx.prefs);
@@ -621,7 +624,7 @@ function buildOutfit(c, ev, ctx, P, scores, accessories, lastWorn) {
     key: ev.key,
   };
   Object.assign(o, explain(o, ctx, P, lastWorn));
-  o.wear = wearTips(o, P);
+  o.wear = wearTips(o, P, 4, ctx.prefs);
   return o;
 }
 
