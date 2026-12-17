@@ -206,7 +206,7 @@ const fmtDay = (d) => d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'num
  * Dessine la tenue dans une image (par défaut 1080 × 1350, format portrait des notifications).
  * opts = { date: Date, weather: { temp, label } | null, title }
  */
-export async function renderOutfitImage(o, { width = 1080, height = 1350, date = new Date(), weather = null, title = '' } = {}) {
+export async function renderOutfitImage(o, { width = 1080, height = 1350, date = new Date(), weather = null, title = '', header = true, bg: bgColors = ['#fbfbfd', '#eeeef2'] } = {}) {
   const items = outfitItems(o);
   const srcs = new Map(items.map((it) => [it.id, artSource(it, { full: true })]));
   await Promise.all([...srcs.values()].map(measureSource));
@@ -225,10 +225,25 @@ export async function renderOutfitImage(o, { width = 1080, height = 1350, date =
   const g = c.getContext('2d');
   // fond clair et doux, comme la carte de l'app
   const bg = g.createLinearGradient(0, 0, 0, height);
-  bg.addColorStop(0, '#fbfbfd');
-  bg.addColorStop(1, '#eeeef2');
+  bg.addColorStop(0, bgColors[0]);
+  bg.addColorStop(1, bgColors[1]);
   g.fillStyle = bg;
   g.fillRect(0, 0, width, height);
+  if (!header) {
+    // version widget : seulement les pièces, sur un fond uni
+    const placed = fitComposition(comp, width, height, { pad: 0.07 });
+    for (const p of [...placed].sort((a, b) => a.z - b.z)) {
+      const img = imgs.get(p.item.id);
+      if (!img) continue;
+      g.save();
+      g.shadowColor = 'rgba(30, 30, 50, 0.14)';
+      g.shadowBlur = width * 0.022;
+      g.shadowOffsetY = width * 0.01;
+      g.drawImage(img, p.left, p.top, p.width, p.height);
+      g.restore();
+    }
+    return c;
+  }
   const glow = g.createRadialGradient(width * 0.3, height * 0.12, 0, width * 0.3, height * 0.12, width * 0.9);
   glow.addColorStop(0, 'rgba(255,255,255,0.9)');
   glow.addColorStop(1, 'rgba(255,255,255,0)');

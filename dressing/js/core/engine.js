@@ -1,6 +1,7 @@
 // Le « cerveau » local : propose des tenues selon la météo, l'occasion, tes goûts et ce que tu as porté.
 // Il fonctionne sans IA ni connexion. Quand l'IA est activée, il lui fournit aussi des pistes.
 
+import { wearTips } from './wear.js';
 import { typeInfo, OCC, fearsRain } from './taxonomy.js';
 import { harmony, harmonyFromInfos, colorInfo } from './colors.js';
 import { styleAnalysis } from './style.js';
@@ -128,6 +129,25 @@ export function repeatBlocks(history, date, items) {
   }
   return out;
 }
+
+/** Une même veste (ou manteau) : pas plus de 2 fois sur 7 jours glissants. */
+export const OUTER_PER_WEEK = 2;
+export const outerCap = (prefs) => prefs?.outerPerWeek || OUTER_PER_WEEK;
+
+/** Nombre de ports de chaque veste ou manteau sur les 6 jours qui précèdent la date. */
+export function weekWearMap(history, date, items) {
+  const map = {};
+  if (!date) return map;
+  const byId = Array.isArray(items) ? Object.fromEntries(items.map((i) => [i.id, i])) : items || {};
+  const from = addDays(date, -6);
+  for (const o of history || []) {
+    if (o.status !== 'worn' || !o.date || o.date < from || o.date >= date) continue;
+    for (const id of new Set(o.ids || [])) if (byId[id]?.category === 'outer') map[id] = (map[id] || 0) + 1;
+  }
+  return map;
+}
+
+const withWeek = (ctx) => (ctx.outerWeek ? ctx : { ...ctx, outerWeek: weekWearMap(ctx.history, ctx.date, ctx.items) });
 
 /** Libellé court d'un blocage (la pièce) : « Portée hier », « Portée la veille », « Portée le lendemain ». */
 export function blockLabel(kind, isToday = true) {
@@ -431,6 +451,15 @@ function evaluate(c, ctx, P, scores, have, recentSets) {
       if (!coversMid(c.outer) || !canLayerUnder(c.knit)) s -= 3;
     }
   }
+  // Vestes : pas la même plus de 2 fois par semaine, et on fait tourner dès la 2e
+  const ww = ctx.outerWeek || {};
+  const cap = outerCap(ctx.prefs);
+  for (const o of [c.outer, c.knit?.category === 'outer' ? c.knit : null]) {
+    if (!o) continue;
+    const n = ww[o.id] || 0;
+    if (n >= cap) s -= 2.6;
+    else if (n === cap - 1) s -= 0.25;
+  }
   // Nouveauté
   const key = [...ids].sort().join(',');
   for (const r of recentSets) {
@@ -551,6 +580,11 @@ function explain(o, ctx, P, lastWorn) {
     if (!ctx.forcedRepeat?.includes(it.id)) continue;
     tips.push(`${it.name} était déjà dans ta tenue d'hier : tu n'as pas d'autre ${FORCED_WORD[it.category] || 'pièce'} disponible aujourd'hui.`);
   }
+  const cap = outerCap(ctx.prefs);
+  for (const it of o.items) {
+    if (it.category !== 'outer' || (ctx.outerWeek?.[it.id] || 0) < cap) continue;
+    tips.push(`${it.name} : déjà ${ctx.outerWeek[it.id]} fois cette semaine, mais aucune autre veste ne convient aussi bien aujourd'hui.`);
+  }
   if (o.pairAff > 0.35) reasons.push({ icon: 'heart', text: 'Une association que tu as déjà aimée' });
   const core = o.items.filter((it) => ['top', 'knit', 'bottom', 'dress', 'outer'].includes(it.category));
   const hasHistory = (ctx.history || []).some((h) => h.status === 'worn');
@@ -587,6 +621,7 @@ function buildOutfit(c, ev, ctx, P, scores, accessories, lastWorn) {
     key: ev.key,
   };
   Object.assign(o, explain(o, ctx, P, lastWorn));
+  o.wear = wearTips(o, P);
   return o;
 }
 
@@ -595,6 +630,7 @@ function buildOutfit(c, ev, ctx, P, scores, accessories, lastWorn) {
  * ctx : { date, weather, occasion, season, items, history, memory, prefs, lock, exclude, avoidKeys, variant }
  */
 export function recommend(ctx, { count = 3 } = {}) {
+  ctx = withWeek(ctx);
   const P = weatherPlan(ctx.weather, ctx.prefs);
   const exclude = new Set(ctx.exclude || []);
   const available = (ctx.items || []).filter((i) => (i.status || 'active') === 'active' && !exclude.has(i.id));
@@ -711,6 +747,7 @@ export function recommend(ctx, { count = 3 } = {}) {
 
 /** Pièces de remplacement pour une case de la tenue, de la plus adaptée à la moins adaptée. */
 export function alternativesFor(ctx, outfit, slot) {
+  ctx = withWeek(ctx);
   const P = weatherPlan(ctx.weather, ctx.prefs);
   const blocks = repeatBlocks(ctx.history, ctx.date, ctx.items);
   const pool = (ctx.items || []).filter((i) => (i.status || 'active') === 'active');
@@ -736,7 +773,8 @@ export function alternativesFor(ctx, outfit, slot) {
     c.byId = {};
     for (const k of CORE_SLOTS) if (c[k]) c.byId[c[k].id] = k;
     const ev = evaluate(c, ctx, P, scores, have, []);
-    return { item: it, score: ev.score, blocked: blocks.get(it.id) || null };
+    const week = it.category === 'outer' ? ctx.outerWeek[it.id] || 0 : 0;
+    return { item: it, score: ev.score, blocked: blocks.get(it.id) || null, week: week >= outerCap(ctx.prefs) ? week : 0 };
   });
   // Les pièces portées la veille passent en dernier : elles ne sont pas sélectionnables
   return res.sort((a, b) => !!a.blocked - !!b.blocked || b.score - a.score);
@@ -744,6 +782,7 @@ export function alternativesFor(ctx, outfit, slot) {
 
 /** Recalcule l'explication et la note d'une tenue modifiée à la main. */
 export function describeOutfit(ctx, slots, accessories) {
+  ctx = withWeek(ctx);
   const P = weatherPlan(ctx.weather, ctx.prefs);
   const pool = (ctx.items || []).filter((i) => (i.status || 'active') === 'active');
   const lastWorn = lastWornMap(ctx.history);

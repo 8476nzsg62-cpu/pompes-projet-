@@ -31,7 +31,10 @@ const lum = (hex) => {
 };
 
 /** Version du rendu : les modèles plus anciens sont recréés automatiquement. */
-export const ISO_VERSION = 4;
+export const ISO_VERSION = 5;
+
+/** Modèles 3D de chaussures (refaits entièrement en v5). */
+const SHOE_MODELS = new Set(['sneaker', 'runner', 'loafer', 'derby', 'oxford', 'boot', 'chelsea', 'espadrille']);
 
 /** Le modèle enregistré d'une pièce date-t-il d'un rendu plus ancien qui a changé pour elle ? */
 export function isoOutdated(item) {
@@ -41,8 +44,11 @@ export function isoOutdated(item) {
   const sp = isoSpecFor(item);
   // v3 : nouvelle capuche
   if (v < 3 && sp?.collar === 'hood') return true;
-  // v4 : baskets plus détaillées (languette, laçage croisé) ; manteaux et coupe-vent bien distincts
-  return sp?.kind === 'mesh' ? sp.model === 'sneaker' || sp.model === 'runner' : !!TYPE_LOOK[item?.type];
+  // v5 : toutes les chaussures refaites (forme, semelle, coutures, laçage, matières)
+  if (sp?.kind === 'mesh' && SHOE_MODELS.has(sp.model)) return true;
+  if (v >= 4) return false;
+  // v4 : manteaux et coupe-vent bien distincts
+  return sp?.kind !== 'mesh' && !!TYPE_LOOK[item?.type];
 }
 
 /* ---------------- Spécification ---------------- */

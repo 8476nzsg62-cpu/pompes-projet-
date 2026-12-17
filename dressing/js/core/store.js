@@ -10,7 +10,7 @@ import { withOccasions, OCC_V } from './taxonomy.js';
 export const DEFAULT_SETTINGS = {
   location: null, // { name, region, lat, lon, auto }
   wakeTime: '07:30',
-  notifier: { url: '', ownerKey: '', enabled: false, ical: '', useAlarm: false, imageMode: false },
+  notifier: { url: '', ownerKey: '', enabled: false, ical: '', useAlarm: false, imageMode: false, widget: false },
   voice: { speak: true, voiceURI: '', rate: 1 },
   cutout: 'local', // 'local' (gratuit, hors ligne) | 'ai' (modèle de détourage téléchargé) | 'none'
   visual: '3d', // affichage des pièces : '3d' (modèle 3D quand il existe) | 'photo'
@@ -58,7 +58,7 @@ const state = {
 /** Nouvelle journée : reprend la tenue préparée la veille (celle de la notification), s'il y en a une. */
 function dayWithPlan(date) {
   const plan = state.plans[date];
-  return plan ? { ...freshDay(date), current: { ...plan, source: plan.source || 'engine' } } : freshDay(date);
+  return plan?.ids?.length ? { ...freshDay(date), current: { ...plan, source: plan.source || 'engine' } } : freshDay(date);
 }
 
 const subs = new Set();

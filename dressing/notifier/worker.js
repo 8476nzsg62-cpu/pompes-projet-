@@ -3,6 +3,8 @@
 // • Relaie ton agenda iCal (lu par l'app pour deviner l'occasion du jour).
 // • Garde l'image de ta tenue du jour (envoyée par l'app) pour une notification Raccourcis
 //   avec l'image : /outfit.jpg?k=<clé> (et le texte : /outfit.txt?k=<clé>).
+// • Sert la prochaine tenue à porter au widget de l'écran d'accueil (app gratuite Scriptable) :
+//   /next.json?k=<clé> et /widget.jpg?k=<clé>&date=AAAA-MM-JJ.
 // Un seul appareil peut s'y abonner : il est protégé par une clé générée par l'app.
 // Aucune dépendance : chiffrement Web Push (RFC 8291) et signature VAPID (RFC 8292) avec WebCrypto.
 
@@ -168,7 +170,7 @@ function localNow(tz) {
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'content-type, x-owner-key, x-outfit-text',
+  'Access-Control-Allow-Headers': 'content-type, x-owner-key, x-outfit-text, x-outfit-meta',
   'Access-Control-Max-Age': '86400',
 };
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...CORS, 'content-type': 'application/json' } });
@@ -223,7 +225,10 @@ async function saveOutfitImage(env, request, url) {
   const head = new Uint8Array(body.slice(0, 3));
   if (head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) return json({ error: 'JPEG attendu' }, 415);
   const opts = date === 'fallback' ? {} : { expirationTtl: IMG_TTL };
-  await env.DRESSING.put(`img:${date}`, body, opts);
+  // kind=w : la version carrée, sans en-tête, pour le widget
+  const widget = url.searchParams.get('kind') === 'w';
+  await env.DRESSING.put(`${widget ? 'imgw' : 'img'}:${date}`, body, opts);
+  if (widget) return json({ ok: true, date, bytes: body.byteLength, kind: 'w' });
   let text = '';
   try {
     text = decodeURIComponent(request.headers.get('x-outfit-text') || '').slice(0, 300);
@@ -233,8 +238,73 @@ async function saveOutfitImage(env, request, url) {
   if (date !== 'fallback') {
     if (text) await env.DRESSING.put(`txt:${date}`, text, opts);
     else await env.DRESSING.delete(`txt:${date}`);
+    const meta = cleanMeta(request.headers.get('x-outfit-meta'));
+    if (meta) await env.DRESSING.put(`meta:${date}`, JSON.stringify(meta), opts);
   }
   return json({ ok: true, date, bytes: body.byteLength });
+}
+
+/** Résumé de la tenue envoyé par l'app (titre, note, météo, conseils) : seulement les champs attendus. */
+export function cleanMeta(raw) {
+  if (!raw) return null;
+  let m;
+  try {
+    m = JSON.parse(decodeURIComponent(raw));
+  } catch (_) {
+    return null;
+  }
+  if (!m || typeof m !== 'object') return null;
+  const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  return {
+    title: str(m.title, 80),
+    note: num(m.note),
+    verdict: str(m.verdict, 40),
+    occasion: str(m.occasion, 40),
+    temp: num(m.temp),
+    min: num(m.min),
+    max: num(m.max),
+    sky: str(m.sky, 16),
+    wx: str(m.wx, 40),
+    worn: !!m.worn,
+    pieces: Array.isArray(m.pieces) ? m.pieces.slice(0, 8).map((x) => str(x, 60)).filter(Boolean) : [],
+    tips: Array.isArray(m.tips) ? m.tips.slice(0, 3).map((x) => str(x, 160)).filter(Boolean) : [],
+  };
+}
+
+/**
+ * La prochaine tenue à porter : celle du jour, sauf si elle est déjà portée ou s'il est
+ * plus de 19 h (on montre alors celle de demain, si l'app l'a préparée).
+ */
+export async function nextOutfit(env, state) {
+  const now = localNow(state.tz);
+  const today = now.date;
+  const tomorrow = addDays(today, 1);
+  const read = async (d) => {
+    const raw = await env.DRESSING.get(`meta:${d}`);
+    try {
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  };
+  const mt = await read(today);
+  const mm = await read(tomorrow);
+  const late = now.minutes >= 19 * 60;
+  const useTomorrow = mm && (late || mt?.worn || !mt);
+  const date = useTomorrow ? tomorrow : today;
+  const meta = useTomorrow ? mm : mt;
+  const hasW = !!(await env.DRESSING.get(`imgw:${date}`, 'arrayBuffer'));
+  return {
+    ok: true,
+    date,
+    when: date === today ? 'today' : 'tomorrow',
+    ...(meta || { title: '', pieces: [], tips: [] }),
+    ready: !!meta,
+    image: hasW ? `/widget.jpg?date=${date}` : null,
+    appUrl: state.appUrl || '',
+    name: state.name || '',
+  };
 }
 
 async function loadState(env) {
@@ -279,6 +349,18 @@ export default {
       return outfitResponse(env, state, url);
     }
 
+    // Pour le widget (Scriptable) : la prochaine tenue à porter et son image carrée
+    if (pathname === '/next.json' || pathname === '/widget.jpg') {
+      const url = new URL(request.url);
+      if (!(await keyOk(state, url.searchParams.get('k') || ''))) return json({ error: 'Non autorisé' }, 403);
+      const noStore = { ...CORS, 'cache-control': 'no-store' };
+      if (pathname === '/next.json') return new Response(JSON.stringify(await nextOutfit(env, state)), { headers: { ...noStore, 'content-type': 'application/json' } });
+      const date = DATE_RE.test(url.searchParams.get('date') || '') ? url.searchParams.get('date') : localNow(state.tz).date;
+      const img = await env.DRESSING.get(`imgw:${date}`, 'arrayBuffer');
+      if (!img) return new Response('Pas encore d’image', { status: 404, headers: noStore });
+      return new Response(img, { headers: { ...noStore, 'content-type': 'image/jpeg' } });
+    }
+
     if (pathname === '/subscribe' && request.method === 'POST') {
       const key = request.headers.get('x-owner-key') || '';
       if (key.length < 16) return json({ error: 'Clé manquante' }, 400);
@@ -299,7 +381,7 @@ export default {
       return json({ ok: true });
     }
     if (pathname === '/status') {
-      return json({ ok: true, wakeTime: state.wakeTime, tz: state.tz, hasSubscription: !!state.subscription, lastSent: state.lastSent || null, features: ['image'] });
+      return json({ ok: true, wakeTime: state.wakeTime, tz: state.tz, hasSubscription: !!state.subscription, lastSent: state.lastSent || null, features: ['image', 'widget'] });
     }
     if (pathname === '/outfit-image' && request.method === 'POST') return saveOutfitImage(env, request, new URL(request.url));
     if (pathname === '/test' && request.method === 'POST') {

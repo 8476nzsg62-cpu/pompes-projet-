@@ -16,7 +16,7 @@ const fOf = (it) => it.formality ?? typeInfo(it.type, it.category).formality ?? 
  * g : genre du nom (m/f), pl : pluriel, fixed : la couleur est déjà dans le titre.
  * match : reconnaît la même pièce dans ton dressing par son nom.
  */
-const CATALOG = [
+export const CATALOG = [
   // Hauts
   { key: 'tee', type: 'T-shirt', title: 'Un t-shirt épais', g: 'm', colors: ['Blanc', 'Écru', 'Gris', 'Marine', 'Noir', 'Kaki', 'Olive'], styles: ['Minimaliste', 'Casual', 'Streetwear', 'Workwear'], season: 'all', why: 'Un coton lourd tombe mieux et vieillit bien : la base de beaucoup de tenues.', query: 't-shirt coton épais' },
   { key: 'longsleeve', type: 'T-shirt manches longues', title: 'Un t-shirt manches longues', g: 'm', colors: ['Écru', 'Gris', 'Marine', 'Blanc', 'Olive'], styles: ['Casual', 'Minimaliste', 'Workwear', 'Streetwear'], season: 'mid', why: 'Seul ou sous une surchemise, il fait la transition entre deux saisons.', query: 't-shirt manches longues coton épais' },
@@ -76,7 +76,7 @@ const CATALOG = [
   { key: 'watch', type: 'Montre', title: 'Une montre', g: 'f', colors: ['Argenté', 'Doré'], styles: ['Classique', 'Minimaliste', 'Chic'], season: 'all', why: 'Une montre simple sur bracelet cuir ou acier : la finition d’une tenue.', query: 'montre minimaliste' },
 ];
 
-const CATS = Object.fromEntries(CATALOG.map((e) => [e.key, TYPES[e.type]?.cat || 'top']));
+export const CATS = Object.fromEntries(CATALOG.map((e) => [e.key, TYPES[e.type]?.cat || 'top']));
 
 /* -------- Accord des couleurs en français -------- */
 
@@ -168,7 +168,42 @@ function context(items, prefs, { memory = {}, history = [], wishlist = [], gaps 
     gapTypes: new Set((gaps || []).filter((g) => !String(g.id).startsWith('orphan-')).map((g) => g.type)),
     palette: seasonOf(prefs),
     body: prefs.body || {},
+    podium: podiumTaste(prefs),
   };
+}
+
+/**
+ * Ce que tes notes du podium disent de tes goûts : la note de chaque sorte de pièce, et une
+ * tendance par catégorie et par style (de -1 à 1), pour orienter les pièces que tu n'as pas notées.
+ */
+export function podiumTaste(prefs = {}) {
+  const ratings = prefs.podium?.ratings || {};
+  const cat = {}, style = {}, n = {}, ns = {};
+  for (const [kind, r] of Object.entries(ratings)) {
+    const e = CATALOG.find((x) => x.key === kind);
+    if (!e || !r) continue;
+    const v = (r - 3) / 2;
+    const c = CATS[kind];
+    cat[c] = (cat[c] || 0) + v;
+    n[c] = (n[c] || 0) + 1;
+    for (const st of e.styles) {
+      style[st] = (style[st] || 0) + v;
+      ns[st] = (ns[st] || 0) + 1;
+    }
+  }
+  for (const c in cat) cat[c] /= n[c] + 1;
+  for (const st in style) style[st] /= ns[st] + 1;
+  return { ratings, cat, style };
+}
+
+/** Effet de tes notes sur une sorte de pièce : multiplicateur (0 = écartée). */
+export function tasteFactor(taste, kind) {
+  const r = taste.ratings[kind];
+  if (r) return [0, 0, 0.55, 0.9, 1.15, 1.3][r];
+  const e = CATALOG.find((x) => x.key === kind);
+  if (!e) return 1;
+  const st = e.styles.reduce((a, x) => a + (taste.style[x] || 0), 0) / e.styles.length;
+  return Math.max(0.7, Math.min(1.25, 1 + 0.18 * (taste.cat[CATS[kind]] || 0) + 0.2 * st));
 }
 
 /** Une pièce de cette sorte et de cette couleur est-elle déjà dans ton dressing ? */
@@ -205,6 +240,8 @@ function scoreIdea(ctx, e, colorName, cat) {
   const seasonHit = pf > 0 && ctx.palette.best.includes(colorName);
   const own = ownership(ctx, e, color, cat);
   if (own.close) return null; // tu l'as déjà
+  const taste = tasteFactor(ctx.podium, e.key);
+  if (taste === 0) return null; // noté 1 sur 5 dans le podium : plus proposé
   if (ctx.wishes.has(`${e.type}|${colorName}`)) return null; // déjà dans tes envies
 
   // Va avec combien de tes pièces ?
@@ -258,7 +295,9 @@ function scoreIdea(ctx, e, colorName, cat) {
   else if (seasonFit <= 0.3) bonus -= 0.07;
   let score = 0.3 * complement + 0.12 * typeNovelty + 0.12 * colorNovelty + 0.06 * catNeed + 0.16 * style + 0.1 * colorPref + 0.09 * seasonFit + 0.05 * formFit + bonus;
   if (cat === 'accessory') score *= 0.85;
-  return { score, color, good, bests, brightens, styleHit, liked: ctx.likedColors.has(colorName) || memC >= 3, f, seasonHit, season: ctx.palette?.name, morphWhy: morph.bonus > 0 ? morph.why : '' };
+  // Tes notes du podium orientent aussi les idées
+  score *= 0.75 + 0.25 * taste;
+  return { score, same: own.same, color, good, bests, brightens, styleHit, liked: ctx.likedColors.has(colorName) || memC >= 3, f, seasonHit, season: ctx.palette?.name, morphWhy: morph.bonus > 0 ? morph.why : '' };
 }
 
 /** Les raisons propres à toi, sans répéter la même phrase ni la même pièce d'une carte à l'autre (used). */
