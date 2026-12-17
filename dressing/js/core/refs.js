@@ -97,6 +97,7 @@ const CATALOG = [
   { brand: 'Nike', model: 'Blazer Low', formality: 2, m: /\bblazer (low|77)\b/, type: 'Baskets', material: 'Cuir', styles: ['Casual', 'Vintage'], color: 'Blanc', mesh: { model: 'sneaker', soleH: 0.06, accent: 'swoosh' } },
   {
     brand: 'Adidas', model: 'Gazelle', formality: 2, m: /\bgazelle\b/, type: 'Baskets', material: 'Daim', styles: ['Casual', 'Vintage'], color: 'Gris',
+    low: true,
     rev: 2,
     mesh: { model: 'sneaker', soleH: 0.048, base: '#2f3235', accent: 'stripes', serrated: true, accentColor: '#f7f6f2', laces: '#1f2023', sole: '#d9d8d4', lining: '#f3f2ee', collar: '#f3f2ee', tongue: '#f1f0ec', heelTab: '#f6f5f1', text: [{ t: 'GAZELLE', at: [[0.262, 0.52], [0.418, 0.575]], h: 0.0125, color: '#d9b45c', metal: true, spacing: 0.04 }] },
     // autres coloris : lacets blancs
@@ -140,7 +141,7 @@ const TYPE_WORDS = [
   [/\b(sneakers? blanches?)\b/, 'Sneakers blanches'], [/\b(baskets?|sneakers?|tennis)\b/, 'Baskets'], [/\brunning\b/, 'Running'],
   [/\bderbys?|derbies\b/, 'Derbies'], [/\brichelieus?\b/, 'Richelieus'], [/\bmocassins?|loafers?\b/, 'Mocassins'],
   [/\bchelsea\b/, 'Chelsea boots'], [/\bbottines?\b/, 'Bottines'], [/\bboots?\b/, 'Boots'], [/\bsandales?\b/, 'Sandales'],
-  [/\bclaquettes?\b/, 'Claquettes'], [/\bespadrilles?\b/, 'Espadrilles'],
+  [/\bclaquettes?\b/, 'Claquettes'], [/\bespadrilles?\b/, 'Espadrilles'], [/\b(t ?shirts?|tee ?shirts?|tees?)\b/, 'T-shirt'],
 ];
 
 const SHOE_ADJ = {
@@ -148,6 +149,9 @@ const SHOE_ADJ = {
   Rose: 'roses', Jaune: 'jaunes', Violet: 'violettes', Argenté: 'argentées', Doré: 'dorées', 'Bleu clair': 'bleu ciel',
 };
 const adjPlural = (name) => SHOE_ADJ[name] || name.toLowerCase();
+// accord au féminin singulier (« Chemise blanche », « Veste grise »)
+const FEM_ADJ = { Blanc: 'blanche', Gris: 'grise', Noir: 'noire', Bleu: 'bleue', Vert: 'verte', Violet: 'violette', Argenté: 'argentée', Doré: 'dorée', 'Gris clair': 'gris clair' };
+const FEMININE = /^(Chemise|Veste|Surchemise|Doudoune|Parka|Polaire|Marinière|Casquette|Écharpe|Ceinture|Montre|Cravate|Chemisette|Jupe|Robe|Combinaison|Chemise en lin|Chemise en jean|Veste en jean|Veste en cuir|Veste de costume|Doudoune légère|Doudoune sans manches|Chaîne|Bague|Gourmette|Chevalière|Sacoche|Besace)\b/;
 
 const colorObj = (name) => {
   const c = colorByName(name);
@@ -156,11 +160,19 @@ const colorObj = (name) => {
 const hexOf = (name) => colorObj(name)?.hex || null;
 
 /** Sépare une liste de références : virgules, points-virgules, retours à la ligne, « + ». */
+const COUNT_WORDS = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6 };
+
 export function splitRefs(text) {
-  return (text || '')
-    .split(/[\n;,+]|\s\/\s/)
-    .map((s) => s.trim())
-    .filter((s) => s.length >= 3);
+  const out = [];
+  for (const s of (text || '').split(/[\n;,+]|\s\/\s|\s+et\s+(?=(?:\d{1,2}|un|une|deux|trois|quatre|cinq|six)\s)/i)) {
+    const t = s.trim();
+    // « 2 t-shirts blancs Uniqlo » : autant de fiches que de pièces
+    const m = t.match(/^(\d{1,2}|un|une|deux|trois|quatre|cinq|six)\s+(.{3,})$/i);
+    const n = m ? Math.min(6, Number(m[1]) || COUNT_WORDS[m[1].toLowerCase()] || 1) : 1;
+    const ref = m ? m[2].trim() : t;
+    if (ref.length >= 3) for (let i = 0; i < Math.max(1, n); i++) out.push(ref);
+  }
+  return out;
 }
 
 /** Prépare une fiche à partir d'une référence écrite. Renvoie null si rien n'est reconnu. */
@@ -171,7 +183,7 @@ export function parseRef(text) {
   const ref = CATALOG.find((r) => r.m.test(t));
   const brand = ref?.brand || BRANDS.find((b) => new RegExp(`\\b${normalize(b).replace(/[.&']/g, '.?')}\\b`).test(t)) || '';
   let type = ref?.type || TYPE_WORDS.find(([re]) => re.test(t))?.[1] || '';
-  if (!type) type = Object.keys(TYPES).sort((a, b) => b.length - a.length).find((ty) => t.includes(' ' + normalize(ty))) || '';
+  if (!type) type = Object.keys(TYPES).sort((a, b) => b.length - a.length).find((ty) => t.includes(' ' + normalize(ty).replace(/[^a-z0-9& ]/g, ' ').replace(/\s+/g, ' '))) || '';
   if (!type && brand && /\b(nike|adidas|new balance|asics|veja|puma|reebok|vans|converse|salomon|hoka|autry)\b/i.test(normalize(brand))) type = 'Baskets';
   if (!type) return { raw, ok: false };
 
@@ -196,7 +208,7 @@ export function parseRef(text) {
   let name;
   if (ref) name = `${ref.brand} ${ref.model}${way && !main[0] ? ' ' + way[1] : mainName ? ' ' + adjPlural(mainName) : ''}`;
   else if (isShoe) name = `${type}${mainName ? ' ' + adjPlural(mainName) : ''}${material ? ' en ' + material.toLowerCase() : ''}${brand ? ' ' + brand : ''}`;
-  else name = `${type}${mainName ? ' ' + mainName.toLowerCase() : ''}${brand ? ' ' + brand : ''}`;
+  else name = `${type}${mainName ? ' ' + (FEMININE.test(type) ? FEM_ADJ[mainName] || mainName.toLowerCase() : mainName.toLowerCase()) : ''}${brand ? ' ' + brand : ''}`;
 
   const item = {
     name,

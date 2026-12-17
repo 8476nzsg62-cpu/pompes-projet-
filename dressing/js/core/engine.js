@@ -5,7 +5,7 @@ import { wearTips } from './wear.js';
 import { typeInfo, OCC, fearsRain } from './taxonomy.js';
 import { harmony, harmonyFromInfos, colorInfo } from './colors.js';
 import { styleAnalysis } from './style.js';
-import { rng, hashString, daysBetween, clamp, addDays } from './util.js';
+import { rng, hashString, daysBetween, clamp, addDays, dayKey } from './util.js';
 import { seasonOf, paletteFit, nearFace } from './colorimetry.js';
 import { fitPenalty } from './morpho.js';
 import { dragsOnFloor } from './hem.js';
@@ -146,6 +146,28 @@ export function weekWearMap(history, date, items) {
     for (const id of new Set(o.ids || [])) if (byId[id]?.category === 'outer') map[id] = (map[id] || 0) + 1;
   }
   return map;
+}
+
+/**
+ * Lessive des blancs : chaque vêtement blanc (haut, pull, bas, robe) ne revient qu'une fois par
+ * semaine, le temps d'une machine de blanc. Rien n'est affiché : la pièce n'est simplement pas proposée.
+ */
+export const WHITE_WASH_DAYS = 7;
+const WASH_CATS = new Set(['top', 'knit', 'bottom', 'dress']);
+export const isWhiteWash = (it) => !!it && WASH_CATS.has(it.category) && ciOf(it)?.name === 'Blanc';
+
+/** Vêtements blancs encore au sale à cette date : portés moins de 7 jours avant (ou après, pour un jour passé). */
+export function laundryBlocks(history, date, items, prefs) {
+  const out = new Set();
+  const days = prefs?.whiteWashDays ?? WHITE_WASH_DAYS;
+  if (!date || !days) return out;
+  const byId = Array.isArray(items) ? Object.fromEntries(items.map((i) => [i.id, i])) : items || {};
+  for (const o of history || []) {
+    if (o.status !== 'worn' || !o.date || o.date === date) continue;
+    if (Math.abs(daysBetween(o.date, date)) >= days) continue;
+    for (const id of o.ids || []) if (isWhiteWash(byId[id])) out.add(id);
+  }
+  return out;
 }
 
 const withWeek = (ctx) => (ctx.outerWeek ? ctx : { ...ctx, outerWeek: weekWearMap(ctx.history, ctx.date, ctx.items) });
@@ -640,10 +662,13 @@ export function recommend(ctx, { count = 3 } = {}) {
   // Jamais le même vêtement deux jours de suite (vestes, chaussures et accessoires exceptés).
   // Seule exception : quand c'est ta seule pièce possible (un seul pantalon, par exemple).
   const blocks = ctx.allowRepeat ? new Map() : repeatBlocks(ctx.history, ctx.date, ctx.items);
-  let pool = available.filter((i) => !blocks.has(i.id));
+  // Blancs au lavage : écartés sans rien dire (repris seulement s'il ne reste rien d'autre)
+  const wash = ctx.allowRepeat ? new Set() : laundryBlocks(ctx.history, ctx.date, ctx.items, ctx.prefs);
+  let pool = available.filter((i) => !blocks.has(i.id) && !wash.has(i.id));
   const forced = [];
   const hasCat = (list, cs) => list.some((i) => cs.includes(i.category));
   for (const cs of [['bottom', 'dress'], ['top', 'knit', 'dress']]) {
+    if (hasCat(available, cs) && !hasCat(pool, cs)) pool = [...pool, ...available.filter((i) => cs.includes(i.category) && wash.has(i.id) && !blocks.has(i.id) && !pool.includes(i))];
     if (hasCat(available, cs) && !hasCat(pool, cs)) {
       const back = available.filter((i) => cs.includes(i.category) && blocks.has(i.id) && !pool.includes(i));
       pool = [...pool, ...back];
@@ -753,6 +778,8 @@ export function alternativesFor(ctx, outfit, slot) {
   ctx = withWeek(ctx);
   const P = weatherPlan(ctx.weather, ctx.prefs);
   const blocks = repeatBlocks(ctx.history, ctx.date, ctx.items);
+  // blancs au lavage : toujours choisissables, mais après les autres (sauf pour noter un jour passé)
+  const wash = ctx.date >= dayKey() ? laundryBlocks(ctx.history, ctx.date, ctx.items, ctx.prefs) : new Set();
   const pool = (ctx.items || []).filter((i) => (i.status || 'active') === 'active');
   const lastWorn = lastWornMap(ctx.history);
   const scores = new Map();
@@ -780,7 +807,7 @@ export function alternativesFor(ctx, outfit, slot) {
     return { item: it, score: ev.score, blocked: blocks.get(it.id) || null, week: week >= outerCap(ctx.prefs) ? week : 0 };
   });
   // Les pièces portées la veille passent en dernier : elles ne sont pas sélectionnables
-  return res.sort((a, b) => !!a.blocked - !!b.blocked || b.score - a.score);
+  return res.sort((a, b) => !!a.blocked - !!b.blocked || wash.has(a.item.id) - wash.has(b.item.id) || b.score - a.score);
 }
 
 /** Recalcule l'explication et la note d'une tenue modifiée à la main. */

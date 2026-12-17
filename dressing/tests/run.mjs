@@ -567,6 +567,47 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Ourlet : la note le signale', r?.better?.some((b) => /traîne par terre/.test(b)), JSON.stringify(r?.better));
 }
 
+// Lessive des blancs : chaque vêtement blanc une fois par semaine
+{
+  const EN = await import(new URL('js/core/engine.js', here));
+  const { addDays } = await import(new URL('js/core/util.js', here));
+  const tee = (id, name, c = 'Blanc') => ({ id, name, category: 'top', type: 'T-shirt', colors: [{ name: c }], warmth: 1, formality: 1, seasons: [], occasions: [], styles: ['Casual', 'Minimaliste'], status: 'active' });
+  check('Blancs : t-shirt blanc oui, baskets blanches et écru non', EN.isWhiteWash(tee('a', 'T-shirt blanc')) && !EN.isWhiteWash({ ...tee('b', 'Killshot'), category: 'shoes', type: 'Baskets' }) && !EN.isWhiteWash(tee('c', 'T-shirt écru', 'Écru')) && EN.isWhiteWash({ ...tee('d', 'Sans nom'), colors: [{ hex: '#ffffff' }] }));
+  const whites = [tee('w1', 'T-shirt blanc Uniqlo'), tee('w2', 'T-shirt blanc Uniqlo 2'), tee('w3', 'T-shirt blanc Jules'), tee('w4', 'T-shirt blanc Zara')];
+  const pool = [...items.filter((i) => i.category !== 'top'), ...whites, tee('n1', 'T-shirt marine', 'Marine'), tee('g1', 'T-shirt gris', 'Gris')];
+  const hist = [];
+  let date = '2026-06-01';
+  for (let d = 0; d < 28; d++) {
+    const o = recommend({ ...base, items: pool, date, season: 'été', weather: manualWeather('hot'), occasion: 'casual', history: hist }, { count: 1 })[0];
+    hist.push({ id: 'h' + d, date, status: 'worn', ids: o.ids });
+    date = addDays(date, 1);
+  }
+  let worst = 0, whiteDays = 0;
+  for (let i = 0; i < hist.length; i++) {
+    if (hist[i].ids.some((id) => /^w/.test(id))) whiteDays++;
+    const win = hist.slice(Math.max(0, i - 6), i + 1);
+    for (const w of whites) worst = Math.max(worst, win.filter((h) => h.ids.includes(w.id)).length);
+  }
+  check('Blancs : chaque t-shirt blanc au plus une fois sur 7 jours', worst <= 1, `max ${worst}`);
+  check('Blancs : avec 4 t-shirts blancs, du blanc revient plusieurs fois par semaine', whiteDays >= 8, `${whiteDays} jours sur 28`);
+  const lb = EN.laundryBlocks([{ date: '2026-06-03', status: 'worn', ids: ['w1', 'n1'] }], '2026-06-09', pool);
+  check('Blancs : au lavage 6 jours, de retour le 7e', lb.has('w1') && !lb.has('n1') && !EN.laundryBlocks([{ date: '2026-06-03', status: 'worn', ids: ['w1'] }], '2026-06-10', pool).has('w1'));
+  const onlyWhite = [...items.filter((i) => i.category !== 'top' && i.category !== 'knit'), whites[0]];
+  const o = recommend({ ...base, items: onlyWhite, date: '2026-06-05', season: 'été', weather: manualWeather('hot'), occasion: 'casual', history: [{ id: 'x', date: '2026-06-02', status: 'worn', ids: ['w1'] }] }, { count: 1 })[0];
+  check('Blancs : seul haut possible, il est repris sans rien dire', o?.slots.top?.id === 'w1' && !(o.reasons || []).some((r) => /lavage|lessive/i.test(r.text)));
+}
+
+// Références : quantités, t-shirts et Gazelle basse
+{
+  const H = await import(new URL('js/core/hem.js', here));
+  const parts = splitRefs('2 t-shirts blancs Uniqlo et 1 t-shirt blanc Jules');
+  const made = parts.map(parseRef).filter((r) => r?.ok).map((r) => r.item);
+  check('Référence : « 2 t-shirts blancs Uniqlo et 1 t-shirt blanc Jules » donne 3 fiches', made.length === 3 && made.every((i) => i.type === 'T-shirt' && i.colors[0].name === 'Blanc') && made.filter((i) => i.brand === 'Uniqlo').length === 2 && made[2].brand === 'Jules', JSON.stringify(made.map((i) => i.name)));
+  check('Référence : les virgules et « Killshot blanche et bleu marine » ne sont pas coupés', splitRefs('New Balance 2002R grise, Nike Killshot 2 blanche et bleu marine').length === 2);
+  check('Référence : accord au féminin', parseRef('chemise blanche').item.name === 'Chemise blanche');
+  check('Ourlet : la Gazelle a une semelle basse', H.lowShoe({ category: 'shoes', type: 'Baskets', ref: 'adidas gazelle grise avec lacet blanc' }));
+}
+
 // Podium des pièces qui manquent
 {
   const PD = await import(new URL('js/core/podium.js', here));
