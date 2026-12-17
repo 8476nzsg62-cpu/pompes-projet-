@@ -39,6 +39,10 @@ tes goûts. Elle apprend de chacun de tes choix.
   Seules tes vestes et manteaux, tes chaussures et tes accessoires peuvent revenir le
   lendemain. Exception : si c'est ta seule pièce possible (un seul pantalon), l'app la
   reprend et te le dit.
+- **Le temps de la lessive des blancs** : chaque vêtement blanc (t-shirt, chemise, polo,
+  pull, pantalon) revient au plus une fois par semaine, le temps d'une machine de blanc.
+  Rien ne s'affiche : la pièce n'est simplement pas proposée, et une autre pièce blanche
+  prend le relais si tu en as plusieurs. Si c'est ton seul haut possible, l'app la reprend.
 - **Une même veste 2 fois par semaine au plus** : sur les 7 derniers jours, une veste, un
   blouson ou un manteau déjà porté deux fois laisse sa place à une autre. S'il n'y en a pas
   d'autre qui convienne (météo, occasion), l'app la reprend et te le dit.
@@ -52,7 +56,8 @@ tes goûts. Elle apprend de chacun de tes choix.
   haute). Le pantalon est « un peu long » si tu l'as noté (« Un peu long » sur sa fiche, ou
   dans ses notes) ou si ses mesures le montrent ; les chaussures sont « basses » si tu l'as
   dit (« Semelle basse » sur leur fiche) ou si c'est un modèle connu à semelle fine (Nike
-  Killshot 2). S'il n'y a pas d'autre paire, la tenue conseille un revers de 3 à 4 cm.
+  Killshot 2, Adidas Gazelle). S'il n'y a pas d'autre paire, la tenue conseille un revers
+  de 3 à 4 cm.
 - **La tenue de demain** : en bas de l'écran du jour, un aperçu de la tenue de demain avec
   la météo de demain, sa note sur 10 et ses points forts. Touche-la pour le détail (pourquoi
   elle marche, comment la porter), une autre idée, ou « Je la garde pour demain » pour la retrouver telle
@@ -68,7 +73,8 @@ tes goûts. Elle apprend de chacun de tes choix.
   coupe, marque, taille, prix (coût par port calculé), notes, entretien.
 - **Sans photo, depuis une référence** : écris ou dicte « New Balance 2002R grise, Nike
   Killshot 2 blanche avec le logo bleu marine, derbies noires en cuir » et les fiches se
-  créent d'un coup, avec un modèle 3D fidèle (semelle gomme, couleur du logo et des lacets,
+  créent d'un coup (« 2 t-shirts blancs Uniqlo et 1 t-shirt blanc Jules » crée trois
+  fiches), avec un modèle 3D fidèle (semelle gomme, couleur du logo et des lacets,
   bandes, virgule…). Les modèles courants sont reconnus (2002R, 550, Killshot, Air Force 1,
   Dunk, Gazelle, Samba, Stan Smith, Achilles, Chuck 70, Dr. Martens…) ainsi que des coloris
   (Protection Pack, Rain Cloud, Phantom, Sea Salt…). Sur une fiche existante, « Préciser le
