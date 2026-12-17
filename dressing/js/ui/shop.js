@@ -1,5 +1,5 @@
 // Onglet « Shopping » : ce qui manque, évaluer un achat, liste d'envies.
-import { html, useState, useMemo, useStore, openSheet, closeSheet, Sheet, Chips, Segmented, Swatches, Field, ScoreRing, Thumb, ItemArt, Spinner, Empty, askConfirm, useImage } from './kit.js';
+import { html, useState, useMemo, useStore, openSheet, closeSheet, Sheet, Chips, Segmented, Swatches, Field, ScoreRing, Thumb, ItemArt, Spinner, Empty, askConfirm, useImage, Stars } from './kit.js';
 import { Icon } from './icons.js';
 import { wardrobeGaps, evaluatePurchase, HIDE_REASONS, HIDE_REASON, hideEntry, activeHidden } from '../core/shopping.js';
 import { shopLinks } from '../core/brands.js';
@@ -13,6 +13,7 @@ import { parseDayKey } from '../core/util.js';
 import { shoppingIdeas, nextIdeasState } from '../core/ideas.js';
 import { linkInfo } from '../core/links.js';
 import { parseRef } from '../core/refs.js';
+import { missingPodium, ratePodium } from '../core/podium.js';
 
 const toColors = (names) => (names || []).map((n) => ({ name: n, hex: colorByName(n)?.hex || '#999999' }));
 
@@ -103,6 +104,95 @@ function AdviceCard({ g, itemsById, department, onWish, index = 0 }) {
   </div>`;
 }
 
+/* ---------------- Podium : ce qui manque le plus ---------------- */
+
+const RATE_LABEL = ['', 'Pas pour moi', 'Bof', 'Pourquoi pas', 'J’aime bien', 'Je la veux'];
+
+function podiumOf(st) {
+  return missingPodium(st.items, st.profile, { memory: st.memory, history: st.outfits, wishlist: st.wishlist });
+}
+
+const PodiumArt = ({ e }) => html`<${ItemArt} item=${{ type: e.type, category: e.category, colors: toColors(e.colors.slice(0, 1)) }} />`;
+
+function Podium({ list }) {
+  if (list.length < 3) return null;
+  const [first, second, third] = list;
+  const step = (e, place) => html`<button class=${'pd-step pd-' + place} onClick=${() => openSheet('podium', { kind: e.kind, entry: e })} aria-label=${`${place}e : ${e.title}, manque ${e.noteLabel} sur 10`}>
+    <span class="pd-art"><${PodiumArt} e=${e} /></span>
+    <span class="pd-name">${e.title}</span>
+    ${e.rating ? html`<span class="pd-rated"><${Icon} name="starFill" />${e.rating}</span>` : null}
+    <span class="pd-block"><b>${place}</b><small>${e.noteLabel}</small></span>
+  </button>`;
+  return html`<div class="podium">${step(second, 2)}${step(first, 1)}${step(third, 3)}</div>`;
+}
+
+function PodiumSection() {
+  const st = useStore();
+  const list = useMemo(() => (st.items.length ? podiumOf(st) : []), [st.items, st.profile, st.memory, st.outfits, st.wishlist]);
+  if (list.length < 3) return null;
+  const rated = Object.keys(st.profile.podium?.ratings || {}).length;
+  return html`<section class="section">
+    <h2 class="section-title">Ce qui te manque le plus <small>Note sur 10</small></h2>
+    <div class="card podium-card">
+      <${Podium} list=${list} />
+      <div class="group pd-rest">
+        ${list.slice(3).map((e) => html`<button class="cell" onClick=${() => openSheet('podium', { kind: e.kind, entry: e })}>
+          <span class="pd-rank">${e.rank}</span>
+          <span class="pd-thumb"><${PodiumArt} e=${e} /></span>
+          <span class="label"><div class="pd-row-title">${e.title}</div><div class="footnote">${e.rating ? '★ ' + e.rating + ' · ' + RATE_LABEL[e.rating] : e.steered === 'up' ? 'Remontée grâce à tes notes' : e.steered === 'down' ? 'Descendue d’après tes notes' : e.fashion}</div></span>
+          <span class="pd-note">${e.noteLabel}</span>
+        </button>`)}
+      </div>
+    </div>
+    <p class="section-sub" style="margin-top:10px">D'après les règles d'une garde-robe bien construite, ce que chaque pièce apporterait à la tienne, ta colorimétrie et ton style. ${rated ? `Tu as noté ${rated} pièce${rated > 1 ? 's' : ''} : tes notes orientent ce podium et mes idées.` : 'Touche une pièce pour la noter : tes notes orientent ce podium et mes idées.'}</p>
+  </section>`;
+}
+
+export function PodiumSheet({ id, closing, kind, entry }) {
+  const st = useStore();
+  const list = useMemo(() => podiumOf({ ...st }), [st.items, st.profile, st.memory, st.outfits, st.wishlist]);
+  const live = list.find((e) => e.kind === kind);
+  const e = live || entry;
+  const rating = st.profile.podium?.ratings?.[kind] || 0;
+  const rate = async (r) => {
+    const next = r === rating ? 0 : r;
+    await store.updateProfile({ podium: ratePodium(st.profile, kind, next) });
+    if (next === 1) store.toast('Retirée du podium et des idées', { icon: 'xmark' });
+    else if (next >= 4) store.toast('Noté : plus de pièces de ce genre', { icon: 'heartFill' });
+    else if (next) store.toast('Note enregistrée', { icon: 'checkCircle' });
+  };
+  const addWish = async () => {
+    await store.saveWish({ name: e.title, category: e.category, type: e.type, colors: toColors(e.colors), note: e.fashion, query: e.query, source: 'podium' });
+    store.toast('Ajouté à tes envies', { icon: 'heartFill' });
+  };
+  return html`<${Sheet} id=${id} closing=${closing} title=${live ? `N° ${live.rank} de ton podium` : 'Pièce du podium'}>
+    <div class="pd-hero">
+      <span class="pd-hero-art"><${PodiumArt} e=${e} /></span>
+      <div class="grow">
+        <h3>${e.title}</h3>
+        <div class="pd-meter"><span class="pd-big">${live ? live.noteLabel : '–'}</span><span class="footnote">${live ? 'sur 10 : à quel point elle manque' : 'Retirée du podium'}</span></div>
+      </div>
+    </div>
+    <div class="card stack" style="margin-top:14px">
+      <p style="margin:0;line-height:1.45"><b>La règle de mode.</b> ${e.fashion}</p>
+      ${e.why ? html`<p style="margin:0;line-height:1.45;color:var(--ink-2)">${e.why}</p>` : null}
+      ${e.partners?.length ? html`<div class="row wrap" style="gap:8px">${e.partners.slice(0, 4).map((p) => html`<${Thumb} item=${p} />`)}</div>` : null}
+      <div class="row wrap">${toColors(e.colors).map((c) => html`<span class="tag"><i style=${`display:inline-block;width:10px;height:10px;border-radius:50%;background:${c.hex};box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2)`}></i>${c.name}</span>`)}</div>
+    </div>
+    <div class="group-title">Ta note</div>
+    <div class="card pd-rate">
+      <${Stars} value=${rating} onChange=${rate} />
+      <p class="footnote" style="margin:6px 0 0">${rating ? RATE_LABEL[rating] + ' · touche la même étoile pour effacer' : 'Ta note oriente le podium et les idées : 1 étoile la retire, 5 étoiles la garde en tête et fait remonter les pièces du même genre.'}</p>
+    </div>
+    <div class="group-title">Où la trouver</div>
+    <${Links} advice=${e} />
+    <div class="row gap-actions" style="margin-top:12px">
+      <button class="btn small soft" onClick=${addWish}><${Icon} name="heart" />Mes envies</button>
+      <button class="btn small soft" onClick=${() => openSheet('wishlink', { gap: { ...e, why: e.fashion } })}><${Icon} name="link" />Ajouter un lien</button>
+    </div>
+  <//>`;
+}
+
 export function Shop() {
   const st = useStore();
   const [tab, setTab] = useState('advice');
@@ -169,6 +259,7 @@ export function Shop() {
           </div>
         </section>
 
+        <${PodiumSection} />
         ${firstIdeas ? [ideasSection, gapsSection] : [gapsSection, ideasSection]}
         ${hiddenCount
           ? html`<div class="section" style="margin-top:-6px"><button class="btn small ghost hidden-link" onClick=${() => openSheet('hiddengaps')}><${Icon} name="trash" />${hiddenCount} conseil${hiddenCount > 1 ? 's' : ''} supprimé${hiddenCount > 1 ? 's' : ''}</button></div>`

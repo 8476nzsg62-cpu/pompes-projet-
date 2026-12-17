@@ -538,5 +538,24 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Porter : au plus 4 conseils par défaut', WEAR.wearTips({ slots: { top: shirt, knit: crew, bottom: pleated, shoes: derby, outer: mk('outer', 'Manteau', 'Manteau') }, accessories: [] }, { known: true, t: 3 }).length <= 4);
 }
 
+// Podium des pièces qui manquent
+{
+  const PD = await import(new URL('js/core/podium.js', here));
+  const IDS = await import(new URL('js/core/ideas.js', here));
+  const now = new Date('2026-12-10');
+  const pod = PD.missingPodium(items, {}, { now });
+  check('Podium : au moins 3 pièces classées, notes sur 10 décroissantes', pod.length >= 3 && pod.every((e, i) => i === 0 || e.note <= pod[i - 1].note + 0.5) && pod.every((e) => e.note >= 1 && e.note <= 10), pod.map((e) => e.title + ' ' + e.note).join(', '));
+  check('Podium : variété (pas trois pièces de la même catégorie en tête)', new Set(pod.slice(0, 3).map((e) => e.category)).size >= 2, pod.slice(0, 3).map((e) => e.category).join(','));
+  const first = pod[0].kind;
+  const out = PD.missingPodium(items, { podium: PD.ratePodium({}, first, 1) }, { now });
+  check('Podium : 1 étoile retire la pièce du podium', !out.some((e) => e.kind === first));
+  check('Podium : 1 étoile la retire aussi des idées', !IDS.ideaCandidates(items, { podium: PD.ratePodium({}, first, 1) }, { now }).some((c) => c.kind === first));
+  const low = pod[pod.length - 1].kind;
+  const up = PD.missingPodium(items, { podium: PD.ratePodium({}, low, 5) }, { now });
+  const rankOf = (list, k) => list.findIndex((e) => e.kind === k);
+  check('Podium : 5 étoiles fait remonter la pièce', rankOf(up, low) >= 0 && rankOf(up, low) < pod.length - 1, `${rankOf(up, low)}`);
+  check('Podium : effacer une note', !('x' in PD.ratePodium({ podium: { ratings: { x: 3 } } }, 'x', 0).ratings));
+}
+
 console.log(failed ? `\n${failed} échec(s)` : '\nTout est bon.');
 process.exit(failed ? 1 : 0);
