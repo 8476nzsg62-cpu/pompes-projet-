@@ -4,6 +4,7 @@
 
 import { colorInfo } from './colors.js';
 import { typeInfo } from './taxonomy.js';
+import { dragsOnFloor, bottomWord } from './hem.js';
 
 /* ---------------- Accords de couleurs ---------------- */
 
@@ -234,6 +235,8 @@ export function styleAnalysis(c, ctx = {}) {
       else { score += A.smartSneakers === 'yes' ? 0.25 : 0.15; silhouette = silhouette || 'Pantalon habillé et baskets blanches : le smart casual moderne'; }
     }
     if (bt && bt.shape === 'shorts' && ['boot', 'tallboot'].includes(sh.shape)) { score -= 0.6; issues.push('Des boots avec un short : à éviter'); }
+    // pantalon un peu long sur des chaussures à semelle basse : il traîne par terre
+    if (dragsOnFloor(c.bottom, c.shoes, ctx.prefs)) { score -= 0.5; issues.push(`${bottomWord(c.bottom)} traîne par terre avec ces chaussures basses : prends une paire plus haute, ou fais un revers`); }
   }
   const shoesPart = score - colorPart - cutPart - denimPart;
 

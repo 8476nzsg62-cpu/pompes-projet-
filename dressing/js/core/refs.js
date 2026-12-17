@@ -83,6 +83,8 @@ const CATALOG = [
   { brand: 'New Balance', model: '327', m: /\b327\b/, type: 'Baskets', material: 'Daim', styles: ['Streetwear'], color: 'Gris', mesh: { model: 'runner', accent: 'nlogo', sole: GUM } },
   {
     brand: 'Nike', model: 'Killshot 2', formality: 2, m: /\bkill ?shot( ?2)?\b/, type: 'Baskets', material: 'Cuir', styles: ['Casual', 'Preppy'], color: 'Blanc',
+    // semelle fine et tige basse : un pantalon un peu long traîne par terre
+    low: true,
     rev: 2,
     mesh: { model: 'sneaker', soleH: 0.062, base: '#efede5', sole: GUM, accent: 'swoosh', accentColor: HEX.Marine, laces: '#ebe9e2', toeCap: '#99968f', eyestay: '#99968f', heelCap: '#99968f', lining: '#f3f2ed', collar: '#efede6', tongue: '#efede6', tongueLabel: { text: 'NIKE', bg: HEX.Marine, color: '#ffffff' } },
     was: { model: 'sneaker', soleH: 0.058, sole: GUM, accent: 'swoosh', accentColor: HEX.Marine, laces: '#f4f3ef' },
@@ -237,6 +239,14 @@ export function parseRef(text) {
  * avant la révision. Ce que la personne avait précisé (couleur du logo, des lacets…) et qui diffère de
  * l'ancien modèle est gardé ; le reste prend les nouveaux détails. Renvoie null si rien ne change.
  */
+/** La pièce est-elle un modèle connu à semelle basse (ex. Killshot 2) ? */
+export function refLow(item) {
+  const src = item?.ref || item?.refName || item?.name;
+  if (!src) return false;
+  const t = ' ' + normalize(src).replace(/[^a-z0-9& ]/g, ' ').replace(/\s+/g, ' ') + ' ';
+  return !!CATALOG.find((r) => r.m.test(t))?.low;
+}
+
 export function refMeshUpdate(item) {
   if (!item?.mesh || !item.ref) return null;
   const t = ' ' + normalize(item.ref).replace(/[^a-z0-9& ]/g, ' ').replace(/\s+/g, ' ') + ' ';

@@ -541,6 +541,32 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Porter : au plus 4 conseils par défaut', WEAR.wearTips({ slots: { top: shirt, knit: crew, bottom: pleated, shoes: derby, outer: mk('outer', 'Manteau', 'Manteau') }, accessories: [] }, { known: true, t: 3 }).length <= 4);
 }
 
+// Pantalon un peu long + chaussures basses : il traîne par terre
+{
+  const H = await import(new URL('js/core/hem.js', here));
+  const jw = { id: 'jw', name: 'Jean anthracite Uniqlo JW Anderson', category: 'bottom', type: 'Jean', fit: 'Oversize', colors: [{ name: 'Anthracite' }], warmth: 3, formality: 2, seasons: [], occasions: [], styles: ['Casual'], status: 'active', notes: 'Un peu long donc à ne pas associer avec une paire de chaussures basses.' };
+  const ks = { id: 'ks', name: 'Nike Killshot 2 blanches', category: 'shoes', type: 'Baskets', colors: [{ name: 'Blanc' }], formality: 2, seasons: [], occasions: [], styles: ['Casual'], status: 'active', ref: 'Nike killshot 2 blanche avec le logo Nike bleu marine' };
+  const nb = { id: 'nb', name: 'New Balance 2002R', category: 'shoes', type: 'Baskets', colors: [{ name: 'Gris' }], formality: 2, seasons: [], occasions: [], styles: ['Casual'], status: 'active', ref: 'New Balance 2002R Protection Pack Rain Cloud' };
+  check('Ourlet : le jean « un peu long » (notes) et la Killshot basse sont reconnus', H.hemLong(jw) && H.lowShoe(ks) && !H.lowShoe(nb) && H.dragsOnFloor(jw, ks) && !H.dragsOnFloor(jw, nb));
+  check('Ourlet : les réglages de la fiche l’emportent', !H.hemLong({ ...jw, hemLong: false }) && !H.lowShoe({ ...ks, lowProfile: false }) && H.lowShoe({ ...nb, lowProfile: true }));
+  check('Ourlet : « pas trop long » n’est pas long', !H.hemLong({ ...jw, notes: 'Pas trop long, parfait.' }));
+  check('Ourlet : trop long d’après ses mesures', H.hemLong({ ...jw, notes: '', fit: 'Droite', measures: { inseam: 86 } }, { body: { inseam: 80 } }) && !H.hemLong({ ...jw, notes: '', fit: 'Droite', measures: { inseam: 81 } }, { body: { inseam: 80 } }));
+  const pool = [...items.filter((i) => i.category !== 'bottom' && i.category !== 'shoes'), jw, ks, nb];
+  let bad = 0, n = 0;
+  for (const [i, date] of ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07'].entries())
+    for (const o of recommend({ ...base, items: pool, date, weather: manualWeather(i % 2 ? 'cool' : 'mild'), occasion: 'casual' }, { count: 3 })) {
+      n++;
+      if (o.slots.bottom?.id === 'jw' && o.slots.shoes?.id === 'ks') bad++;
+    }
+  check('Ourlet : le jean un peu long n’est jamais proposé avec les Killshot', n > 0 && bad === 0, `${bad}/${n}`);
+  const only = [...pool.filter((i) => i.id !== 'nb')];
+  const o = recommend({ ...base, items: only, weather: manualWeather('mild'), occasion: 'casual' }, { count: 1 })[0];
+  const tip = (o.wear || []).map((t) => t.text).join(' | ');
+  check('Ourlet : sans autre paire, conseil de revers en premier', o.slots.shoes?.id === 'ks' && o.wear?.[0]?.key === 'drag' && /revers de 3 à 4 cm/.test(tip), tip);
+  const r = R.rateOutfit({ ...base, items: only, weather: manualWeather('mild'), occasion: 'casual' }, o.slots);
+  check('Ourlet : la note le signale', r?.better?.some((b) => /traîne par terre/.test(b)), JSON.stringify(r?.better));
+}
+
 // Podium des pièces qui manquent
 {
   const PD = await import(new URL('js/core/podium.js', here));

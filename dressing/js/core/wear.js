@@ -1,6 +1,7 @@
 // Comment porter la tenue : col, chemise rentrée ou non, manches, revers, ceinture, chaussettes.
 // Des règles de mode classiques, appliquées aux pièces réellement choisies.
 import { typeInfo } from './taxonomy.js';
+import { dragsOnFloor, hemLong } from './hem.js';
 
 const shape = (it) => (it ? typeInfo(it.type, it.category).shape : null);
 const form = (it) => (it ? it.formality ?? typeInfo(it.type, it.category).formality ?? 2 : 0);
@@ -18,14 +19,14 @@ const isLeather = (it) => ['derby', 'loafer', 'boot'].includes(shape(it));
 /** Bas « habillé » : on y rentre la chemise. */
 const dressyBottom = (b) => !!b && (form(b) >= 3 || isPleated(b)) && !['jeans', 'cargo', 'joggers', 'shorts'].includes(shape(b));
 
-const PRIO = { collar: 0, hem: 1, waist: 2, outer: 3, hood: 3, buttons: 4, sleeves: 4, cuffs: 5, cuff: 5, belt: 6, scarf: 7, socks: 8 };
+const PRIO = { drag: -1, collar: 0, hem: 1, waist: 2, outer: 3, hood: 3, buttons: 4, sleeves: 4, cuffs: 5, cuff: 5, belt: 6, scarf: 7, socks: 8 };
 
 /**
  * Conseils de port, du plus utile au moins utile.
  * o : tenue (o.slots, o.accessories) ; P : plan météo (facultatif).
  * Renvoie [{ icon, text, key }] (au plus `max`).
  */
-export function wearTips(o, P = {}, max = 4) {
+export function wearTips(o, P = {}, max = 4, prefs = {}) {
   const s = o?.slots || {};
   const { top, knit, bottom, outer, shoes } = s;
   const acc = o?.accessories || [];
@@ -95,7 +96,10 @@ export function wearTips(o, P = {}, max = 4) {
         ? 'Pantalon porté à la taille, au niveau du nombril, avec une ceinture : les plis tombent droit.'
         : 'Pantalon porté à la taille avec une ceinture, pas sur les hanches.');
     }
-    if (bs === 'jeans' && isSneaker(shoes) && !isWide(bottom)) add('cuff', 'ruler', 'Si le jean plisse sur la chaussure, fais un petit revers d’1 à 2 cm.');
+    const what = bs === 'jeans' ? 'le jean' : 'le pantalon';
+    if (dragsOnFloor(bottom, shoes, prefs)) add('drag', 'ruler', `Avec ces chaussures basses, ${what} traîne par terre : fais un revers de 3 à 4 cm, ou prends une paire plus haute.`);
+    else if (hemLong(bottom, prefs) && isSneaker(shoes)) add('cuff', 'ruler', `${what[0].toUpperCase() + what.slice(1)} est un peu long : laisse-le casser sur la basket, ou fais un petit revers.`);
+    else if (bs === 'jeans' && isSneaker(shoes) && !isWide(bottom)) add('cuff', 'ruler', 'Si le jean plisse sur la chaussure, fais un petit revers d’1 à 2 cm.');
     if (bs === 'jeans' && shape(shoes) === 'boot') add('cuff', 'ruler', 'Pas de revers avec des boots : le jean tombe juste sur la tige.');
   }
 
