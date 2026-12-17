@@ -4,10 +4,12 @@
 import * as store from '../core/store.js';
 import { recommend } from '../core/engine.js';
 import { dayKey, addDays } from '../core/util.js';
-import { uploadOutfitImage, supportsImages, NotifierOutdated } from '../core/notify.js';
+import { uploadOutfitImage, supportsImages, supportsWidget, NotifierOutdated } from '../core/notify.js';
 import { renderOutfitImage, canvasToJpeg } from './outfit-art.js';
-import { toRecord, localTitle } from './outfit.js';
+import { toRecord, localTitle, hydrate } from './outfit.js';
 import { autoOccasion } from './today.js';
+import { rateOutfit } from '../core/rating.js';
+import { OCC } from '../core/taxonomy.js';
 
 const SIG_KEY = 'dressing-outfit-img';
 const readSigs = () => {
@@ -41,24 +43,62 @@ function weatherCaption(w) {
   return { temp: w.temp ?? w.max, label: (w.label || '') + range };
 }
 
-/** Tenue de demain : celle affichée le soir (météo de demain), sinon une nouvelle, sans répéter aujourd'hui. */
-export function planTomorrow({ ctx, main, worn, weather, profile, outfits, items }) {
+/**
+ * Tenue de demain : celle que tu as gardée pour demain, sinon celle affichée le soir (météo de
+ * demain), sinon une nouvelle, sans répéter ce que tu portes aujourd'hui.
+ */
+export function planTomorrow({ ctx, main, worn, weather, profile, outfits, items, plans = {} }) {
   const t = weather?.tomorrow;
   if (!t) return null;
   const date = t.date || addDays(ctx.date, 1);
-  if (weather.forTomorrow && !worn && main) return { date, outfit: main, ctx: { ...ctx, date, weather: t } };
+  if (weather.forTomorrow && !worn && main) return { date, outfit: main, ctx: { ...ctx, date, weather: t }, same: true };
   const today = ctx.date;
   const history = worn || !main ? outfits : [...outfits.filter((o) => !(o.date === today && o.status === 'worn')), { ...toRecord(main), date: today, status: 'worn' }];
-  const tctx = { ...ctx, date, weather: t, occasion: autoOccasion({ date, note: '', events: [] }, profile), history, exclude: [], items };
-  const [rec] = recommend(tctx, { count: 1 });
-  return rec ? { date, outfit: rec, ctx: tctx } : null;
+  const saved = plans[date];
+  const tctx = { ...ctx, date, weather: t, occasion: saved?.occasion || autoOccasion({ date, note: '', events: [] }, profile), history, exclude: [], items };
+  if (saved?.chosen) {
+    const byId = Object.fromEntries(items.map((i) => [i.id, i]));
+    const o = hydrate(saved, tctx, byId);
+    if (o && o.items.every((i) => (i.status || 'active') === 'active')) return { date, outfit: o, ctx: tctx, chosen: true, shown: saved.shown || [] };
+  }
+  const [rec] = recommend({ ...tctx, avoidKeys: saved?.shown || [] }, { count: 1 });
+  return rec ? { date, outfit: rec, ctx: tctx, shown: saved?.shown || [] } : null;
 }
 
-async function push(n, date, o, octx, weather) {
+/** Tenue de demain telle qu'on la garde (elle s'affichera demain matin). */
+export function planRecord(plan, extra = {}) {
+  return { ...toRecord(plan.outfit), title: plan.outfit.title || localTitle(plan.outfit, plan.ctx), occasion: plan.ctx.occasion, planned: true, shown: plan.shown || [], ...extra };
+}
+
+/** Résumé d'une tenue pour le widget : titre, note, météo, pièces, conseils de port. */
+export function outfitMeta(o, octx, w, { worn = false } = {}) {
+  const r = rateOutfit({ ...octx, future: true }, o.slots);
+  return {
+    title: o.title || localTitle(o, octx),
+    note: r?.note ?? null,
+    verdict: r?.verdict || '',
+    occasion: OCC[octx.occasion]?.label || '',
+    temp: w ? Math.round(w.temp ?? w.max ?? 0) : null,
+    min: w?.min != null ? Math.round(w.min) : null,
+    max: w?.max != null ? Math.round(w.max) : null,
+    sky: w?.daySky || w?.sky || '',
+    wx: w?.label || '',
+    worn: !!worn,
+    pieces: (o.items || []).filter((i) => i.category !== 'accessory').map((i) => i.name),
+    tips: (o.wear || []).slice(0, 2).map((t) => t.text),
+  };
+}
+
+async function push(n, date, o, octx, weather, { worn = false } = {}) {
   const title = o.title || localTitle(o, octx);
   const canvas = await renderOutfitImage(o, { date: new Date(`${date}T12:00:00`), weather: weatherCaption(weather), title });
   const blob = await canvasToJpeg(canvas);
-  await uploadOutfitImage(n, date, blob, outfitText(o));
+  await uploadOutfitImage(n, date, blob, outfitText(o), { meta: outfitMeta(o, octx, weather, { worn }) });
+  if (supportsWidget(n)) {
+    // image carrée, sans en-tête, pour le widget de l'écran d'accueil
+    const sq = await renderOutfitImage(o, { width: 720, height: 720, header: false, bg: ['#ffffff', '#f2f2f5'] });
+    await uploadOutfitImage(n, date, await canvasToJpeg(sq, 0.88), '', { kind: 'w' });
+  }
   return title;
 }
 
@@ -113,22 +153,22 @@ export async function syncOutfitImages({ ctx, main, worn, weather, force = false
     await uploadOutfitImage(n, 'fallback', await fallbackImage(), '');
     writeSig('fallback', 'v1');
   }
-  const sigOf = (o, w) => [o.ids.join(','), o.title || '', w ? Math.round(w.temp ?? w.max ?? 0) : '', w?.label || ''].join('|');
+  const w2 = supportsWidget(n) ? 'w2' : '';
+  const sigOf = (o, w, extra = '') => [o.ids.join(','), o.title || '', w ? Math.round(w.temp ?? w.max ?? 0) : '', w?.label || '', w2, extra].join('|');
   // Aujourd'hui (inutile le soir : la notification du jour est passée)
   if (!weather?.forTomorrow) {
-    const sig = sigOf(main, weather);
+    const sig = sigOf(main, weather, worn ? 'worn' : '');
     if (sigs[ctx.date] !== sig) {
-      done.today = await push(n, ctx.date, main, ctx, weather);
+      done.today = await push(n, ctx.date, main, ctx, weather, { worn: !!worn });
       writeSig(ctx.date, sig);
     }
   }
   // Demain : on prépare la tenue et on la garde pour qu'elle s'affiche demain matin
-  const plan = planTomorrow({ ctx, main, worn, weather, profile: st.profile, outfits: st.outfits, items: ctx.items });
+  const plan = planTomorrow({ ctx, main, worn, weather, profile: st.profile, outfits: st.outfits, items: ctx.items, plans: st.plans });
   if (plan) {
     const sig = sigOf(plan.outfit, plan.ctx.weather);
     if (sigs[plan.date] !== sig) {
-      const rec = { ...toRecord(plan.outfit), title: plan.outfit.title || localTitle(plan.outfit, plan.ctx), planned: true };
-      await store.setPlan(plan.date, rec);
+      if (!plan.chosen) await store.setPlan(plan.date, planRecord(plan));
       done.tomorrow = await push(n, plan.date, plan.outfit, plan.ctx, plan.ctx.weather);
       writeSig(plan.date, sig);
     }

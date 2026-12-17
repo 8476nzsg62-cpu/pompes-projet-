@@ -3,6 +3,7 @@ import { html, render } from '../vendor/preact-htm.js';
 import { useState, useEffect, useStore, useUI, closeSheet, topSheet, Toast, ConfirmSheet } from './kit.js';
 import { Icon } from './icons.js';
 import { Today, SwapSheet, DaySheet, WeatherSheet, LocationSheet, OutfitSheet } from './today.js';
+import { TomorrowSheet } from './tomorrow.js';
 import { Wardrobe, ItemSheet, EditItemSheet } from './wardrobe.js';
 import { AddItemSheet, LabelSheet, ItemRefSheet } from './add.js';
 import { QuizSheet } from './quiz.js';
@@ -22,6 +23,7 @@ const SHEETS = {
   voice: VoiceSheet, cutout: CutoutSheet, data: DataSheet, confirm: ConfirmSheet,
   questions: QuestionsSheet, answers: AnswersSheet, history: HistorySheet, logday: LogDaySheet,
   hidegap: HideGapSheet, hiddengaps: HiddenGapsSheet, wishlink: WishLinkSheet,
+  tomorrow: TomorrowSheet,
   bigquiz: BigQuizSheet, morpho: MorphoSheet, colorimetry: ColorSheet, measures: MeasureSheet,
 };
 

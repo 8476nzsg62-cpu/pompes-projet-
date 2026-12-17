@@ -1,0 +1,118 @@
+// Aperçu de la tenue de demain : la tenue, sa note, la météo et ses caractéristiques.
+import { html, useMemo, useStore, openSheet, Sheet, Thumb } from './kit.js';
+import { Icon, WeatherIcon } from './icons.js';
+import { OutfitBoard, toRecord, localTitle } from './outfit.js';
+import { rateOutfit, fmtNote } from '../core/rating.js';
+import { OCC } from '../core/taxonomy.js';
+import { formatLongDate, parseDayKey } from '../core/util.js';
+import { RatingCard } from './rating.js';
+import { planTomorrow, planRecord } from './outfit-notify.js';
+import { currentOutfit, WearTips } from './today.js';
+import * as store from '../core/store.js';
+
+/** Tenue de demain + sa note (null s'il n'y a pas encore la météo de demain). */
+export function tomorrowPlan(st, { ctx, main, worn, weather }) {
+  // le soir, la tenue principale est déjà celle de demain (sauf si celle du jour est portée)
+  if (!main || !weather?.tomorrow || (weather.forTomorrow && !worn)) return null;
+  const plan = planTomorrow({ ctx, main, worn, weather, profile: st.profile, outfits: st.outfits, items: st.items, plans: st.plans });
+  if (!plan) return null;
+  const rating = rateOutfit({ ...plan.ctx, future: true }, plan.outfit.slots);
+  return { ...plan, rating, title: plan.outfit.title || localTitle(plan.outfit, plan.ctx) };
+}
+
+const dayName = (date) => {
+  const s = formatLongDate(parseDayKey(date));
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+
+function WeatherLine({ w, full = false }) {
+  if (!w) return null;
+  return html`<span class="tm-wx"><${WeatherIcon} sky=${w.daySky || w.sky} isDay=${true} />
+    <b>${Math.round(w.max ?? w.temp)}°</b><span>${Math.round(w.min ?? w.temp)}° · ${w.label}${full && w.rainProb >= 30 ? ` · pluie ${Math.round(w.rainProb)} %` : ''}</span></span>`;
+}
+
+/** Carte compacte « Demain », sous la tenue du jour. */
+export function TomorrowCard({ plan }) {
+  if (!plan) return null;
+  const { outfit, rating, ctx } = plan;
+  const tags = (outfit.reasons || []).filter((r) => r.icon !== 'occasion').slice(0, 2);
+  return html`<section class="section">
+    <h2 class="section-title">Demain <small>${dayName(plan.date)}</small></h2>
+    <button class="card tomorrow" onClick=${() => openSheet('tomorrow')} aria-label="Voir la tenue de demain">
+      <div class="tm-art"><${OutfitBoard} outfit=${outfit} mini /></div>
+      <div class="tm-info">
+        <${WeatherLine} w=${ctx.weather} />
+        <div class="tm-title">${plan.title}</div>
+        ${rating
+          ? html`<div class="tm-note"><span class="tm-score">${fmtNote(rating.note)}</span><span class="tm-verdict">${rating.verdict}<small>${OCC[ctx.occasion]?.label || ''}${plan.chosen ? ' · gardée' : ''}</small></span></div>`
+          : null}
+        <ul class="tm-tags">${tags.map((r) => html`<li><${Icon} name=${r.icon} />${r.text}</li>`)}</ul>
+      </div>
+      <${Icon} name="chevronRight" class="tm-chev" />
+    </button>
+  </section>`;
+}
+
+/** Détail de la tenue de demain : note, raisons, conseils de port, autre idée, la garder. */
+export function TomorrowSheet({ id, closing }) {
+  const st = useStore();
+  const plan = useMemo(() => {
+    const cur = currentOutfit(st);
+    return tomorrowPlan(st, cur);
+  }, [st.items, st.outfits, st.weather, st.day, st.plans, st.profile, st.memory]);
+  if (!plan) {
+    return html`<${Sheet} id=${id} closing=${closing} title="Demain"><p class="muted">La météo de demain n'est pas encore disponible : ajoute ta ville dans la météo.</p><//>`;
+  }
+  const { outfit, rating, ctx } = plan;
+  const another = async () => {
+    const shown = [...new Set([...(plan.shown || []), outfit.key])];
+    // on retient seulement les tenues déjà vues : la suivante est recalculée
+    await store.setPlan(plan.date, { occasion: plan.ctx.occasion, planned: true, shown });
+  };
+  const keep = async () => {
+    await store.setPlan(plan.date, planRecord(plan, { chosen: !plan.chosen }));
+    store.toast(plan.chosen ? 'Je te proposerai autre chose' : 'Gardée pour demain', { icon: plan.chosen ? 'refresh' : 'checkCircle' });
+  };
+  const onPiece = (p) => openSheet('swap', {
+    slot: p.role === 'accessory' ? 'accessory' : p.role,
+    current: p.item,
+    outfit,
+    ctx: plan.ctx,
+    onPick: async (picked) => {
+      const { describeOutfit } = await import('../core/engine.js');
+      const slots = { ...outfit.slots };
+      let accessories = [...(outfit.accessories || [])];
+      if (p.role === 'accessory') {
+        accessories = accessories.filter((a) => a.id !== p.item.id);
+        if (picked) accessories.push(picked);
+      } else {
+        slots[p.role] = picked || null;
+        if (p.role === 'dress' && picked) { slots.top = null; slots.bottom = null; }
+      }
+      const o = describeOutfit(plan.ctx, slots, accessories);
+      await store.setPlan(plan.date, { ...toRecord(o), title: '', occasion: plan.ctx.occasion, planned: true, chosen: true, shown: plan.shown || [] });
+    },
+  });
+  return html`<${Sheet} id=${id} closing=${closing} title="Demain">
+    <div class="tm-head">
+      <div class="footnote">${dayName(plan.date)}</div>
+      <h3 class="outfit-title">${plan.title}</h3>
+      <${WeatherLine} w=${ctx.weather} full />
+    </div>
+    <${OutfitBoard} outfit=${outfit} onPiece=${onPiece} />
+    <p class="caption center" style="margin:8px 0 12px"><${Icon} name="shuffle" style="width:13px;height:13px;vertical-align:-2px" /> Touche une pièce pour l'échanger</p>
+    ${rating ? html`<${RatingCard} rating=${rating} />` : null}
+    <ul class="reasons" style="margin-top:14px">
+      ${(outfit.reasons || []).map((r) => html`<li><${Icon} name=${r.icon === 'occasion' ? 'checkCircle' : r.icon} />${r.text}</li>`)}
+    </ul>
+    <${WearTips} tips=${outfit.wear} />
+    ${outfit.tips?.length ? html`<div class="tips">${outfit.tips.map((t) => html`<div class="tip"><${Icon} name="umbrella" />${t}</div>`)}</div>` : null}
+    <div class="outfit-actions two">
+      <button class="btn icon" onClick=${another} aria-label="Autre idée pour demain"><${Icon} name="shuffle" /></button>
+      <button class=${'btn ' + (plan.chosen ? 'soft' : 'primary')} onClick=${keep}><${Icon} name=${plan.chosen ? 'checkCircle' : 'check'} />${plan.chosen ? 'Gardée pour demain' : 'Je la garde pour demain'}</button>
+    </div>
+    <div class="group" style="margin-top:16px">
+      ${outfit.items.map((it) => html`<button class="cell" onClick=${() => openSheet('item', { itemId: it.id })}><${Thumb} item=${it} /><span class="label">${it.name}</span><${Icon} name="chevronRight" class="chev" /></button>`)}
+    </div>
+  <//>`;
+}

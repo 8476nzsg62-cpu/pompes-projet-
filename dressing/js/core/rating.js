@@ -98,7 +98,7 @@ export function rateOutfit(ctx, slots) {
     if (short > 1) { w -= Math.min(2, short * 0.8); better.push('Couches légères sous la veste : tu auras froid en l’enlevant'); }
     if (P.rain && P.rainProb >= 60 && !(c.outer && (c.outer.rainOk ?? typeInfo(c.outer.type, 'outer').rain))) {
       w -= 0.8;
-      better.push('Pluie ce jour-là : une veste imperméable aurait été utile');
+      better.push(ctx.future ? 'Pluie prévue : une veste imperméable serait plus utile' : 'Pluie ce jour-là : une veste imperméable aurait été utile');
     }
     weather = half(w);
     if (weather >= 8 && better.length === before) good.push(`Bien adaptée à la météo (${t}° ressentis${P.rain ? ', pluie' : ''})`);
@@ -146,6 +146,7 @@ export function rateOutfit(ctx, slots) {
     good: [...new Set(good)].slice(0, 3),
     better: [...new Set(better)].slice(0, 4),
     weatherKnown: weather != null,
+    future: !!ctx.future,
   };
 }
 

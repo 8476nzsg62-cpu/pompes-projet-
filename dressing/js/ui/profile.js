@@ -5,7 +5,8 @@ import { computeProfile } from '../core/profile.js';
 import { STYLES, OCCASIONS, OCC } from '../core/taxonomy.js';
 import { frenchVoices, speak, voiceSupport } from '../core/voice.js';
 import { isStandalone, isIOS } from '../core/util.js';
-import { enablePush, sendTest, notifierStatus, requestPermission, syncNotifier, wakeLink, imageLink, textLink, NOTIFIER_DEPLOY_URL } from '../core/notify.js';
+import { enablePush, sendTest, notifierStatus, requestPermission, syncNotifier, wakeLink, imageLink, textLink, widgetLink, supportsImages, supportsWidget, NOTIFIER_DEPLOY_URL } from '../core/notify.js';
+import { widgetScript } from '../core/widget.js';
 import { syncOutfitImages } from './outfit-notify.js';
 import { currentOutfit } from './today.js';
 import * as idb from '../core/idb.js';
@@ -217,6 +218,65 @@ function ImageNotif({ n }) {
       : null}`;
 }
 
+/** Widget de l'écran d'accueil : la prochaine tenue, via l'app gratuite Scriptable. */
+function WidgetSetup({ n }) {
+  const [busy, setBusy] = useState(false);
+  const [ok, setOk] = useState(null);
+  const prepare = async () => {
+    setBusy(true);
+    try {
+      if (!(await supportsImages(n, { fresh: true })) || !supportsWidget(n)) {
+        setOk(false);
+        return;
+      }
+      setOk(true);
+      await store.refreshWeather().catch(() => {});
+      const cur = currentOutfit();
+      if (cur.main) await syncOutfitImages({ ...cur, force: true });
+    } catch (e) {
+      store.toast(e.message, { tone: 'bad', icon: 'info', duration: 5000 });
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
+    if (n.widget) prepare();
+  }, []);
+  const toggle = async (v) => {
+    await store.updateSettings({ notifier: { widget: v } });
+    if (v) prepare();
+  };
+  return html`<div class="group-title">Widget écran d'accueil</div>
+    <div class="group">
+      <div class="cell"><span class="ic" style="background:#34c759"><${Icon} name="eye" /></span><span class="label">Prochaine tenue en widget</span>
+        <${Switch} checked=${!!n.widget} label="Prochaine tenue en widget" onChange=${toggle} />
+      </div>
+    </div>
+    <p class="group-foot">${n.widget
+      ? 'Le widget montre la tenue du jour, puis celle de demain dès que tu as porté celle du jour ou après 19 h : sa note, la météo et les pièces.'
+      : "Une web app ne peut pas créer de widget sur iPhone. L'app gratuite Scriptable, elle, le peut : active ceci pour voir ta prochaine tenue sur l'écran d'accueil ou l'écran verrouillé."}</p>
+    ${n.widget && ok === false
+      ? html`<div class="card stack" style="margin-top:10px">
+          <b>Ton service se met à jour</b>
+          <p class="footnote" style="margin:0;line-height:1.5">Il reçoit la nouvelle version de Dressing tout seul en 2 à 3 minutes. Réessaie dans un instant.</p>
+          <button class="btn block" onClick=${prepare} disabled=${busy}>${busy ? html`<${Spinner} />` : html`<${Icon} name="refresh" />`}Réessayer</button>
+        </div>`
+      : null}
+    ${n.widget && ok !== false
+      ? html`<div class="card stack" style="margin-top:10px">
+          <ol class="steps">
+            <li>Installe <b>Scriptable</b> depuis l'App Store (gratuit, sans pub).</li>
+            <li>Touche <b>Copier le script</b> ci-dessous. Dans Scriptable, touche <b>+</b>, colle, puis renomme le script « Dressing ».</li>
+            <li>Sur l'écran d'accueil, appui long › <b>Modifier</b> › <b>Ajouter un widget</b> › <b>Scriptable</b> : choisis la taille (petite, moyenne ou grande).</li>
+            <li>Appui long sur le widget › <b>Modifier le widget</b> › <b>Script</b> : « Dressing ». Laisse « When Interacting » sur <b>Open URL</b> pour ouvrir l'app en le touchant.</li>
+          </ol>
+          <button class="btn primary block" onClick=${() => copyText(widgetScript(widgetLink(n)), 'Script copié')}><${Icon} name="link" />Copier le script</button>
+          <button class="btn block" onClick=${prepare} disabled=${busy}>${busy ? html`<${Spinner} />` : html`<${Icon} name="refresh" />`}Mettre à jour le widget maintenant</button>
+          <p class="footnote" style="margin:0;line-height:1.5">Ça marche aussi sur l'écran verrouillé (widget rectangulaire ou en ligne). Le widget se met à jour tout seul ; la tenue, elle, est préparée quand tu ouvres Dressing. Garde le script pour toi : il contient ta clé.</p>
+        </div>`
+      : null}`;
+}
+
 export function NotifSheet({ id, closing }) {
   const st = useStore();
   const n = st.settings.notifier;
@@ -276,6 +336,7 @@ export function NotifSheet({ id, closing }) {
     </div>
 
     ${n.enabled && n.ownerKey ? html`<${ImageNotif} n=${n} />` : null}
+    ${n.enabled && n.ownerKey ? html`<${WidgetSetup} n=${n} />` : null}
     ${n.enabled && n.ownerKey && n.imageMode
       ? null
       : n.enabled && n.ownerKey

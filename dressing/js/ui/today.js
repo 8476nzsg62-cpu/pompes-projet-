@@ -13,6 +13,7 @@ import { listen, voiceSupport } from '../core/voice.js';
 import { dayKey, addDays, formatLongDate, greeting, seasonOf, agoLabel, parseDayKey, debounce } from '../core/util.js';
 import { fetchTodayEvents } from '../core/notify.js';
 import { syncOutfitImages } from './outfit-notify.js';
+import { TomorrowCard, tomorrowPlan } from './tomorrow.js';
 
 const SKIES = {
   clear: { a: '#4b9cf0', b: '#a7d3f8', ink: '#ffffff', sun: 'rgba(255, 233, 160, 0.85)' },
@@ -116,8 +117,16 @@ export function Today() {
   const blocks = useMemo(() => repeatBlocks(outfits, day.date, items), [outfits, day.date, items]);
   const main = useMemo(() => pickMain({ worn, day, recs, ctx, itemsById, blocks }), [worn, day.current, recs, ctx, itemsById, blocks]);
 
+  const tomorrow = useMemo(() => {
+    try {
+      return tomorrowPlan(st, { ctx, main, worn, weather });
+    } catch (_) {
+      return null;
+    }
+  }, [main, worn, weather, st.plans, st.outfits, st.items, st.profile]);
+
   // Image de la tenue pour la notification du matin (Raccourcis), mise à jour en arrière-plan
-  const imageMode = settings.notifier.imageMode && settings.notifier.enabled;
+  const imageMode = (settings.notifier.imageMode || settings.notifier.widget) && settings.notifier.enabled;
   useEffect(() => {
     if (!imageMode || !main) return undefined;
     const t = setTimeout(() => {
@@ -126,7 +135,7 @@ export function Today() {
         .catch((e) => store.updateSettings({ notifier: { imageError: e.outdated ? 'outdated' : e.message } }));
     }, 2500);
     return () => clearTimeout(t);
-  }, [imageMode, main?.ids?.join(','), main?.title, weather?.at, day.date, worn?.id]);
+  }, [imageMode, main?.ids?.join(','), main?.title, weather?.at, day.date, worn?.id, tomorrow?.outfit?.key]);
 
   const ideas = useMemo(() => {
     const list = [];
@@ -270,6 +279,8 @@ export function Today() {
               onDislike=${() => another(true)}
             />`}
 
+      <${TomorrowCard} plan=${tomorrow} />
+
       ${main && ideas.length && !worn
         ? html`<section class="section">
             <h2 class="section-title">Autres idées <small>touche pour choisir</small></h2>
@@ -290,11 +301,20 @@ export function Today() {
   </main>`;
 }
 
+/** Comment porter la tenue : col, chemise rentrée, ceinture… */
+export function WearTips({ tips, title = 'Comment la porter' }) {
+  if (!tips?.length) return null;
+  return html`<div class="wear">
+    <div class="wear-title">${title}</div>
+    <ul>${tips.map((t) => html`<li><${Icon} name=${t.icon} />${t.text}</li>`)}</ul>
+  </div>`;
+}
+
 function OutfitCard({ main, ctx, worn, liked, onPiece, onWear, onUnwear, onLike, onAnother, onDislike }) {
   const title = main.title || localTitle(main, ctx);
   return html`<article class="card outfit-card">
     <div class="outfit-top">
-      <h2>${worn ? 'Ta tenue du jour · portée' : 'Ta tenue du jour'}</h2>
+      <h2>${worn ? 'Ta tenue du jour · portée' : ctx.weather?.forTomorrow ? 'Ta tenue de demain' : 'Ta tenue du jour'}</h2>
       <span class="tag">${OCC[ctx.occasion]?.label || ''}</span>
     </div>
     <${OutfitBoard} outfit=${main} onPiece=${onPiece} />
@@ -304,6 +324,7 @@ function OutfitCard({ main, ctx, worn, liked, onPiece, onWear, onUnwear, onLike,
     <ul class="reasons">
       ${(main.reasons || []).map((r) => html`<li><${Icon} name=${r.icon === 'occasion' ? 'checkCircle' : r.icon} />${r.text}</li>`)}
     </ul>
+    <${WearTips} tips=${main.wear} />
     ${main.tip || main.tips?.length
       ? html`<div class="tips">
           ${main.tip ? html`<div class="tip info"><${Icon} name="sparkles" />${main.tip}</div>` : null}
@@ -398,7 +419,7 @@ export function SwapSheet({ id, closing, slot, current, outfit, ctx, onPick, onS
             return html`<button class="cell" onClick=${() => pick(a.item)}>
               <${Thumb} item=${a.item} />
               <span class="label"><div style="font-weight:600;font-size:16px">${a.item.name}</div>
-                <div class="footnote">${a.item.status === 'laundry' ? 'Au lavage · ' : ''}${lastWorn[a.item.id] ? 'Portée ' + agoLabel(lastWorn[a.item.id], ctx.date) : 'Jamais portée'}</div>
+                <div class="footnote">${a.item.status === 'laundry' ? 'Au lavage · ' : ''}${a.week ? `Déjà ${a.week} fois cette semaine · ` : ''}${lastWorn[a.item.id] ? 'Portée ' + agoLabel(lastWorn[a.item.id], ctx.date) : 'Jamais portée'}</div>
                 <div class="bar" style="margin-top:6px;max-width:160px"><i style=${`width:${pct}%`}></i></div>
               </span>
               <${Icon} name="chevronRight" class="chev" />

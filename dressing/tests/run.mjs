@@ -20,6 +20,8 @@ const CL = await import(new URL('js/core/colorimetry.js', here));
 const M = await import(new URL('js/core/morpho.js', here));
 const B = await import(new URL('js/core/brands.js', here));
 const L = await import(new URL('js/core/links.js', here));
+const WG = await import(new URL('js/core/widget.js', here));
+const WEAR = await import(new URL('js/core/wear.js', here));
 const PAL = new Set((await import(new URL('js/core/colors.js', here))).PALETTE.map((c) => c.name));
 
 let failed = 0;
@@ -352,6 +354,23 @@ check('Notifications : chiffrement conforme à la RFC 8291', W.b64url(out) === '
   check('Service : lien image protégé par la clé', (await req('/outfit.jpg?k=mauvaise')).status === 403);
   const st = await (await req('/status', { headers: { 'x-owner-key': key } })).json();
   check("Service : annonce qu'il sait garder l'image", st.features?.includes('image'));
+  // Widget : résumé de la tenue + image carrée, puis /next.json
+  const tomorrowKey = new Date(Date.parse(today + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10);
+  const meta = (m) => encodeURIComponent(JSON.stringify(m));
+  await req('/outfit-image?date=' + today, { method: 'POST', body: jpeg, headers: { 'x-owner-key': key, 'x-outfit-meta': meta({ title: 'Du jour', note: 8.5, worn: false, pieces: ['Pull'], tips: ['Col sorti'], evil: 'x'.repeat(9999) }) } });
+  await req('/outfit-image?date=' + tomorrowKey, { method: 'POST', body: jpeg, headers: { 'x-owner-key': key, 'x-outfit-meta': meta({ title: 'De demain', note: 9 }) } });
+  await req('/outfit-image?date=' + tomorrowKey + '&kind=w', { method: 'POST', body: jpeg, headers: { 'x-owner-key': key } });
+  check('Widget : lien protégé par la clé', (await req('/next.json?k=mauvaise')).status === 403);
+  const nx = await (await req('/next.json?k=' + key)).json();
+  const late = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).format(new Date())) >= 19;
+  check('Widget : la tenue du jour, ou celle de demain le soir', late ? nx.title === 'De demain' && nx.when === 'tomorrow' && nx.image === '/widget.jpg?date=' + tomorrowKey : nx.title === 'Du jour' && nx.when === 'today' && nx.note === 8.5 && nx.tips[0] === 'Col sorti' && !('evil' in nx), JSON.stringify(nx));
+  await req('/outfit-image?date=' + today, { method: 'POST', body: jpeg, headers: { 'x-owner-key': key, 'x-outfit-meta': meta({ title: 'Du jour', note: 8.5, worn: true }) } });
+  const nx2 = await (await req('/next.json?k=' + key)).json();
+  check('Widget : une fois la tenue portée, il passe à demain', nx2.when === 'tomorrow' && nx2.title === 'De demain' && nx2.image, JSON.stringify(nx2));
+  const wi = await req('/widget.jpg?k=' + key + '&date=' + tomorrowKey);
+  check('Widget : image carrée servie', wi.status === 200 && wi.headers.get('content-type') === 'image/jpeg');
+  check('Widget : le service annonce le widget', st.features?.includes('widget'));
+  check('Widget : script Scriptable avec le lien', WG.widgetScript('https://x.test/next.json?k=abc').includes('const NEXT = "https://x.test/next.json?k=abc"'));
 }
 
 
@@ -465,6 +484,58 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Couches : la surchemise épaisse sert de veste', thickOut > 0, `${thickOut}`);
   const alts = EN.alternativesFor({ ...base, items: pool, weather: manualWeather('cold'), occasion: 'casual' }, { slots: { top: items.find((i) => i.category === 'top'), bottom: items.find((i) => i.category === 'bottom'), outer: harr, shoes: items.find((i) => i.category === 'shoes') } }, 'knit');
   check('Couches : la surchemise épaisse n’est pas proposée comme pull', !alts.some((a) => a.item.id === 'thick'), alts.map((a) => a.item.name).join(', '));
+}
+
+// Vestes : la même au plus 2 fois sur 7 jours
+{
+  const EN = await import(new URL('js/core/engine.js', here));
+  const { addDays } = await import(new URL('js/core/util.js', here));
+  const extra = [
+    { id: 'harr2', name: 'Harrington', category: 'outer', type: 'Blouson', warmth: 3, formality: 2, colors: [{ name: 'Beige' }], seasons: [], occasions: [], styles: ['Casual'], status: 'active' },
+    { id: 'denim2', name: 'Veste en jean', category: 'outer', type: 'Veste en jean', warmth: 3, formality: 1, colors: [{ name: 'Noir' }], seasons: [], occasions: [], styles: ['Casual'], status: 'active' },
+  ];
+  const pool = [...items, ...extra];
+  const outers = pool.filter((i) => i.category === 'outer').length;
+  const hist = [];
+  let date = '2026-10-05';
+  for (let d = 0; d < 21; d++) {
+    const o = recommend({ ...base, items: pool, date, season: 'automne', weather: manualWeather(d % 3 ? 'cool' : 'mild'), occasion: d % 7 >= 5 ? 'casual' : 'work', history: hist }, { count: 1 })[0];
+    hist.push({ id: 'h' + d, date, status: 'worn', ids: o.ids });
+    date = addDays(date, 1);
+  }
+  let worst = 0;
+  for (let i = 0; i < hist.length; i++) {
+    const win = hist.slice(Math.max(0, i - 6), i + 1);
+    const cnt = {};
+    for (const h of win) for (const id of h.ids) if (pool.find((p) => p.id === id)?.category === 'outer') cnt[id] = (cnt[id] || 0) + 1;
+    worst = Math.max(worst, ...Object.values(cnt), 0);
+  }
+  check(`Vestes : jamais plus de 2 fois en 7 jours (${outers} vestes)`, worst <= 2, `max ${worst}`);
+  const ww = EN.weekWearMap(hist, date, pool);
+  check('Vestes : décompte de la semaine', Object.values(ww).every((n) => n <= 2) && Object.keys(ww).length >= 2, JSON.stringify(ww));
+}
+
+// Comment porter la tenue
+{
+  const mk = (category, type, name, c = 'Blanc') => ({ id: name, category, type, name, colors: [{ name: c }] });
+  const shirt = mk('top', 'Chemise', 'Oxford bleu ciel', 'Bleu clair');
+  const crew = mk('knit', 'Pull', 'Pull maille soufflée', 'Écru');
+  const zip = mk('knit', 'Pull', 'Pull demi-zip marine', 'Marine');
+  const pleated = mk('bottom', 'Pantalon large', 'Pantalon large plissé gris', 'Gris');
+  const jean = mk('bottom', 'Jean', 'Jean clair', 'Denim');
+  const derby = mk('shoes', 'Derbies', 'Derbies noires', 'Noir');
+  const kicks = mk('shoes', 'Baskets', 'Killshot', 'Blanc');
+  const t1 = WEAR.wearTips({ slots: { top: shirt, knit: crew, bottom: pleated, shoes: derby }, accessories: [] }, {}, 8);
+  const txt1 = t1.map((t) => t.text).join(' | ');
+  check('Porter : col de chemise sorti sur un pull col rond', /col de la chemise par-dessus/.test(txt1), txt1);
+  check('Porter : chemise rentrée dans un pantalon à pinces', /Chemise rentrée/.test(txt1) && /à la taille/.test(txt1), txt1);
+  check('Porter : ceinture assortie aux derbies', /cuir noir/.test(txt1), txt1);
+  const t2 = WEAR.wearTips({ slots: { top: shirt, knit: zip, bottom: jean, shoes: kicks }, accessories: [] }, {}, 8).map((t) => t.text).join(' | ');
+  check('Porter : demi-zip ouvert, col sorti dans l’ouverture', /zip à mi-hauteur/.test(t2), t2);
+  check('Porter : chemise qui dépasse un peu sous le pull sur un jean', /dépasser de 1 à 2 cm/.test(t2), t2);
+  const t3 = WEAR.wearTips({ slots: { top: mk('top', 'T-shirt', 'T-shirt blanc'), knit: crew, bottom: jean, shoes: kicks }, accessories: [] }, {}, 8).map((t) => t.text).join(' | ');
+  check('Porter : liseré de t-shirt blanc au col', /liseré/.test(t3), t3);
+  check('Porter : au plus 4 conseils par défaut', WEAR.wearTips({ slots: { top: shirt, knit: crew, bottom: pleated, shoes: derby, outer: mk('outer', 'Manteau', 'Manteau') }, accessories: [] }, { known: true, t: 3 }).length <= 4);
 }
 
 console.log(failed ? `\n${failed} échec(s)` : '\nTout est bon.');

@@ -51,7 +51,7 @@ export function RatingCard({ rating, swap }) {
       <${ScoreRing} score=${rating.note} />
       <div class="grow">
         <div class="rating-verdict">${rating.verdict}</div>
-        <div class="footnote">Ma note sur 10${rating.weatherKnown ? ', avec la météo du jour' : ' (sans la météo de ce jour)'}</div>
+        <div class="footnote">Ma note sur 10${rating.weatherKnown ? (rating.future ? ', avec la météo prévue' : ', avec la météo du jour') : ' (sans la météo de ce jour)'}</div>
       </div>
     </div>
     <div class="bars rating-bars">
