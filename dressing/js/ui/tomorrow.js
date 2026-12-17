@@ -5,7 +5,7 @@ import { OutfitBoard, toRecord, localTitle } from './outfit.js';
 import { rateOutfit, fmtNote } from '../core/rating.js';
 import { OCC } from '../core/taxonomy.js';
 import { formatLongDate, parseDayKey } from '../core/util.js';
-import { RatingCard } from './rating.js';
+import { RatingCard, consFor, noteColor, noteSoft } from './rating.js';
 import { planTomorrow, planRecord } from './outfit-notify.js';
 import { currentOutfit, WearTips } from './today.js';
 import * as store from '../core/store.js';
@@ -35,7 +35,9 @@ function WeatherLine({ w, full = false }) {
 export function TomorrowCard({ plan }) {
   if (!plan) return null;
   const { outfit, rating, ctx } = plan;
-  const tags = (outfit.reasons || []).filter((r) => r.icon !== 'occasion').slice(0, 2);
+  // un point fort, et un point faible s'il y en a un
+  const con = consFor(rating, null, 1)[0]; // la carte ne montre pas les conseils météo : rien à dédoublonner
+  const tags = (outfit.reasons || []).filter((r) => r.icon !== 'occasion').slice(0, con ? 1 : 2);
   return html`<section class="section">
     <h2 class="section-title">Demain <small>${dayName(plan.date)}</small></h2>
     <button class="card tomorrow" onClick=${() => openSheet('tomorrow')} aria-label="Voir la tenue de demain">
@@ -44,9 +46,12 @@ export function TomorrowCard({ plan }) {
         <${WeatherLine} w=${ctx.weather} />
         <div class="tm-title">${plan.title}</div>
         ${rating
-          ? html`<div class="tm-note"><span class="tm-score">${fmtNote(rating.note)}</span><span class="tm-verdict">${rating.verdict}<small>${OCC[ctx.occasion]?.label || ''}${plan.chosen ? ' · gardée' : ''}</small></span></div>`
+          ? html`<div class="tm-note"><span class="tm-score" style=${`color:${noteColor(rating.note)};background:${noteSoft(rating.note)}`}>${fmtNote(rating.note)}</span><span class="tm-verdict">${rating.verdict}<small>${OCC[ctx.occasion]?.label || ''}${plan.chosen ? ' · gardée' : ''}</small></span></div>`
           : null}
-        <ul class="tm-tags">${tags.map((r) => html`<li><${Icon} name=${r.icon} />${r.text}</li>`)}</ul>
+        <ul class="tm-tags">
+          ${tags.map((r) => html`<li><${Icon} name=${r.icon} />${r.text}</li>`)}
+          ${con ? html`<li class="con"><${Icon} name="info" />${con}</li>` : null}
+        </ul>
       </div>
       <${Icon} name="chevronRight" class="tm-chev" />
     </button>

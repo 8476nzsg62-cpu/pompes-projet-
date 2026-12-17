@@ -187,6 +187,42 @@ check('Référence : lacets blancs sur la Gazelle', refs[3].item.colors.length =
   check('Note : la suggestion respecte « pas deux jours de suite »', !swap || ['outer', 'shoes'].includes(swap.to.category) || swap2?.to.id !== swap.to.id, swap2 ? swap2.to.name : 'aucune');
 }
 
+// Note plus exigeante : les points faibles contrebalancent les points forts
+{
+  const { addDays } = await import(new URL('js/core/util.js', here));
+  const S = (o) => Object.fromEntries(['top', 'knit', 'bottom', 'dress', 'outer', 'shoes'].map((k) => [k, o[k] ? (typeof o[k] === 'string' ? byId[o[k]] : o[k]) : null]));
+  const rctx = (w, extra = {}) => ({ date: '2026-11-26', weather: w ? manualWeather(w) : null, occasion: 'casual', prefs: {}, ...extra });
+  const good = { outer: 'demo-coat', knit: 'demo-merino', top: 'demo-tee-white', bottom: 'demo-jean-raw', shoes: 'demo-boots' };
+  const g0 = R.rateOutfit(rctx('cool'), S(good));
+  check('Note exigeante : une belle tenue sans défaut ne prend pas 10', g0.note >= 8 && g0.note <= 9 && !g0.better.length, `${g0.note} ${JSON.stringify(g0.parts.map((p) => p.note))}`);
+  const polo = { ...byId['demo-sweat'], id: 'polo-sweat', name: 'Sweat demi-zip à col polo' };
+  const p0 = R.rateOutfit(rctx('cool'), S({ ...good, knit: polo }));
+  const p1 = R.rateOutfit(rctx('cool'), S({ ...good, knit: polo, top: 'demo-oxford' }));
+  check('Note exigeante : col polo sur une chemise signalé, la note baisse', p1.better.some((b) => /deux cols/.test(b)) && !p0.better.some((b) => /deux cols/.test(b)) && p1.note < p0.note, `${p0.note} → ${p1.note} · ${p1.better[0]}`);
+  const wornAgo = (n) => [{ id: 'h' + n, date: addDays('2026-11-26', -n), status: 'worn', ids: Object.values(good).map((id) => id) }];
+  const t2 = R.rateOutfit(rctx('cool', { history: wornAgo(2) }), S(good));
+  const t6 = R.rateOutfit(rctx('cool', { history: wornAgo(6) }), S(good));
+  check('Note exigeante : la même tenue il y a 2 jours est signalée (pas il y a 6 jours)', t2.better.includes('Presque la même tenue qu’il y a 2 jours') && !t6.better.length && t2.note < g0.note, `${t2.note} · ${t2.better.join(' | ')}`);
+  check('Note exigeante : avec un défaut, jamais plus de 9', [t2, p1].every((r) => r.note <= 9) && t2.verdict !== undefined);
+  const winter = { colorimetry: { season: 'hiver-froid' } };
+  const camel = { ...byId['demo-sweat'], id: 'camel-sweat', name: 'Sweat camel', colors: [{ name: 'Camel', hex: '#c19a6b' }] };
+  const c1 = R.rateOutfit(rctx('cool', { prefs: winter }), S({ ...good, knit: camel }));
+  const c2 = R.rateOutfit(rctx('cool', { prefs: winter }), S({ ...good, knit: camel, top: 'demo-polo' }));
+  const c3 = R.rateOutfit(rctx('cool', { prefs: winter }), S(good));
+  check('Note exigeante : couleur hors palette près du visage signalée', c1.better.some((b) => /Le camel près du visage ne fait pas partie de ta palette \(Hiver froid\)/.test(b)), c1.better.join(' | '));
+  check('Note exigeante : un col dans ta palette rattrape, une couleur de ta palette ne dit rien', !c2.better.some((b) => /palette/.test(b)) && !c3.better.some((b) => /palette/.test(b)), `${c2.better.join(' | ')} / ${c3.better.join(' | ')}`);
+  const shortTee = { ...byId['demo-tee-white'], id: 'short-tee', measures: { length: 62 } };
+  const f1 = R.rateOutfit(rctx('mild', { prefs: { body: { torso: 70 } } }), S({ top: shortTee, bottom: 'demo-jean-raw', shoes: 'demo-sneakers' }));
+  const f2 = R.rateOutfit(rctx('mild', { prefs: { body: { height: 177 } } }), S({ top: shortTee, bottom: 'demo-jean-raw', shoes: 'demo-sneakers' }));
+  check('Note exigeante : un vêtement trop court (tes mesures) est signalé', f1.better.some((b) => /^T-shirt blanc : trop court de 5 cm$/.test(b)), f1.better.join(' | '));
+  check('Note exigeante : pas de reproche sur une mesure seulement estimée', !f2.better.some((b) => /trop court/.test(b)), f2.better.join(' | '));
+  const sage = R.rateOutfit(rctx('mild'), S({ knit: 'demo-merino', top: 'demo-tee-grey', bottom: 'demo-jean-raw', shoes: 'demo-runners' }));
+  check('Note exigeante : sans défaut précis, une note moyenne dit ce qui la retient', sage.note < 8.5 && sage.better.length === 1 && /^Silhouette sage/.test(sage.better[0]), `${sage.note} · ${sage.better.join(' | ')}`);
+  const hood = { ...byId['demo-coat'], id: 'hood-coat', name: 'Manteau à capuche' };
+  const h1 = R.rateOutfit(rctx('cool'), S({ ...good, outer: hood, knit: 'demo-hoodie' }));
+  check('Note exigeante : deux capuches l’une sur l’autre signalées', h1.better.some((b) => /Deux capuches/.test(b)), h1.better.join(' | '));
+}
+
 // Shopping
 const bold = evaluatePurchase({ type: 'Pantalon', category: 'bottom', colors: ['Fuchsia'], pattern: 'Imprimé' }, items, {});
 check('Achat audacieux hors palette : pas « Fonce »', bold.verdict !== 'Fonce', `${bold.score} ${bold.verdict}`);

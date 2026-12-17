@@ -147,6 +147,15 @@ tes goûts. Elle apprend de chacun de tes choix.
   être mieux, et la pièce de ton dressing qui l'aurait améliorée. La note s'affiche en
   direct quand tu ajoutes un jour passé, et en pastille sur le calendrier (avec ta
   moyenne du mois). La météo d'un jour passé vient d'Open-Meteo (gratuit).
+- **Une note exigeante, avec ses points faibles** : une tenue juste correcte tourne
+  autour de 7, une palette sûre autour de 8,5, et il faut un vrai bel accord pour aller
+  au-delà. Chaque défaut repéré enlève un peu, et une tenue avec un défaut ne dépasse
+  jamais 9. Les défauts sont listés en orange à côté des points forts, sur la tenue du
+  jour (avec sa note), sur la carte « Demain » et dans le détail de la note : col polo
+  sur un col de chemise, deux capuches l'une sur l'autre, couleur hors de ta palette
+  près du visage, pièce trop courte ou trop serrée d'après tes mesures, tenue presque
+  identique à celle d'il y a moins de 4 jours, en plus des accords de couleurs, de la
+  météo et de l'occasion. Sans défaut précis, une note moyenne dit ce qui la retient.
 - **Le grand questionnaire : ta morphologie et tes couleurs.** Tes mensurations une par
   une (taille, carrure, poitrine, taille, bassin, cou, bras, buste, entrejambe, cuisse,
   pied), chacune avec un schéma qui montre où mesurer et comment. L'app en déduit ta

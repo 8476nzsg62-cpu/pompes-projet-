@@ -10,6 +10,26 @@ import { dayKey } from '../core/util.js';
 
 /** Couleur d'une note : vert, bleu, orange, rouge. */
 export const noteColor = (n) => (n >= 8 ? 'var(--good)' : n >= 6 ? 'var(--accent)' : n >= 4 ? 'var(--warn)' : 'var(--bad)');
+/** Fond léger de la même couleur, pour une pastille. */
+export const noteSoft = (n) => (n >= 8 ? 'var(--good-soft)' : n >= 6 ? 'var(--accent-soft)' : n >= 4 ? 'var(--warn-soft)' : 'var(--bad-soft)');
+
+/** Pastille de note : « 7,5 » dans la couleur de la note. */
+export function NotePill({ rating, small = false }) {
+  if (!rating) return null;
+  return html`<span class=${'note-pill' + (small ? ' small' : '')} style=${`color:${noteColor(rating.note)};background:${noteSoft(rating.note)}`} aria-label=${`Note ${fmtNote(rating.note)} sur 10 : ${rating.verdict}`}>${fmtNote(rating.note)}<small>/10</small></span>`;
+}
+
+// Remarques déjà dites dans les conseils météo de la tenue (couches légères, pluie) : on ne les répète pas.
+const SAID_IN_TIPS = [
+  [/^Couches légères/, /couches sous ta veste/i],
+  [/^Pluie/, /^Pluie probable/],
+];
+/** Points faibles d'une tenue à afficher à côté de ses points forts, sans doublon avec ses conseils. */
+export function consFor(rating, outfit, max = 3) {
+  if (!rating) return [];
+  const tips = outfit?.tips || [];
+  return rating.better.filter((b) => !SAID_IN_TIPS.some(([a, t]) => a.test(b) && tips.some((x) => t.test(x)))).slice(0, max);
+}
 
 /** Cases d'une tenue enregistrée (identifiants) → pièces. */
 export function recSlots(rec, byId) {
@@ -59,11 +79,17 @@ export function RatingCard({ rating, swap }) {
         (p) => html`<div class="bar-row"><span>${p.label}</span><span class="bar"><i style=${`width:${p.note * 10}%;background:${noteColor(p.note)}`}></i></span><span>${fmtNote(p.note)}</span></div>`,
       )}
     </div>
-    ${rating.good.length || rating.better.length
-      ? html`<ul class="reasons rating-list">
-          ${rating.good.map((t) => html`<li><${Icon} name="checkCircle" style="color:var(--good)" />${t}</li>`)}
-          ${rating.better.map((t) => html`<li><${Icon} name="info" style="color:var(--warn)" />${t}</li>`)}
-        </ul>`
+    ${rating.good.length
+      ? html`${rating.better.length ? html`<div class="rating-sub">Points forts</div>` : null}
+          <ul class="reasons rating-list">
+            ${rating.good.map((t) => html`<li><${Icon} name="checkCircle" style="color:var(--good)" />${t}</li>`)}
+          </ul>`
+      : null}
+    ${rating.better.length
+      ? html`<div class="rating-sub">${rating.good.length ? 'Points faibles' : 'À revoir'}</div>
+          <ul class="reasons rating-list">
+            ${rating.better.map((t) => html`<li><${Icon} name="info" style="color:var(--warn)" />${t}</li>`)}
+          </ul>`
       : null}
     ${swap
       ? html`<div class="tip info"><${Icon} name="sparkles" /><span>${swap.from ? html`Avec <b>${swap.to.name}</b> au lieu de ${swap.from.name}` : html`En ajoutant <b>${swap.to.name}</b>`}, elle aurait eu <b>${fmtNote(swap.note)}/10</b>.</span></div>`

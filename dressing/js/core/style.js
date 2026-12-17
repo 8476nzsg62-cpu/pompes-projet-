@@ -110,6 +110,9 @@ function meta(it) {
 /* ---------------- Analyse d'une tenue ---------------- */
 
 const capFirst = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+// pull ou sweat à col polo (ou col chemise) : il ne se porte pas sur un autre col
+const COLLAR_KNIT = /\bcol (polo|chemise)\b|^Polo\b/i;
+const hooded = (it, M) => /capuche|hoodie|\bhood/i.test(`${it.name || ''} ${it.type || ''}`) || M.get(it).shape === 'hoodie';
 
 /**
  * Note de style d'une tenue (combinaison de cases) : couleurs, proportions, chaussures, denim,
@@ -209,6 +212,15 @@ export function styleAnalysis(c, ctx = {}) {
   if (c.outer && c.knit && c.top) {
     const mats = new Set([c.outer, c.knit, c.top].map((p) => (p.material || '').toLowerCase()).filter(Boolean));
     if (mats.size >= 2) { score += 0.06; silhouette = silhouette || 'Superposition de matières, très hiver'; }
+  }
+  // Cols et capuches qui se superposent
+  if (c.knit && c.top && COLLAR_KNIT.test(`${c.knit.name || ''} ${c.knit.type || ''}`) && ['shirt', 'polo'].includes(M.get(c.top).shape)) {
+    score -= 0.35;
+    issues.push(`Col polo sur un col ${M.get(c.top).shape === 'shirt' ? 'de chemise' : 'de polo'} : deux cols qui se chevauchent, mets plutôt un t-shirt dessous`);
+  }
+  if (c.outer && c.knit && hooded(c.outer, M) && hooded(c.knit, M)) {
+    score -= 0.3;
+    issues.push('Deux capuches l’une sur l’autre : ça fait un gros bourrelet au col');
   }
 
   const cutPart = score - colorPart;
