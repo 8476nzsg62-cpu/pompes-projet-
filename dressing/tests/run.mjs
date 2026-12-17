@@ -158,7 +158,10 @@ check('Référence : lacets blancs sur la Gazelle', refs[3].item.colors.length =
   check('Manteau : épais, mat, patte à pressions et col montant', cs.depth >= 34 && cs.finish === 'matte' && cs.placket === 'snaps' && cs.stand, JSON.stringify(cs));
   check('Coupe-vent : fin, nylon brillant, resserré en bas et aux poignets', ws.depth <= 14 && ws.finish === 'nylon' && ws.crinkle && ws.gather && ws.cuffs === 'elastic', JSON.stringify(ws));
   check('Rendu : manteau, coupe-vent et baskets refaits automatiquement', ISO.isoOutdated({ ...coat, isoV: 3 }) && ISO.isoOutdated({ ...wind, isoV: 3 }) && ISO.isoOutdated({ type: 'Baskets', ...g, isoV: 3 }) && !ISO.isoOutdated({ ...coat, isoV: 4 }));
-  check('Rendu : les autres pièces ne sont pas refaites', !ISO.isoOutdated({ type: 'T-shirt', colors: [{ hex: '#ffffff' }], isoV: 3 }) && !ISO.isoOutdated({ type: 'Derbies', colors: [{ hex: '#1c1c1e' }], isoV: 3 }));
+  check('Rendu : les autres pièces ne sont pas refaites', !ISO.isoOutdated({ type: 'T-shirt', colors: [{ hex: '#ffffff' }], isoV: 3 }) && !ISO.isoOutdated({ type: 'Ceinture', colors: [{ hex: '#1c1c1e' }], isoV: 4 }) && !ISO.isoOutdated({ type: 'Sandales', colors: [{ hex: '#1c1c1e' }], isoV: 4 }));
+  const shoeTypes = ['Baskets', 'Running', 'Derbies', 'Richelieus', 'Mocassins', 'Boots', 'Bottines', 'Espadrilles'];
+  const redo = shoeTypes.filter((type) => ISO.isoSpecFor({ type, colors: [{ hex: '#1c1c1e' }] })?.kind === 'mesh');
+  check('Rendu : toutes les chaussures sont refaites (nouveaux modèles 3D)', redo.length === 8 && redo.every((type) => ISO.isoOutdated({ type, colors: [{ hex: '#1c1c1e' }], isoV: 4 }) && !ISO.isoOutdated({ type, colors: [{ hex: '#1c1c1e' }], isoV: ISO.ISO_VERSION })), redo.join(', '));
 }
 
 // Note des tenues

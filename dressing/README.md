@@ -39,6 +39,18 @@ tes goûts. Elle apprend de chacun de tes choix.
   Seules tes vestes et manteaux, tes chaussures et tes accessoires peuvent revenir le
   lendemain. Exception : si c'est ta seule pièce possible (un seul pantalon), l'app la
   reprend et te le dit.
+- **Une même veste 2 fois par semaine au plus** : sur les 7 derniers jours, une veste, un
+  blouson ou un manteau déjà porté deux fois laisse sa place à une autre. S'il n'y en a pas
+  d'autre qui convienne (météo, occasion), l'app la reprend et te le dit.
+- **Comment la porter** : sous chaque tenue, les détails qui font la différence. Col de la
+  chemise sorti ou rentré sous le pull (à plat dans un col V, sorti sur un cardigan), chemise
+  qui dépasse de 1 à 2 cm sous le pull ou rentrée avec un pantalon habillé, poignets qui
+  dépassent d'1 cm, t-shirt qui ne doit pas se voir, boutons d'un polo, surchemise ouverte,
+  revers du jean, ceinture assortie aux chaussures, chaussettes.
+- **La tenue de demain** : en bas de l'écran du jour, un aperçu de la tenue de demain avec
+  la météo de demain, sa note sur 10 et ses points forts. Touche-la pour le détail (pourquoi
+  elle marche, comment la porter), une autre idée, ou « Je la garde pour demain » pour la retrouver telle
+  quelle le lendemain.
 - **Ta semaine** : touche un jour passé pour noter ce que tu portais, ou « Historique »
   pour le calendrier complet.
 
@@ -63,6 +75,14 @@ tes goûts. Elle apprend de chacun de tes choix.
   *Photo / 3D* sur chaque fiche), et effet « relief » (incline le téléphone).
 
 **Shopping**
+- **Le podium des pièces qui manquent** : les trois pièces qui apporteraient le plus à ton
+  dressing, d'après les règles de la mode (les basiques d'une garde-robe d'homme, les
+  accords de couleurs, l'équilibre des coupes, la saison, tes occasions, ta colorimétrie et
+  ta silhouette), puis la suite du classement. Chaque pièce dit pourquoi et avec combien de
+  tes vêtements elle irait.
+- **Note le podium** : de 1 à 5 étoiles sur chaque pièce. 1 étoile la retire (et des idées
+  d'achat), 5 étoiles la garde en tête et fait remonter les pièces du même genre. Tes notes
+  orientent le classement et les prochaines idées.
 - Ce qui manque à ton dressing (manteau chaud, chaussures habillées, pièces orphelines…).
 - **Où l'acheter : Vinted + 3 marques**, sur chaque conseil et chaque envie. Vinted d'abord
   (seconde main), puis exactement 3 marques choisies pour cette pièce parmi une sélection
@@ -194,6 +214,18 @@ Deux possibilités :
   seule en quelques minutes, rien à copier dans Cloudflare. Si l'app le trouve en retard,
   elle revérifie d'elle-même (bouton *Réessayer*).
 
+## Le widget « prochaine tenue »
+
+Sur iPhone, une web app ne peut pas avoir de widget. L'app gratuite **Scriptable** (sans
+pub, sans abonnement), elle, le peut : *Profil* › *Réveil et notifications* › *Widget écran
+d'accueil* (il faut le service de notifications ci-dessus). Active « Prochaine tenue en
+widget », installe Scriptable, touche « Copier le script », colle-le dans Scriptable, puis
+ajoute un widget Scriptable sur ton écran d'accueil (petit, moyen ou grand) ou sur l'écran
+verrouillé. Il montre la tenue du jour, puis celle de demain dès que tu as porté celle du
+jour ou après 19 h : l'image, la note, la météo et les pièces, dans un style sobre, clair ou
+sombre selon ton iPhone. Le toucher ouvre Dressing. Garde le script pour toi : il contient
+ta clé.
+
 ## Les modèles 3D
 
 Chaque pièce reçoit automatiquement une illustration 3D épurée (vue de trois quarts, volumes
@@ -201,6 +233,15 @@ doux, ombre légère), calculée sur ton téléphone à partir du type, de la co
 de la matière. Elle est refaite si tu changes ces informations. Les chaussures (en paire),
 accessoires et bijoux pour homme ont un vrai modèle 3D (three.js, calculé sur le téléphone). Pour tout afficher en photo : *Profil* › *Photos*.
 
+- **Chaussures** (refaites entièrement) : une vraie forme de pied, des semelles qui
+  changent selon le modèle (cupsole surpiquée, semelle de running avec ses inserts,
+  trépointe cousue et talon en couches pour les chaussures de ville, crantée pour les boots,
+  crêpe, corde tressée pour les espadrilles), un col rembourré, une doublure et une
+  première visibles, des empiècements aux bords biseautés et surpiqués, des œillets, des
+  lacets plats ou ronds avec leur nœud et leurs ferrets, et des matières qui se
+  reconnaissent (cuir ciré, daim, toile, mesh). Derbies, richelieus, mocassins à plateau,
+  boots, chelsea à élastiques et espadrilles ont chacun leurs détails. Tes paires déjà
+  ajoutées sont redessinées toutes seules au lancement.
 - **Baskets** : languette rembourrée, laçage croisé avec nœud, doublure, et pour les modèles
   connus les vrais détails. Gazelle : daim gris foncé, bandes blanches dentelées, patte de
   talon blanche, « GAZELLE » doré, lacets noirs. Killshot 2 : cuir écru, virgule marine, daim
@@ -236,6 +277,9 @@ dressing/
 ├── js/core/                                   la logique
 │   ├── engine.js     moteur de tenues : météo, occasion, couleurs, goûts, apprentissage
 │   ├── iso.js        modèles 3D des vêtements (dessinés sur l'appareil)
+│   ├── shoes3d.js    modèles 3D des chaussures (forme, semelle, coutures, laçage)
+│   ├── wear.js       conseils pour porter la tenue · podium.js  pièces qui manquent
+│   ├── widget.js     script du widget (Scriptable)
 │   ├── compose.js    mise en page d'une tenue sur un mannequin invisible, à l'échelle
 │   ├── image.js      détourage, cadrage, retouche, couleurs dominantes (sur l'appareil)
 │   ├── voice.js      lecture des questions, dictée, compréhension locale des réponses
