@@ -106,16 +106,16 @@ export function TomorrowSheet({ id, closing }) {
     </div>
     <${OutfitBoard} outfit=${outfit} onPiece=${onPiece} />
     <p class="caption center" style="margin:8px 0 12px"><${Icon} name="shuffle" style="width:13px;height:13px;vertical-align:-2px" /> Touche une pièce pour l'échanger</p>
+    <div class="outfit-actions two outfit-actions-top" style="margin-top:0">
+      <button class="btn icon" onClick=${another} aria-label="Autre idée pour demain"><${Icon} name="shuffle" /></button>
+      <button class=${'btn ' + (plan.chosen ? 'soft' : 'primary')} onClick=${keep}><${Icon} name=${plan.chosen ? 'checkCircle' : 'check'} />${plan.chosen ? 'Gardée pour demain' : 'Je la garde pour demain'}</button>
+    </div>
     ${rating ? html`<${RatingCard} rating=${rating} />` : null}
     <ul class="reasons" style="margin-top:14px">
       ${(outfit.reasons || []).map((r) => html`<li><${Icon} name=${r.icon === 'occasion' ? 'checkCircle' : r.icon} />${r.text}</li>`)}
     </ul>
     <${WearTips} tips=${outfit.wear} />
     ${outfit.tips?.length ? html`<div class="tips">${outfit.tips.map((t) => html`<div class="tip"><${Icon} name="umbrella" />${t}</div>`)}</div>` : null}
-    <div class="outfit-actions two">
-      <button class="btn icon" onClick=${another} aria-label="Autre idée pour demain"><${Icon} name="shuffle" /></button>
-      <button class=${'btn ' + (plan.chosen ? 'soft' : 'primary')} onClick=${keep}><${Icon} name=${plan.chosen ? 'checkCircle' : 'check'} />${plan.chosen ? 'Gardée pour demain' : 'Je la garde pour demain'}</button>
-    </div>
     <div class="group" style="margin-top:16px">
       ${outfit.items.map((it) => html`<button class="cell" onClick=${() => openSheet('item', { itemId: it.id })}><${Thumb} item=${it} /><span class="label">${it.name}</span><${Icon} name="chevronRight" class="chev" /></button>`)}
     </div>

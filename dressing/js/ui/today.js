@@ -319,13 +319,17 @@ export function WearTips({ tips, title = 'Comment la porter' }) {
   </div>`;
 }
 
+// « Autre tenue » est en haut de la carte et « Je la porte » juste sous le titre : plus besoin de descendre.
 function OutfitCard({ main, ctx, rating, worn, liked, onPiece, onWear, onUnwear, onLike, onAnother, onDislike }) {
   const title = main.title || localTitle(main, ctx);
   const cons = consFor(rating, main);
   return html`<article class="card outfit-card">
     <div class="outfit-top">
       <h2>${worn ? 'Ta tenue du jour · portée' : ctx.weather?.forTomorrow ? 'Ta tenue de demain' : 'Ta tenue du jour'}</h2>
-      <span class="tag">${OCC[ctx.occasion]?.label || ''}</span>
+      <span class="outfit-top-right">
+        <span class="tag">${OCC[ctx.occasion]?.label || ''}</span>
+        ${worn ? null : html`<button class="shuffle-top" onClick=${onAnother} aria-label="Autre tenue"><${Icon} name="shuffle" />Autre tenue</button>`}
+      </span>
     </div>
     <${OutfitBoard} outfit=${main} onPiece=${onPiece} />
     ${worn ? null : html`<p class="caption center" style="margin:8px 0 0"><${Icon} name="shuffle" style="width:13px;height:13px;vertical-align:-2px" /> Touche une pièce pour l'échanger</p>`}
@@ -333,6 +337,18 @@ function OutfitCard({ main, ctx, rating, worn, liked, onPiece, onWear, onUnwear,
       <h3 class="outfit-title">${title}</h3>
       <${NotePill} rating=${rating} />
     </div>
+    ${worn
+      ? html`<div class="stack outfit-actions-top">
+          <div class="worn-banner"><${Icon} name="checkCircle" />Tenue enregistrée dans ton journal</div>
+          <div class="btn-row">
+            <button class=${'btn small' + (liked ? ' soft' : '')} onClick=${onLike}><${Icon} name=${liked ? 'heartFill' : 'heart'} />${liked ? 'Aimée' : "J'aime"}</button>
+            <button class="btn small" onClick=${onUnwear}><${Icon} name="refresh" />Annuler</button>
+          </div>
+        </div>`
+      : html`<div class="outfit-actions two outfit-actions-top">
+          <button class=${'btn icon' + (liked ? ' soft' : '')} onClick=${onLike} aria-label="J'aime"><${Icon} name=${liked ? 'heartFill' : 'heart'} /></button>
+          <button class="btn primary" onClick=${onWear}><${Icon} name="check" />Je la porte</button>
+        </div>`}
     ${main.why ? html`<p class="outfit-why">${main.why}</p>` : null}
     <ul class="reasons">
       ${(main.reasons || []).slice(0, cons.length ? 4 : 5).map((r) => html`<li><${Icon} name=${r.icon === 'occasion' ? 'checkCircle' : r.icon} />${r.text}</li>`)}
@@ -346,19 +362,9 @@ function OutfitCard({ main, ctx, rating, worn, liked, onPiece, onWear, onUnwear,
         </div>`
       : null}
     ${worn
-      ? html`<div class="stack">
-          <div class="worn-banner"><${Icon} name="checkCircle" />Tenue enregistrée dans ton journal</div>
-          <div class="btn-row">
-            <button class=${'btn small' + (liked ? ' soft' : '')} onClick=${onLike}><${Icon} name=${liked ? 'heartFill' : 'heart'} />${liked ? 'Aimée' : "J'aime"}</button>
-            <button class="btn small" onClick=${onUnwear}><${Icon} name="refresh" />Annuler</button>
-          </div>
-        </div>`
-      : html`<div class="outfit-actions">
-          <button class="btn icon" onClick=${onAnother} aria-label="Autre idée"><${Icon} name="shuffle" /></button>
-          <button class=${'btn icon' + (liked ? ' soft' : '')} onClick=${onLike} aria-label="J'aime"><${Icon} name=${liked ? 'heartFill' : 'heart'} /></button>
-          <button class="btn primary" onClick=${onWear}><${Icon} name="check" />Je la porte</button>
-        </div>
-        <div class="row" style="margin-top:12px;justify-content:center">
+      ? null
+      : html`<div class="row" style="margin-top:4px;justify-content:center">
+          <button class="btn ghost small" onClick=${onAnother}><${Icon} name="shuffle" />Autre tenue</button>
           <button class="btn ghost small" onClick=${onDislike}><${Icon} name="xmark" />Pas pour moi</button>
         </div>`}
   </article>`;

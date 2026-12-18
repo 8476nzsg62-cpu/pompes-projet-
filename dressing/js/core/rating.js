@@ -2,6 +2,8 @@
 // ce qui pourrait être mieux et, si ça vaut le coup, la pièce qui l'aurait améliorée.
 // Barème volontairement exigeant : une tenue juste correcte tourne autour de 7, chaque défaut
 // repéré coûte un peu, et une tenue avec un défaut ne dépasse jamais 9.
+// Les mesures des vêtements (trop court, manches longues…) ne comptent pas dans la note :
+// elles restent sur la fiche de chaque pièce.
 
 import {
   CORE_SLOTS, weatherPlan, occOf, occasionFit, weatherItemFit, comboWarmth, innerWarmth, innerTarget,
@@ -11,8 +13,6 @@ import { styleAnalysis } from './style.js';
 import { harmonyFromInfos, colorInfo } from './colors.js';
 import { typeInfo, fearsRain } from './taxonomy.js';
 import { paletteFit } from './colorimetry.js';
-import { garmentFit } from './morpho.js';
-import { dragsOnFloor } from './hem.js';
 import { clamp, daysBetween } from './util.js';
 
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
@@ -22,7 +22,6 @@ const std = (a) => {
   return Math.sqrt(mean(a.map((x) => (x - m) ** 2)));
 };
 const half = (x) => Math.round(clamp(x, 1, 10) * 2) / 2;
-const lowFirst = (t) => (t ? t[0].toLowerCase() + t.slice(1) : t);
 const elide = (w) => (/^[aeiouyéèêàâ]/i.test(w) ? 'L’' + w : 'Le ' + w);
 
 /** Les pièces du haut, du bas, de la robe et la veste : ce qu'on remarque d'une tenue. */
@@ -105,19 +104,6 @@ export function rateOutfit(ctx, slots) {
       cutRaw -= 0.8;
       better.push(c.outer ? `${c.knit.name} sous ${c.outer.name} : deux vestes l’une sur l’autre. Garde-en une seule` : `${c.knit.name} se porte comme une veste, pas comme un pull`);
     }
-  }
-  // Mesures de tes vêtements : une pièce vraiment trop courte, trop longue ou trop serrée se voit
-  const body = ctx.prefs?.body;
-  if (body && Object.keys(body).length) {
-    let misfit = 0;
-    for (const p of parts) {
-      if (!p.measures) continue;
-      const bad = garmentFit(p, body, ctx.prefs?.answers || {}).find((v) => v.tone === 'bad' && !v.est && !(v.key === 'inseam' && dragsOnFloor(c.bottom, c.shoes, ctx.prefs)));
-      if (!bad) continue;
-      misfit++;
-      better.push(`${p.name} : ${lowFirst(bad.text.split(' : ')[0].replace(/\.$/, ''))}`);
-    }
-    cutRaw -= Math.min(0.3, misfit * 0.15);
   }
   // une silhouette simple et sans faute vaut 7 ; les jeux de volumes et de longueurs font monter
   const silhouette = half(6.8 + cutRaw * 4.6);
