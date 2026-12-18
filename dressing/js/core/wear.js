@@ -98,7 +98,8 @@ export function wearTips(o, P = {}, max = 4, prefs = {}) {
     }
     const what = bs === 'jeans' ? 'le jean' : 'le pantalon';
     if (dragsOnFloor(bottom, shoes, prefs)) add('drag', 'ruler', `Avec ces chaussures basses, ${what} traîne par terre : fais un revers de 3 à 4 cm, ou prends une paire plus haute.`);
-    else if (hemLong(bottom, prefs) && isSneaker(shoes)) add('cuff', 'ruler', `${what[0].toUpperCase() + what.slice(1)} est un peu long : laisse-le casser sur la basket, ou fais un petit revers.`);
+    // (les mesures du vêtement n'entrent pas dans les conseils de la tenue : seulement ce que tu as dit)
+    else if (hemLong(bottom, prefs, { measures: false }) && isSneaker(shoes)) add('cuff', 'ruler', `${what[0].toUpperCase() + what.slice(1)} est un peu long : laisse-le casser sur la basket, ou fais un petit revers.`);
     else if (bs === 'jeans' && isSneaker(shoes) && !isWide(bottom)) add('cuff', 'ruler', 'Si le jean plisse sur la chaussure, fais un petit revers d’1 à 2 cm.');
     if (bs === 'jeans' && shape(shoes) === 'boot') add('cuff', 'ruler', 'Pas de revers avec des boots : le jean tombe juste sur la tige.');
   }

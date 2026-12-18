@@ -214,8 +214,12 @@ check('Référence : lacets blancs sur la Gazelle', refs[3].item.colors.length =
   const shortTee = { ...byId['demo-tee-white'], id: 'short-tee', measures: { length: 62 } };
   const f1 = R.rateOutfit(rctx('mild', { prefs: { body: { torso: 70 } } }), S({ top: shortTee, bottom: 'demo-jean-raw', shoes: 'demo-sneakers' }));
   const f2 = R.rateOutfit(rctx('mild', { prefs: { body: { height: 177 } } }), S({ top: shortTee, bottom: 'demo-jean-raw', shoes: 'demo-sneakers' }));
-  check('Note exigeante : un vêtement trop court (tes mesures) est signalé', f1.better.some((b) => /^T-shirt blanc : trop court de 5 cm$/.test(b)), f1.better.join(' | '));
-  check('Note exigeante : pas de reproche sur une mesure seulement estimée', !f2.better.some((b) => /trop court/.test(b)), f2.better.join(' | '));
+  const plainTee = R.rateOutfit(rctx('mild', { prefs: { body: { torso: 70 } } }), S({ top: 'demo-tee-white', bottom: 'demo-jean-raw', shoes: 'demo-sneakers' }));
+  check('Note : les mesures des vêtements ne comptent pas (ni la note, ni les points faibles)', f1.note === plainTee.note && f2.note === plainTee.note && ![...f1.better, ...f2.better].some((b) => /court|long|serré|manches|épaules/i.test(b)), `${f1.note} / ${plainTee.note} · ${f1.better.join(' | ')}`);
+  const W = await import(new URL('js/core/wear.js', here));
+  const longJean = { ...byId['demo-jean-raw'], id: 'long-jean', measures: { inseam: 90 } };
+  const tipsOf = (bottom) => W.wearTips({ slots: S({ top: 'demo-tee-white', bottom, shoes: 'demo-sneakers' }) }, {}, 6, { body: { inseam: 80 } }).map((t) => t.text).join(' | ');
+  check('Conseils : pas de « un peu long » tiré des mesures, seulement de ce que tu as dit', !/est un peu long/.test(tipsOf(longJean)) && /est un peu long/.test(tipsOf({ ...longJean, hemLong: true })), tipsOf(longJean));
   const sage = R.rateOutfit(rctx('mild'), S({ knit: 'demo-merino', top: 'demo-tee-grey', bottom: 'demo-jean-raw', shoes: 'demo-runners' }));
   check('Note exigeante : sans défaut précis, une note moyenne dit ce qui la retient', sage.note < 8.5 && sage.better.length === 1 && /^Silhouette sage/.test(sage.better[0]), `${sage.note} · ${sage.better.join(' | ')}`);
   const hood = { ...byId['demo-coat'], id: 'hood-coat', name: 'Manteau à capuche' };

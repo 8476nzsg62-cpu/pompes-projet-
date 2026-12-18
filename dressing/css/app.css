@@ -354,6 +354,11 @@ a { color: var(--accent); text-decoration: none; }
 .tip.info svg { color: var(--accent); }
 .outfit-actions { display: grid; grid-template-columns: auto auto 1fr; gap: 10px; align-items: center; margin-top: 4px; }
 .outfit-actions .btn.primary { min-height: 52px; }
+.outfit-actions-top { margin: 12px 0 16px; }
+.outfit-top-right { display: inline-flex; align-items: center; gap: 8px; }
+.shuffle-top { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.shuffle-top svg { width: 15px; height: 15px; }
+.shuffle-top:active { opacity: 0.6; }
 .worn-banner { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--good-soft); color: var(--good); font-weight: 600; font-size: 15px; }
 .worn-banner svg { width: 22px; height: 22px; }
 .ai-badge { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #fff; background: linear-gradient(120deg, #7b61ff, #0071e3 55%, #00b3c7); }

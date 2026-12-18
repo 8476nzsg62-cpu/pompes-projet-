@@ -17,7 +17,8 @@ tes goûts. Elle apprend de chacun de tes choix.
   (jour de semaine, ton agenda, ou ce que tu dis dans « Ma journée », à l'écrit ou à la voix).
   « Cours » se reconnaît à des mots comme cours, fac, lycée, école, amphi, TD, TP, partiel ou
   examen (un « cours de yoga » reste du sport) : une tenue pratique mais soignée, pour la journée.
-- Touche une pièce pour l'échanger ; « Autre idée », « J'aime », « Pas pour moi », « Je la porte ».
+- Touche une pièce pour l'échanger ; « Autre tenue », « J'aime » et « Je la porte » sont juste
+  sous le titre de la tenue (pas besoin de descendre), « Pas pour moi » en bas de la carte.
 - Chaque réaction entraîne le moteur : pièces aimées, associations aimées ou rejetées,
   couleurs et styles, ce que tu as porté récemment (pour varier).
 - **Chaleur respectée pièce par pièce** : la chaleur que tu notes sur chaque fiche compte
@@ -153,9 +154,11 @@ tes goûts. Elle apprend de chacun de tes choix.
   jamais 9. Les défauts sont listés en orange à côté des points forts, sur la tenue du
   jour (avec sa note), sur la carte « Demain » et dans le détail de la note : col polo
   sur un col de chemise, deux capuches l'une sur l'autre, couleur hors de ta palette
-  près du visage, pièce trop courte ou trop serrée d'après tes mesures, tenue presque
-  identique à celle d'il y a moins de 4 jours, en plus des accords de couleurs, de la
-  météo et de l'occasion. Sans défaut précis, une note moyenne dit ce qui la retient.
+  près du visage, tenue presque identique à celle d'il y a moins de 4 jours, en plus des
+  accords de couleurs, de la météo et de l'occasion. Sans défaut précis, une note moyenne
+  dit ce qui la retient. Les mesures des vêtements (trop court, manches, épaules…) ne
+  comptent pas dans la note et ne s'affichent pas sur la tenue : elles restent sur la
+  fiche de chaque pièce.
 - **Le grand questionnaire : ta morphologie et tes couleurs.** Tes mensurations une par
   une (taille, carrure, poitrine, taille, bassin, cou, bras, buste, entrejambe, cuisse,
   pied), chacune avec un schéma qui montre où mesurer et comment. L'app en déduit ta
@@ -174,7 +177,8 @@ tes goûts. Elle apprend de chacun de tes choix.
   te va, et « Mesurer cette pièce » (à plat, avec un schéma) compare le vêtement à ton
   corps : t-shirt trop court ou à la bonne longueur, manches, épaules, aisance à la
   poitrine, jean trop long ou trop court selon sa coupe, taille, cuisses, montant. Une
-  pièce qui ne te va pas est un peu moins proposée dans les tenues.
+  pièce qui ne te va pas est un peu moins proposée dans les tenues, mais ces mesures
+  n'entrent pas dans la note de la tenue.
 - Préférences : styles et couleurs aimés ou évités, « ce que je ne porte jamais »…
 
 ## Installer l'app sur ton iPhone (gratuit)

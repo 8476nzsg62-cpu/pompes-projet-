@@ -8,12 +8,16 @@ import { inseamExcess } from './morpho.js';
 const SAYS_LONG = /\b(un peu|trop|assez|légèrement|legerement|bien|très|tres) longs?\b|\btra[iî]nen?t? (par terre|au sol|sur le sol)\b/i;
 const SAYS_NOT_LONG = /\b(pas|jamais) (trop |assez |très |tres )?longs?\b/i;
 
-/** Le pantalon est-il un peu long (il casse beaucoup sur la chaussure) ? */
-export function hemLong(item, prefs = {}) {
+/**
+ * Le pantalon est-il un peu long (il casse beaucoup sur la chaussure) ?
+ * measures: false → seulement ce que tu as dit (réglage ou notes), pas les mesures du vêtement.
+ */
+export function hemLong(item, prefs = {}, { measures = true } = {}) {
   if (!item || item.category !== 'bottom' || /short|bermuda/i.test(item.type || '')) return false;
   if (typeof item.hemLong === 'boolean') return item.hemLong;
   const notes = item.notes || '';
   if (SAYS_LONG.test(notes) && !SAYS_NOT_LONG.test(notes)) return true;
+  if (!measures) return false;
   const x = inseamExcess(item, prefs?.body || {});
   return x != null && x > 1;
 }
