@@ -104,6 +104,14 @@ export function weatherPlan(w, prefs) {
   };
 }
 
+/**
+ * À ce ressenti ou en dessous (en °, celui affiché dans la tenue), la tenue proposée a toujours
+ * une veste ou un manteau. Réglable dans le profil (« Veste ou manteau d'office »).
+ */
+export const OUTER_BELOW = 15;
+export const outerBelow = (prefs) => (Number.isFinite(prefs?.outerBelow) ? prefs.outerBelow : OUTER_BELOW);
+export const needsOuter = (P, prefs) => !!P?.known && Math.round(P.realT ?? P.t) <= outerBelow(prefs);
+
 /** Pièces qu'on peut remettre le lendemain : vestes et manteaux, chaussures, accessoires. */
 export const REPEAT_OK = ['outer', 'shoes', 'accessory'];
 export const canRepeat = (it) => !it || REPEAT_OK.includes(it.category);
@@ -710,7 +718,8 @@ export function recommend(ctx, { count = 3 } = {}) {
   };
   const wantA = !lock.dress && (have.top || have.knit || have.bottom || lock.top || lock.bottom || lock.knit);
   const wantB = (have.dress || lock.dress) && !lock.top && !lock.bottom;
-  const outers = cand('outer', 5, true);
+  // en dessous du seuil de ressenti, une veste ou un manteau d'office (si tu en as une de disponible)
+  const outers = cand('outer', 5, !needsOuter(P, ctx.prefs));
   const midPool = pool.filter(isMidLayer);
   const knits = 'knit' in lock ? [lockedItem('knit') || null] : [null, ...topK(midPool, scores, 5)];
   const shoes = cand('shoes', 5, false);
