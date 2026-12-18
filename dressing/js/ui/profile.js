@@ -2,6 +2,7 @@
 import { html, useState, useEffect, useMemo, useStore, openSheet, closeSheet, Sheet, Chips, Segmented, Swatches, Field, Switch, Thumb, Cell, Spinner, askConfirm } from './kit.js';
 import { Icon } from './icons.js';
 import { computeProfile } from '../core/profile.js';
+import { outerBelow } from '../core/engine.js';
 import { STYLES, OCCASIONS, OCC } from '../core/taxonomy.js';
 import { frenchVoices, speak, voiceSupport } from '../core/voice.js';
 import { isStandalone, isIOS } from '../core/util.js';
@@ -116,6 +117,9 @@ export function PrefsSheet({ id, closing }) {
       <${Field} label="Couleurs préférées"><${Swatches} value=${d.likedColors.map((n) => ({ name: n }))} max=${6} onChange=${(v) => set({ likedColors: v.map((c) => c.name) })} /><//>
       <${Field} label="Couleurs à éviter"><${Swatches} value=${d.dislikedColors.map((n) => ({ name: n }))} max=${6} onChange=${(v) => set({ dislikedColors: v.map((c) => c.name) })} /><//>
       <${Field} label="Tes journées types"><${Chips} multi options=${OCCASIONS.map((o) => ({ value: o.id, label: o.label }))} value=${d.occasions} onChange=${(v) => set({ occasions: v })} /><//>
+      <${Field} label="Veste ou manteau d'office" hint=${`Quand le ressenti est à ${outerBelow(d)}° ou moins, la tenue proposée a toujours une veste ou un manteau.`}>
+        <${Segmented} options=${[10, 12, 15, 18].map((v) => ({ value: v, label: `≤ ${v}°` }))} value=${outerBelow(d)} onChange=${(v) => set({ outerBelow: v })} />
+      <//>
       <${Field} label="Ce que tu ne portes jamais"><input class="input" placeholder="Ex. : le jaune, les slims, les cols roulés" value=${d.avoid} onInput=${(e) => set({ avoid: e.currentTarget.value })} /><//>
       <${Field} label="Tes notes de style" hint="Ce que je retiens aussi de tes questionnaires vocaux."><textarea class="textarea" value=${d.notes} onInput=${(e) => set({ notes: e.currentTarget.value })}></textarea><//>
       <${Field} label="Rayon pour les idées shopping"><${Segmented} options=${[{ value: 'homme', label: 'Homme' }, { value: 'femme', label: 'Femme' }, { value: '', label: 'Les deux' }]} value=${d.department} onChange=${(v) => set({ department: v })} /><//>

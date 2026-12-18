@@ -220,11 +220,29 @@ check('Référence : lacets blancs sur la Gazelle', refs[3].item.colors.length =
   const longJean = { ...byId['demo-jean-raw'], id: 'long-jean', measures: { inseam: 90 } };
   const tipsOf = (bottom) => W.wearTips({ slots: S({ top: 'demo-tee-white', bottom, shoes: 'demo-sneakers' }) }, {}, 6, { body: { inseam: 80 } }).map((t) => t.text).join(' | ');
   check('Conseils : pas de « un peu long » tiré des mesures, seulement de ce que tu as dit', !/est un peu long/.test(tipsOf(longJean)) && /est un peu long/.test(tipsOf({ ...longJean, hemLong: true })), tipsOf(longJean));
-  const sage = R.rateOutfit(rctx('mild'), S({ knit: 'demo-merino', top: 'demo-tee-grey', bottom: 'demo-jean-raw', shoes: 'demo-runners' }));
+  const sage = R.rateOutfit(rctx('mild', { prefs: { outerBelow: 10 } }), S({ knit: 'demo-merino', top: 'demo-tee-grey', bottom: 'demo-jean-raw', shoes: 'demo-runners' }));
   check('Note exigeante : sans défaut précis, une note moyenne dit ce qui la retient', sage.note < 8.5 && sage.better.length === 1 && /^Silhouette sage/.test(sage.better[0]), `${sage.note} · ${sage.better.join(' | ')}`);
   const hood = { ...byId['demo-coat'], id: 'hood-coat', name: 'Manteau à capuche' };
   const h1 = R.rateOutfit(rctx('cool'), S({ ...good, outer: hood, knit: 'demo-hoodie' }));
   check('Note exigeante : deux capuches l’une sur l’autre signalées', h1.better.some((b) => /Deux capuches/.test(b)), h1.better.join(' | '));
+}
+
+// Veste ou manteau d'office sous un certain ressenti
+{
+  const EN = await import(new URL('js/core/engine.js', here));
+  const w14 = manualWeather('mild'); // 14° ressentis
+  const recs = (prefs) => recommend({ ...base, weather: w14, occasion: 'casual', prefs }, { count: 3 });
+  const off = recs({ outerBelow: 5 });
+  const on = recs({});
+  check('Veste d’office : par défaut à 15° ressentis', EN.outerBelow({}) === 15 && EN.needsOuter(EN.weatherPlan(w14, {}), {}) && !EN.needsOuter(EN.weatherPlan(manualWeather('warm'), {}), {}));
+  check('Veste d’office : à 14° ressentis, toutes les tenues proposées ont une veste', on.length > 0 && on.every((o) => o.slots.outer), on.map((o) => o.slots.outer?.name || 'aucune').join(', '));
+  check('Veste d’office : seuil réglable (à 5°, une tenue sans veste reste possible à 14°)', off.some((o) => !o.slots.outer), off.map((o) => o.slots.outer?.name || 'aucune').join(', '));
+  const noJacket = base.items.filter((i) => i.category !== 'outer');
+  const none = recommend({ ...base, items: noJacket, weather: w14, occasion: 'casual' }, { count: 1 });
+  check('Veste d’office : sans aucune veste dispo, une tenue est quand même proposée', none.length === 1 && !none[0].slots.outer);
+  const top = on[0];
+  const r = R.rateOutfit({ date: base.date, weather: w14, occasion: 'casual', prefs: {} }, { ...top.slots, outer: null });
+  check('Veste d’office : la note signale l’oubli de veste sous le seuil', r.better.includes('Sans veste ni manteau par 14°'), r.better.join(' | '));
 }
 
 // Shopping

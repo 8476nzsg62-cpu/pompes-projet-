@@ -47,6 +47,10 @@ tes goûts. Elle apprend de chacun de tes choix.
 - **Une même veste 2 fois par semaine au plus** : sur les 7 derniers jours, une veste, un
   blouson ou un manteau déjà porté deux fois laisse sa place à une autre. S'il n'y en a pas
   d'autre qui convienne (météo, occasion), l'app la reprend et te le dit.
+- **Veste ou manteau d'office** : quand le ressenti est à 15° ou moins, la tenue proposée a
+  toujours une veste ou un manteau (si tu en as une de disponible). Le seuil se règle dans
+  Profil › Profil et goûts (10°, 12°, 15° ou 18°). Si tu l'enlèves à la main, la note le
+  signale (« Sans veste ni manteau par 12° »).
 - **Comment la porter** : sous chaque tenue, les détails qui font la différence. Col de la
   chemise sorti ou rentré sous le pull (à plat dans un col V, sorti sur un cardigan), chemise
   qui dépasse de 1 à 2 cm sous le pull ou rentrée avec un pantalon habillé, poignets qui

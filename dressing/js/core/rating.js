@@ -7,7 +7,7 @@
 
 import {
   CORE_SLOTS, weatherPlan, occOf, occasionFit, weatherItemFit, comboWarmth, innerWarmth, innerTarget,
-  wOf, fOf, shapeOf, isMidLayer, coversMid, NEEDS_TOP_UNDER, repeatBlocks, paletteOf,
+  wOf, fOf, shapeOf, isMidLayer, coversMid, NEEDS_TOP_UNDER, repeatBlocks, paletteOf, needsOuter,
 } from './engine.js';
 import { styleAnalysis } from './style.js';
 import { harmonyFromInfos, colorInfo } from './colors.js';
@@ -132,7 +132,11 @@ export function rateOutfit(ctx, slots) {
     if (c.outer) {
       const ow = wOf(c.outer);
       if ((P.t <= 3 && ow < 4) || (P.t <= 9 && ow < 3)) { w -= 2; better.push(`${c.outer.name} : un peu léger pour ${t}°`); }
-    } else if (P.t <= 9) { w -= 2.5 + (9 - Math.max(P.t, 0)) * 0.2; better.push(`Sans veste ni manteau par ${t}°`); }
+    } else if (P.t <= 9 || needsOuter(P, ctx.prefs)) {
+      // par vrai froid c'est une grosse erreur ; un peu sous ton seuil « veste d'office », un oubli
+      w -= P.t <= 9 ? 2.5 + (9 - Math.max(P.t, 0)) * 0.2 : 1.2;
+      better.push(`Sans veste ni manteau par ${t}°`);
+    }
     const short = innerTarget(P.t) - innerWarmth(c);
     if (short > 1) { w -= Math.min(2, short * 0.8); better.push('Couches légères sous la veste : tu auras froid en l’enlevant'); }
     if (P.rain && P.rainProb >= 60 && !(c.outer && (c.outer.rainOk ?? typeInfo(c.outer.type, 'outer').rain))) {
