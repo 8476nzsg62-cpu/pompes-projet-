@@ -685,5 +685,31 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Podium : effacer une note', !('x' in PD.ratePodium({ podium: { ratings: { x: 3 } } }, 'x', 0).ratings));
 }
 
+// Thèmes de l'app
+{
+  const TH = await import(new URL('js/core/themes.js', here));
+  const lum = (hex) => {
+    const v = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const palettes = TH.THEMES.filter((t) => t.id !== TH.THEME_DEFAULT && t.id !== TH.GLASS);
+  check('Thèmes : Classique, Liquid Glass et 19 palettes, chacune avec un nom unique', TH.THEMES.length === 21 && palettes.length === 19 && new Set(TH.THEMES.map((t) => t.name)).size === 21);
+  check('Thèmes : un thème inconnu retombe sur Classique', TH.themeById('licorne').id === 'classique' && TH.themeById(undefined).id === 'classique');
+  check('Thèmes : Classique et Liquid Glass n’injectent pas de couleurs (déjà dans app.css)', TH.themeCss('classique') === '' && TH.themeCss('liquid-glass') === '');
+  const css = TH.themeCss('sauge');
+  check('Thèmes : une palette donne ses couleurs en clair et en sombre', css.includes(':root[data-theme="sauge"]{--bg:') && css.includes('@media (prefers-color-scheme: dark){:root[data-theme="sauge"]') && css.includes('--accent-ink'), css.slice(0, 80));
+  const bad = [];
+  for (const t of palettes) for (const mode of ['light', 'dark']) {
+    const m = t[mode];
+    if (ratio(m.ink, m.card) < 7) bad.push(`${t.id} ${mode} texte`);
+    if (ratio(m.ink2, m.bg) < 4.5) bad.push(`${t.id} ${mode} texte secondaire`);
+    if (ratio(m.accent, m.card) < 4.5) bad.push(`${t.id} ${mode} accent`);
+    if (ratio(m.accentInk, m.accent) < 3) bad.push(`${t.id} ${mode} bouton`);
+  }
+  check('Thèmes : textes, accent et boutons lisibles dans les 38 versions', !bad.length, bad.join(', '));
+  check('Thèmes : réglage par défaut Classique', (await import(new URL('js/core/store.js', here))).DEFAULT_SETTINGS.theme === 'classique');
+}
+
 console.log(failed ? `\n${failed} échec(s)` : '\nTout est bon.');
 process.exit(failed ? 1 : 0);

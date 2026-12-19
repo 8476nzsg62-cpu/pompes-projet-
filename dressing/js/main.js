@@ -1,6 +1,10 @@
 // Démarrage de l'application.
 import { init } from './core/store.js';
 import { mount } from './ui/app.js';
+import { applyTheme, savedTheme } from './core/themes.js';
+
+// Le thème retenu s'applique avant le premier affichage (pas d'éclair de l'ancien look).
+applyTheme(savedTheme());
 
 const preview = !!window.__DRESSING_PREVIEW__;
 if (!preview && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

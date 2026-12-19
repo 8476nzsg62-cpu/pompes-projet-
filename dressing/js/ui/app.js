@@ -8,19 +8,20 @@ import { Wardrobe, ItemSheet, EditItemSheet } from './wardrobe.js';
 import { AddItemSheet, LabelSheet, ItemRefSheet } from './add.js';
 import { QuizSheet } from './quiz.js';
 import { Shop, EvaluateSheet, WishSheet, WishLinkSheet, HideGapSheet, HiddenGapsSheet, PodiumSheet } from './shop.js';
-import { Profile, PrefsSheet, NotifSheet, VoiceSheet, CutoutSheet, DataSheet } from './profile.js';
+import { Profile, PrefsSheet, NotifSheet, VoiceSheet, CutoutSheet, DataSheet, ThemeSheet } from './profile.js';
 import { Onboarding } from './onboarding.js';
 import { QuestionsSheet, AnswersSheet } from './questions.js';
 import { HistorySheet, LogDaySheet } from './history.js';
 import { BigQuizSheet, MorphoSheet, ColorSheet, MeasureSheet } from './morpho.js';
 import { syncNotifier } from '../core/notify.js';
+import { applyTheme } from '../core/themes.js';
 import * as store from '../core/store.js';
 
 const SHEETS = {
   swap: SwapSheet, day: DaySheet, weather: WeatherSheet, location: LocationSheet, outfit: OutfitSheet,
   item: ItemSheet, edit: EditItemSheet, add: AddItemSheet, label: LabelSheet, itemref: ItemRefSheet, quiz: QuizSheet,
   evaluate: EvaluateSheet, wish: WishSheet, prefs: PrefsSheet, notif: NotifSheet,
-  voice: VoiceSheet, cutout: CutoutSheet, data: DataSheet, confirm: ConfirmSheet,
+  voice: VoiceSheet, cutout: CutoutSheet, data: DataSheet, confirm: ConfirmSheet, theme: ThemeSheet,
   questions: QuestionsSheet, answers: AnswersSheet, history: HistorySheet, logday: LogDaySheet,
   hidegap: HideGapSheet, hiddengaps: HiddenGapsSheet, wishlink: WishLinkSheet,
   tomorrow: TomorrowSheet, podium: PodiumSheet,
@@ -81,6 +82,11 @@ function App() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [tab]);
+
+  // Thème choisi dans Profil › Thème (aussi après l'import d'une sauvegarde)
+  useEffect(() => {
+    if (st.ready) applyTheme(st.settings.theme);
+  }, [st.ready, st.settings.theme]);
 
   // Garde le service de notifications au courant (heure de réveil, ville, prénom, agenda)
   useEffect(() => {

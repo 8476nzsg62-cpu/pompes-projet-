@@ -17,6 +17,7 @@ import { isoSpecFor } from '../core/iso.js';
 import { KnowYou } from './questions.js';
 import { Calendar } from './history.js';
 import { MorphoColorCard } from './morpho.js';
+import { THEMES, GLASS, themeById } from '../core/themes.js';
 
 export function Profile() {
   const st = useStore();
@@ -87,6 +88,7 @@ export function Profile() {
 
     <div class="group-title">Réglages</div>
     <div class="group">
+      <${Cell} icon="palette" color="#af52de" label="Thème" value=${themeById(st.settings.theme).name} onClick=${() => openSheet('theme')} />
       <${Cell} icon="bell" color="#ff3b30" label="Réveil et notifications" value=${st.settings.notifier.enabled ? st.settings.wakeTime : 'Désactivées'} onClick=${() => openSheet('notif')} />
       <${Cell} icon="speaker" color="#34c759" label="Voix" value=${st.settings.voice.speak ? 'Questions lues' : 'Muette'} onClick=${() => openSheet('voice')} />
       <${Cell} icon="wand" color="#ff9500" label="Photos : détourage et retouche" value=${{ local: 'Sur l’appareil', ai: 'Modèle IA', none: 'Désactivé' }[st.settings.cutout]} onClick=${() => openSheet('cutout')} />
@@ -362,6 +364,24 @@ export function NotifSheet({ id, closing }) {
           <p style="margin:0 0 10px;line-height:1.45">Le plus simple, sans rien installer : dans l'app <b>Raccourcis</b> › Automatisation › <b>Alarme</b> « est arrêtée » › action <b>Afficher une notification</b> « Ta tenue du jour t'attend ».</p>
           <p class="footnote" style="margin:0">Tu ouvres ensuite Dressing depuis ton écran d'accueil : la tenue est déjà prête.</p>
         </div>`}
+  <//>`;
+}
+
+export function ThemeSheet({ id, closing }) {
+  const st = useStore();
+  const cur = themeById(st.settings.theme).id;
+  const row = (t) => html`<button type="button" class="cell theme-cell" aria-pressed=${cur === t.id} onClick=${() => store.updateSettings({ theme: t.id })}>
+      <span class=${'theme-dot' + (t.id === GLASS ? ' glass' : '')} style=${`--l:${t.light.bg};--d:${t.dark.card};--a:${t.light.accent}`}></span>
+      <span class="label">${t.name}<small>${t.line}</small></span>
+      ${cur === t.id ? html`<${Icon} name="check" class="tick" />` : null}
+    </button>`;
+  return html`<${Sheet} id=${id} closing=${closing} title="Thème" full>
+    <div class="group" style="margin-top:8px">${row(THEMES[0])}</div>
+    <div class="group-title">À la une</div>
+    <div class="group">${row(THEMES[1])}</div>
+    <div class="group-title">Couleurs</div>
+    <div class="group">${THEMES.slice(2).map(row)}</div>
+    <p class="group-foot">Chaque thème a sa version claire et sa version sombre : l'app suit le mode clair ou sombre de ton iPhone.</p>
   <//>`;
 }
 

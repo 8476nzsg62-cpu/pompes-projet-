@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS = {
   voice: { speak: true, voiceURI: '', rate: 1 },
   cutout: 'local', // 'local' (gratuit, hors ligne) | 'ai' (modèle de détourage téléchargé) | 'none'
   visual: '3d', // affichage des pièces : '3d' (modèle 3D quand il existe) | 'photo'
+  theme: 'classique', // thème de l'app (themes.js) : 'classique', 'liquid-glass' ou une palette
 };
 
 export const DEFAULT_PROFILE = {
@@ -419,7 +420,8 @@ export async function importAll(data) {
   await idb.putMany('outfits', (data.outfits || []).map((o) => [o.id, o]));
   await idb.putMany('wishlist', (data.wishlist || []).map((w) => [w.id, w]));
   await idb.putMany('images', (data.images || []).map((im) => [im.id, { type: im.type, data: b64ToBuf(im.data) }]));
-  const settings = merge(DEFAULT_SETTINGS, data.settings);
+  // une sauvegarde d'avant les thèmes garde le thème choisi sur cet appareil
+  const settings = merge({ ...DEFAULT_SETTINGS, theme: state.settings.theme || DEFAULT_SETTINGS.theme }, data.settings);
   delete settings.ai;
   await idb.put('kv', 'settings', settings);
   await idb.put('kv', 'profile', merge(DEFAULT_PROFILE, data.profile));

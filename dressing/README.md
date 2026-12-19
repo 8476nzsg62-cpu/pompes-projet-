@@ -136,6 +136,14 @@ tes goûts. Elle apprend de chacun de tes choix.
 **Profil**
 - Style dominant, palette, styles dominants, statistiques (taux d'utilisation du
   dressing, série, pièces favorites, pièces oubliées).
+- **Thème** (*Profil* › *Réglages* › *Thème*) : 21 looks au choix, chacun en clair et en
+  sombre (l'app suit le mode de ton iPhone). *Classique*, le look d'origine ; *Liquid
+  Glass*, minimaliste comme chez Apple : un fond très doux qui bouge à peine, des cartes en
+  verre translucide avec un fin reflet sur l'arête, une barre d'onglets et des feuilles en
+  verre dépoli ; et 19 palettes de couleurs (Minuit, Graphite, Encre, Océan, Lagon,
+  Menthe, Sauge, Forêt, Matcha, Soleil, Sable, Cuivre, Corail, Bordeaux, Rose poudré,
+  Prune, Lavande, Indigo, Boréale). Le changement est immédiat et reste au prochain
+  lancement.
 - **Mieux te connaître** : l'app te pose des questions rapides, 5 à la fois, avec des
   réponses en bulles (lues à voix haute si la voix est activée). D'abord sur toi : tes
   styles, ta tenue au bureau, frileux ou pas, à pied, à vélo ou en voiture, tes coupes
