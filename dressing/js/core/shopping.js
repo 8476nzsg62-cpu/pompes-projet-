@@ -1,13 +1,34 @@
 // Conseils d'achat sans IA : ce qui manque au dressing et évaluation d'un achat envisagé.
 
 import { typeInfo, TYPES } from './taxonomy.js';
-import { colorInfo, harmony, deltaE, rgbToLab, hexToRgb, normalizeColor } from './colors.js';
-import { recommend, emptyMemory } from './engine.js';
+import { colorInfo, colorByName, harmony, deltaE, rgbToLab, hexToRgb, normalizeColor } from './colors.js';
+import { recommend, emptyMemory, outerCap } from './engine.js';
 import { manualWeather } from './weather.js';
 import { seasonOf, paletteFit } from './colorimetry.js';
 
 const fOf = (it) => it.formality ?? typeInfo(it.type, it.category).formality ?? 2;
 const wOf = (it) => it.warmth ?? typeInfo(it.type, it.category).warmth ?? 2;
+
+/** Un vrai manteau d'hiver : manteau, caban, parka ou doudoune chauds (une pièce très chaude compte aussi). */
+export const isWarmCoat = (o) => o.category === 'outer' && wOf(o) >= 4 && (['coat', 'parka', 'puffer'].includes(typeInfo(o.type, 'outer').shape) || wOf(o) >= 5);
+
+/**
+ * Couleurs de manteau qui iraient avec le plus de tes pulls (comptés double) et de tes hauts,
+ * sans reprendre la couleur d'un manteau que tu as déjà.
+ */
+function coatColors(coats, knits, layers) {
+  const owned = coats.filter((c) => c.colors?.[0]).map((c) => rgbToLab(hexToRgb(c.colors[0].hex)));
+  const knitsC = knits.filter((k) => k.colors?.[0]);
+  return ['Camel', 'Gris', 'Anthracite', 'Marine', 'Marron', 'Beige', 'Kaki', 'Noir']
+    .map((name) => colorByName(name))
+    .filter((c) => !owned.some((lab) => deltaE(lab, rgbToLab(hexToRgb(c.hex))) < 15))
+    .map((c, i) => {
+      const ok = (k) => harmony([c, k.colors[0]]).score >= 0.3;
+      return { name: c.name, n: knitsC.filter(ok).length * 2 + layers.filter(ok).length - i * 0.01 };
+    })
+    .sort((a, b) => b.n - a.n)
+    .map((x) => x.name);
+}
 
 /** Raisons proposées quand tu supprimes un conseil d'achat, et ce qu'elles changent. */
 export const HIDE_REASONS = [
@@ -59,8 +80,11 @@ export function applyHidden(gaps, prefs = {}, now = new Date()) {
   for (const g of gaps) {
     const own = hidden.find((e) => e.reason !== 'color' && (e.id === g.id || (e.kind && e.kind === g.kind)));
     if (own) continue;
-    // « Pas mon style » : plus aucun conseil du même type de pièce
-    if (hidden.some((e) => e.reason === 'style' && e.type && e.type === g.type && !String(e.id).startsWith('orphan-') && !String(g.id).startsWith('orphan-'))) continue;
+    // « Pas mon style » sur un conseil général (sans sorte précise) : plus aucun conseil du même type.
+    // Sur une idée précise (chemise en denim, veste de travail…), seule cette sorte de pièce disparaît :
+    // une chemise oxford ou un blouson en daim restent proposés.
+    if (hidden.some((e) => e.reason === 'style' && !e.kind && e.type && e.type === g.type && !String(e.id).startsWith('orphan-') && !String(g.id).startsWith('orphan-'))) continue;
+    if (g.base && hidden.some((e) => e.reason !== 'color' && e.kind === g.base)) continue;
     if (noColors.size && g.colors?.length) {
       const colors = g.colors.filter((c) => !noColors.has(c));
       if (!colors.length) continue;
@@ -99,7 +123,45 @@ export function wardrobeGaps(items, prefs = {}) {
   if (!bottoms.length && !dresses.length) add({ title: 'Un jean brut', why: 'Il te faut au moins un bas polyvalent pour composer des tenues.', category: 'bottom', type: 'Jean', colors: ['Denim'], priority: 1, query: 'jean brut coupe droite' });
   if (!tops.length && !dresses.length) add({ title: 'Des t-shirts basiques', why: 'Blanc, gris ou marine : la base de beaucoup de tenues.', category: 'top', type: 'T-shirt', colors: ['Blanc', 'Gris', 'Marine'], priority: 1, query: 't-shirt coton épais uni' });
   if (!outers.length) add({ title: 'Une veste polyvalente', why: 'Pour les jours frais : une veste neutre se porte avec tout.', category: 'outer', type: 'Blouson', colors: ['Marine', 'Beige'], priority: 1, query: 'veste mi-saison neutre' });
-  if (outers.length && !outers.some((o) => wOf(o) >= 4)) add({ title: 'Un manteau chaud', why: 'Rien de vraiment chaud pour les jours sous 5 °C.', category: 'outer', type: 'Manteau', colors: ['Camel', 'Marine', 'Noir'], priority: 1, query: 'manteau laine' });
+  // Manteau chaud : un vrai manteau (pas une surchemise ni un coupe-vent), qui aille avec tes pulls.
+  // Avec un seul, il ne sort que 2 fois par semaine : un deuxième, dans une couleur qui va avec
+  // les pulls que le premier n'accompagne pas, fait passer l'hiver.
+  if (outers.length) {
+    const coats = outers.filter(isWarmCoat);
+    const layers = [...knits, ...tops].filter((i) => i.colors?.[0]);
+    const colors = coatColors(coats, knits, layers);
+    const goes = (c) => (k) => harmony([c, k.colors[0]]).score >= 0.3;
+    const withN = colors[0] ? layers.filter(goes(colorByName(colors[0]))).length : 0;
+    if (!coats.length) {
+      const near = outers.filter((o) => wOf(o) >= 4).map((o) => `« ${o.name} »`);
+      add({
+        id: 'Un manteau chaud',
+        kind: 'woolcoat',
+        title: 'Un manteau chaud',
+        short: 'Aucun vrai manteau pour les jours froids.',
+        why: `${near.length ? `${near.join(' et ')} ${near.length > 1 ? 'ne remplacent' : 'ne remplace'} pas un vrai manteau sous 5 °C.` : 'Rien de vraiment chaud pour les jours sous 5 °C.'}${colors[0] ? ` En ${colors[0].toLowerCase()}, il irait avec ${withN >= layers.length ? 'tous tes pulls et hauts' : `${withN} de tes pulls et hauts`}.` : ''}`,
+        category: 'outer', type: 'Manteau', colors: colors.slice(0, 3), priority: 1, query: 'manteau laine homme',
+      });
+    } else if (coats.length === 1 && colors.length) {
+      const c = coats[0];
+      const clash = c.colors?.[0] ? knits.filter((k) => k.colors?.[0] && !goes(c.colors[0])(k)) : [];
+      const cap = outerCap(prefs);
+      const cold = prefs.answers?.thermal === 'cold';
+      if (clash.length >= 2 || cold || knits.length >= 4) {
+        const cn = c.colors?.[0]?.name?.toLowerCase() || '';
+        const kn = [...new Set(clash.map((k) => k.colors[0].name.toLowerCase()))];
+        const art = (w) => (/^[aeiouyéèêàâ]/i.test(w) ? 'l’' : 'le ');
+        add({
+          id: 'Un deuxième manteau chaud',
+          kind: 'woolcoat',
+          title: 'Un deuxième manteau chaud',
+          short: clash.length >= 2 ? `Ton seul manteau ne va pas avec tes pulls ${kn.join(' et ')}.` : 'Un seul vrai manteau pour tout l’hiver.',
+          why: `« ${c.name} » est ton seul vrai manteau : je ne te le propose pas plus de ${cap} fois par semaine.${clash.length >= 2 && cn ? ` Et ${art(cn)}${cn} ne va pas avec tes pulls ${kn.join(' et ')} (${clash.length} sur ${knits.length}).` : ''} Un manteau ${colors[0].toLowerCase()} irait avec ${withN >= layers.length ? 'tous tes pulls et hauts' : `${withN} de tes pulls et hauts`}. Le manteau long en laine est en plus la pièce phare de l’hiver.`,
+          category: 'outer', type: 'Manteau', colors: colors.slice(0, 3), priority: clash.length >= 2 || cold ? 2 : 3, query: 'manteau long laine homme',
+        });
+      }
+    }
+  }
   if (!outers.some((o) => o.rainOk ?? typeInfo(o.type, 'outer').rain)) add({ title: 'Une veste imperméable', why: 'Aucune pièce de dessus ne protège vraiment de la pluie.', category: 'outer', type: 'Imperméable', colors: ['Marine', 'Kaki', 'Noir'], priority: 2, query: 'veste imperméable légère' });
   if (!knits.length) add({ title: 'Un pull en mérinos', why: 'Une couche intermédiaire chaude et fine, facile à superposer.', category: 'knit', type: 'Pull', colors: ['Marine', 'Gris', 'Écru'], priority: 2, query: 'pull laine mérinos col rond' });
   if (wantsSmart && shoes.length && !shoes.some((s) => fOf(s) >= 4)) add({ title: 'Des chaussures habillées', why: 'Pour le bureau ou les soirées : derbies, mocassins ou bottines en cuir.', category: 'shoes', type: 'Derbies', colors: ['Marron', 'Noir'], priority: 2, query: 'derbies cuir' });

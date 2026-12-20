@@ -309,6 +309,60 @@ check('Manques : dressing minimal → chaussures', wardrobeGaps(items.filter((i)
   check('Idées : accord des couleurs', I.colorAdj('Blanc', 'f', true) === 'blanches' && I.colorAdj('Marine', 'f') === 'marine' && I.colorAdj('Écru', 'f') === 'écrue');
 }
 
+// Boutique : manteau chaud et tendances de la saison
+{
+  const now = new Date(2026, 11, 20, 12);
+  const prefs = { likedStyles: ['Casual', 'Minimaliste', 'Classique'], occasions: ['casual', 'work'], answers: { workDress: 'casual' } };
+  const noCoat = items.filter((i) => !['demo-coat', 'demo-puffer'].includes(i.id) && !(i.category === 'outer' && /Manteau|Doudoune/.test(i.type)));
+  const g0 = wardrobeGaps(noCoat, prefs);
+  const coatGap = g0.find((g) => g.kind === 'woolcoat');
+  check('Manteau : sans vrai manteau, c’est un essentiel', coatGap?.title === 'Un manteau chaud' && coatGap.priority === 1, g0.map((g) => g.title).join(', '));
+  // une surchemise ou un coupe-vent chauds ne comptent pas comme un manteau
+  const overshirt = { id: 'x-over', name: 'Surchemise épaisse', category: 'outer', type: 'Surchemise', warmth: 4, colors: [{ name: 'Marine', hex: '#1e2a45' }], status: 'active' };
+  check('Manteau : une surchemise chaude ne remplace pas un manteau', wardrobeGaps([...noCoat, overshirt], prefs).some((g) => g.title === 'Un manteau chaud'));
+  // un seul manteau noir et des pulls marine : un deuxième, dans une couleur qui va avec eux
+  const navy = (n) => ({ id: 'x-navy' + n, name: 'Pull marine ' + n, category: 'knit', type: 'Pull', colors: [{ name: 'Marine', hex: '#1e2a45' }], status: 'active' });
+  const black = { id: 'x-black', name: 'Manteau noir', category: 'outer', type: 'Manteau', warmth: 5, colors: [{ name: 'Noir', hex: '#1d1d1f' }], status: 'active' };
+  const one = [...noCoat.filter((i) => i.category !== 'knit'), black, navy(1), navy(2), navy(3)];
+  const g1 = wardrobeGaps(one, prefs).find((g) => g.kind === 'woolcoat');
+  check('Manteau : un seul, noir, avec des pulls marine → un deuxième', g1?.title === 'Un deuxième manteau chaud' && g1.priority === 2 && !g1.colors.includes('Noir') && /marine/.test(g1.why), g1 ? g1.colors.join(',') + ' ' + g1.why : 'aucun');
+  const PDc = await import(new URL('js/core/podium.js', here));
+  check('Manteau : il monte dans le podium', PDc.missingPodium(one, prefs, { now }).slice(0, 3).some((e) => e.kind === 'woolcoat'), PDc.missingPodium(one, prefs, { now }).map((e) => e.kind).join(','));
+  check('Manteau : proposé même si tu t’habilles décontracté (un manteau va sur tout)', I.ideaCandidates(noCoat, prefs, { now }).some((c) => c.kind === 'woolcoat'));
+  check('Blazer : toujours écarté si tu t’habilles décontracté', !I.ideaCandidates(noCoat, prefs, { now }).some((c) => c.kind === 'blazer'));
+
+  // Tendances
+  const tr = I.trendIdeas(items, prefs, { now, count: 8 });
+  check('Tendances : des pièces de la saison, qui vont avec tes vêtements', tr.length >= 3 && tr.every((t) => t.trend && t.tag === 'Tendance' && t.pairs.length >= 1 && t.why.length > 40), tr.map((t) => t.title).join(', '));
+  check('Tendances : variées (pas deux fois la même sorte)', new Set(tr.map((t) => t.kind)).size === tr.length);
+  const four = I.trendIdeas(items, prefs, { now });
+  const fam = (t) => (['top', 'knit'].includes(t.category) ? 'haut' : t.category);
+  check('Tendances : 4 par défaut, plusieurs familles', four.length === 4 && new Set(four.map(fam)).size >= 3, four.map((t) => t.title).join(', '));
+  const neutralT = I.trendIdeas(items, { ...prefs, answers: { ...prefs.answers, colors: 'neutral' } }, { now, count: 8 });
+  check('Tendances : « que des neutres » respecté', neutralT.every((t) => !['Rouge', 'Bordeaux', 'Vert sapin'].includes(t.colors[0])), neutralT.map((t) => t.colors[0]).join(','));
+  const firstT = tr[0];
+  const hidT = { ...prefs, shopHidden: [hideEntry(firstT, 'style', { now })] };
+  check('Tendances : « Pas mon style » la retire', !I.trendIdeas(items, hidT, { now, count: 8 }).some((t) => t.kind === firstT.kind));
+  const withBase = tr.find((t) => t.base);
+  if (withBase) {
+    const hb = { ...prefs, shopHidden: [hideEntry(withBase, 'style', { now })] };
+    check('Tendances : écarter une tendance écarte l’idée proche', !I.ideaCandidates(items, hb, { now }).some((c) => c.kind === withBase.base), withBase.base);
+    const hi = { ...prefs, shopHidden: [hideEntry({ id: 'idea:x', kind: withBase.base, title: 'x', type: 'x' }, 'have', { now })] };
+    check('Tendances : écarter l’idée proche écarte la tendance', !I.trendIdeas(items, hi, { now, count: 8 }).some((t) => t.kind === withBase.kind));
+  }
+  const trNoCoat = I.trendIdeas(noCoat, prefs, { now, count: 8, gaps: g0 });
+  check('Tendances : pas de doublon avec « Ce qui manque » (le manteau)', !trNoCoat.some((t) => t.base === 'woolcoat'), trNoCoat.map((t) => t.kind).join(','));
+  const skip = four.map((t) => t.base).filter(Boolean);
+  check('Idées : pas de doublon avec les tendances affichées', !I.shoppingIdeas(items, prefs, { now, skipKinds: skip }).some((a) => skip.includes(a.kind)));
+  // « Pas mon style » sur une idée précise : seule cette sorte disparaît
+  const chambray = { id: 'idea:chambray:Denim', kind: 'chambray', title: 'Une chemise en denim', type: 'Chemise', category: 'top' };
+  const hc = { ...prefs, shopHidden: [hideEntry(chambray, 'style', { now })] };
+  const cc = I.ideaCandidates(items, hc, { now });
+  check('« Pas mon style » sur une idée : la chemise en denim disparaît, pas la chemise oxford', !cc.some((c) => c.kind === 'chambray') && I.shoppingIdeas(items, hc, { now, count: 60 }).some((a) => a.type === 'Chemise'), cc.filter((c) => c.e.type === 'Chemise').map((c) => c.kind).join(','));
+  const manyHidden = { ...prefs, shopHidden: ['Pull', 'Pantalon', 'Chemise'].map((t) => hideEntry({ id: 'gap-' + t, title: t, type: t, category: 'top' }, 'style', { now })) };
+  check('Idées : toujours 4 même avec beaucoup de conseils écartés', I.shoppingIdeas(items, manyHidden, { now }).length === 4);
+}
+
 // Agenda
 const ics = 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART;TZID=Europe/Paris:20260901T080000\nRRULE:FREQ=WEEKLY;BYDAY=MO,TH\nSUMMARY:Salle de sport\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261126T183000Z\nSUMMARY:Apéro\nEND:VEVENT\nEND:VCALENDAR';
 const ev = eventsOn(ics, new Date(2026, 10, 26, 9));

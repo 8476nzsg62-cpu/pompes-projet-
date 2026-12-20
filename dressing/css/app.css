@@ -708,6 +708,12 @@ ol.steps b { color: var(--ink); font-weight: 600; }
 .section-sub { color: var(--ink-2); font-size: 14px; line-height: 1.4; margin: 0 2px 12px; }
 .spin-once { animation: spin 0.6s var(--ease); }
 .more-ideas { margin-top: 12px; }
+.more-ideas .flip { transform: rotate(180deg); }
+.trend-tag { display: inline-flex; align-items: center; gap: 4px; }
+.trend-tag svg { width: 13px; height: 13px; }
+.pair-row { display: flex; align-items: center; gap: 8px; }
+.pair-row .footnote { margin: 0 2px 0 0; white-space: nowrap; }
+.pair-row .thumb { width: 46px; height: 46px; border-radius: 13px; }
 
 /* ---------- Conseils shopping : Vinted + 3 marques ---------- */
 .shop-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }

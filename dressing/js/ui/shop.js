@@ -10,7 +10,8 @@ import { processPhoto } from '../core/image.js';
 import { listen, voiceSupport } from '../core/voice.js';
 import * as store from '../core/store.js';
 import { parseDayKey } from '../core/util.js';
-import { shoppingIdeas, nextIdeasState } from '../core/ideas.js';
+import { shoppingIdeas, nextIdeasState, trendIdeas } from '../core/ideas.js';
+import { TRENDS_SEASON } from '../core/trends.js';
 import { linkInfo } from '../core/links.js';
 import { parseRef } from '../core/refs.js';
 import { missingPodium, ratePodium } from '../core/podium.js';
@@ -88,13 +89,16 @@ function AdviceCard({ g, itemsById, department, onWish, index = 0 }) {
     <div class="gap-head">
       <span class="gap-art"><${ItemArt} item=${{ type: g.type, category: g.category, colors: toColors(g.colors.slice(0, 1)) }} /></span>
       <div class="grow">
-        ${g.idea ? html`<span class="tag accent idea-tag">${g.tag}</span>` : html`<${Prio} p=${g.priority} />`}
+        ${g.trend ? html`<span class="tag accent idea-tag trend-tag"><${Icon} name="flame" />${g.tag}</span>` : g.idea ? html`<span class="tag accent idea-tag">${g.tag}</span>` : html`<${Prio} p=${g.priority} />`}
         <h3>${g.title}</h3>
       </div>
       <button class="icon-btn gap-x" onClick=${() => openSheet('hidegap', { gap: g })} aria-label=${'Supprimer ce conseil : ' + g.title}><${Icon} name="xmark" /></button>
     </div>
     <p>${g.why}</p>
     ${ref && itemsById[ref] ? html`<div class="row"><${Thumb} item=${itemsById[ref]} /></div>` : null}
+    ${!ref && g.pairs?.some((id) => itemsById[id])
+      ? html`<div class="pair-row"><span class="footnote">Avec tes</span>${g.pairs.filter((id) => itemsById[id]).map((id) => html`<${Thumb} item=${itemsById[id]} onClick=${() => openSheet('item', { itemId: id })} />`)}</div>`
+      : null}
     <div class="row wrap">${toColors(g.colors).map((c) => html`<span class="tag"><i style=${`display:inline-block;width:10px;height:10px;border-radius:50%;background:${c.hex};box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2)`}></i>${c.name}</span>`)}</div>
     <${Links} advice=${g} />
     <div class="row gap-actions">
@@ -201,9 +205,16 @@ export function Shop() {
   const hiddenCount = activeHidden(st.profile).length;
   const itemsById = useMemo(() => Object.fromEntries(st.items.map((i) => [i.id, i])), [st.items]);
   const ideasState = st.profile.shopIdeas || { round: 0, seen: [] };
-  const ideas = useMemo(
-    () => (st.items.length ? shoppingIdeas(st.items, st.profile, { memory: st.memory, history: st.outfits, wishlist: st.wishlist, gaps, round: ideasState.round, seen: ideasState.seen }) : []),
+  const [allTrends, setAllTrends] = useState(false);
+  // Tendances de la saison accordées à ton dressing (les 4 premières, puis jusqu'à 8)
+  const trends = useMemo(
+    () => (st.items.length ? trendIdeas(st.items, st.profile, { memory: st.memory, history: st.outfits, wishlist: st.wishlist, gaps, count: 8 }) : []),
     [st.items, st.profile, st.memory, st.outfits, st.wishlist, gaps],
+  );
+  const shownTrends = allTrends ? trends : trends.slice(0, 4);
+  const ideas = useMemo(
+    () => (st.items.length ? shoppingIdeas(st.items, st.profile, { memory: st.memory, history: st.outfits, wishlist: st.wishlist, gaps, round: ideasState.round, seen: ideasState.seen, skipKinds: trends.slice(0, 4).map((t) => t.base).filter(Boolean) }) : []),
+    [st.items, st.profile, st.memory, st.outfits, st.wishlist, gaps, trends],
   );
 
   const addWish = async (g) => {
@@ -242,6 +253,17 @@ export function Shop() {
             </section>`
           : null;
 
+  const trendsSection = trends.length
+    ? html`<section class="section" id="trends">
+        <h2 class="section-title">Tendances de l'hiver <small>${TRENDS_SEASON.replace('Automne-hiver ', '')}</small></h2>
+        <p class="section-sub">Les pièces fortes de la saison, gardées seulement si elles vont avec tes vêtements, ton style et tes couleurs.</p>
+        ${shownTrends.map((g, i) => html`<${AdviceCard} key=${g.id} g=${g} index=${i} itemsById=${itemsById} department=${st.profile.department} onWish=${addWish} />`)}
+        ${trends.length > 4
+          ? html`<button class="btn soft block more-ideas" onClick=${() => setAllTrends(!allTrends)}><${Icon} name="chevronDown" class=${allTrends ? 'flip' : ''} />${allTrends ? 'Moins de tendances' : `${trends.length - 4} autre${trends.length - 4 > 1 ? 's' : ''} tendance${trends.length - 4 > 1 ? 's' : ''}`}</button>`
+          : null}
+      </section>`
+    : null;
+
   return html`<main class="view">
     <div class="head"><div><h1 class="large-title">Shopping</h1><p class="subtitle">Acheter mieux, pas plus</p></div></div>
     <${Segmented} options=${[{ value: 'advice', label: 'Conseils' }, { value: 'wish', label: `Mes envies${st.wishlist.length ? ' (' + st.wishlist.length + ')' : ''}` }]} value=${tab} onChange=${setTab} />
@@ -260,7 +282,7 @@ export function Shop() {
         </section>
 
         <${PodiumSection} />
-        ${firstIdeas ? [ideasSection, gapsSection] : [gapsSection, ideasSection]}
+        ${firstIdeas ? [trendsSection, ideasSection, gapsSection] : [gapsSection, trendsSection, ideasSection]}
         ${hiddenCount
           ? html`<div class="section" style="margin-top:-6px"><button class="btn small ghost hidden-link" onClick=${() => openSheet('hiddengaps')}><${Icon} name="trash" />${hiddenCount} conseil${hiddenCount > 1 ? 's' : ''} supprimé${hiddenCount > 1 ? 's' : ''}</button></div>`
           : null}`
@@ -581,7 +603,7 @@ export function HiddenGapsSheet({ id, closing }) {
             </div>`;
           })}
         </div>
-        <p class="group-foot">« Pas mon style » retire aussi les autres conseils du même genre de pièce, et « Pas ces couleurs » retire ces couleurs de tous mes conseils.</p>`
+        <p class="group-foot">« Pas mon style » retire cette sorte de pièce de tous mes conseils (idées, tendances et podium), et « Pas ces couleurs » retire ces couleurs de tous mes conseils.</p>`
       : html`<p class="muted" style="margin:4px">Aucun conseil supprimé.</p>`}
   <//>`;
 }

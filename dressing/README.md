@@ -119,6 +119,18 @@ tes goûts. Elle apprend de chacun de tes choix.
   d'achat), 5 étoiles la garde en tête et fait remonter les pièces du même genre. Tes notes
   orientent le classement et les prochaines idées.
 - Ce qui manque à ton dressing (manteau chaud, chaussures habillées, pièces orphelines…).
+  Un vrai manteau, c'est un manteau, un caban, une parka ou une doudoune : une surchemise
+  ou un coupe-vent épais ne comptent pas. Avec un seul manteau, l'app propose un deuxième
+  (il ne sort que 2 fois par semaine), dans la couleur qui va avec le plus de tes pulls,
+  surtout ceux que ton manteau actuel n'accompagne pas (un manteau noir avec des pulls
+  marine, par exemple).
+- **Tendances de l'hiver** : les pièces fortes de la saison (manteau long en laine, daim,
+  grosses mailles chocolat, pantalons amples, sportswear rétro, cols en mouton…). Chacune
+  est notée comme une idée d'achat et n'apparaît que si elle va avec au moins 3 de tes
+  pièces, ton style et tes couleurs. La carte montre en vignettes les vêtements de ton
+  dressing avec lesquels elle irait (touche-les pour ouvrir leur fiche). 4 tendances, et
+  jusqu'à 8 avec « autres tendances ». La liste est à mettre à jour à chaque saison
+  (`js/core/trends.js`).
 - **Où l'acheter : Vinted + 3 marques**, sur chaque conseil et chaque envie. Vinted d'abord
   (seconde main), puis exactement 3 marques choisies pour cette pièce parmi une sélection
   (Uniqlo, Zara, Levi's, Ralph Lauren, BonneGueule, Loom, Asphalte, COS, Arket, Saint James,
@@ -133,10 +145,13 @@ tes goûts. Elle apprend de chacun de tes choix.
   tons clairs si tout est foncé), tes styles, tes couleurs préférées et évitées, tes
   réponses aux questions (neutres, uni, coupe, bureau, accessoires…), la saison, et tes
   pièces préférées (« la même en écru »). Jamais une pièce que tu as déjà, ni un doublon
-  de tes envies. Chaque actualisation propose 4 nouvelles idées, variées.
+  de tes envies, ni une pièce déjà dans les tendances affichées. Chaque actualisation
+  propose 4 nouvelles idées, variées. Un manteau ou un trench reste proposé même si tu
+  t'habilles décontracté : il se porte sur tout, même un sweat.
 - **Supprimer un conseil** : la croix sur un conseil ouvre l'écran « Pourquoi il ne te
   va pas ? ». J'en ai déjà une (avec un raccourci pour l'ajouter au dressing), pas mon
-  style (plus aucun conseil du même genre), pas ces couleurs (tu touches celles qui ne te
+  style (cette sorte de pièce disparaît des idées, des tendances et du podium : écarter
+  la chemise en denim ne retire pas la chemise oxford), pas ces couleurs (tu touches celles qui ne te
   plaisent pas : elles disparaissent de tous les conseils), je n'en ai pas besoin, pas
   maintenant (revient dans un mois), pas le budget (revient dans deux mois), ou autre
   raison en quelques mots. « Conseils supprimés » en bas de la liste permet de les remettre.
@@ -350,6 +365,7 @@ dressing/
 │   ├── iso.js        modèles 3D des vêtements (dessinés sur l'appareil)
 │   ├── shoes3d.js    modèles 3D des chaussures (forme, semelle, coutures, laçage)
 │   ├── wear.js       conseils pour porter la tenue · podium.js  pièces qui manquent
+│   ├── ideas.js      idées d'achat et tendances notées · trends.js  tendances de la saison
 │   ├── hem.js        pantalon un peu long et chaussures basses
 │   ├── widget.js     widgets : données et script Scriptable
 │   ├── compose.js    mise en page d'une tenue sur un mannequin invisible, à l'échelle

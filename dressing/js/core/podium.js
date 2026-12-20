@@ -81,6 +81,8 @@ export function missingPodium(items, prefs = {}, opts = {}) {
   const gaps = wardrobeGaps(items, prefs).filter((g) => !g.orphan);
   const gapBoost = {};
   for (const g of gaps) gapBoost[g.type] = Math.max(gapBoost[g.type] || 0, g.priority <= 1 ? 1 : g.priority === 2 ? 0.85 : 0.7);
+  // un manque précis (« un deuxième manteau chaud ») compte comme une pièce absente, même si tu en as une
+  const gapKinds = new Set(gaps.filter((g) => g.priority <= 2 && g.kind).map((g) => g.kind));
   const cands = ideaCandidates(items, prefs, { ...opts, gaps: [], now }).filter((c) => !c.e.fav && ESSENTIAL[c.kind]);
   const out = [];
   for (const c of cands) {
@@ -89,7 +91,7 @@ export function missingPodium(items, prefs = {}, opts = {}) {
     const essential = Math.max(imp, gapBoost[c.e.type] || 0);
     const need = NEED[c.kind] || 1;
     const same = best.s.same || 0;
-    const missing = same >= need ? (same >= need + 1 ? 0.12 : 0.3) : same > 0 ? 0.6 : 1;
+    const missing = gapKinds.has(c.kind) ? 1 : same >= need ? (same >= need + 1 ? 0.12 : 0.3) : same > 0 ? 0.6 : 1;
     const fit = Math.max(0, Math.min(1.15, best.s.score));
     const factor = tasteFactor(taste, c.kind);
     if (factor === 0) continue;
@@ -119,7 +121,9 @@ export function missingPodium(items, prefs = {}, opts = {}) {
     const title = e.fixed ? e.title : `${e.title} ${colorAdj(best.c, e.g, e.pl)}`;
     const alts = c.scored.filter((s) => s !== best && s.s.score >= best.s.score - 0.12).slice(0, 2).map((s) => s.c);
     const why = [];
-    if (x.same === 0) why.push('Rien de tel dans ton dressing.');
+    const gap = gaps.find((g) => g.kind === c.kind && g.priority <= 2);
+    if (gap) why.push(gap.short || gap.why);
+    else if (x.same === 0) why.push('Rien de tel dans ton dressing.');
     else if (x.missing >= 0.6) why.push('Tu en as une seule, dans une autre couleur.');
     if (best.s.good >= 2) why.push(`Irait avec ${best.s.good} de tes pièces${best.s.bests[0] ? `, comme « ${best.s.bests[0].name} »` : ''}.`);
     if (best.s.seasonHit) why.push(`Le ${best.c.toLowerCase()} fait partie de tes couleurs (${best.s.season}).`);
