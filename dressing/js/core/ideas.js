@@ -8,6 +8,7 @@ import { applyHidden, activeHidden } from './shopping.js';
 import { wearCountMap } from './engine.js';
 import { seasonOf, paletteFit } from './colorimetry.js';
 import { morphoBonus } from './morpho.js';
+import { TRENDS } from './trends.js';
 
 const fOf = (it) => it.formality ?? typeInfo(it.type, it.category).formality ?? 2;
 
@@ -155,7 +156,8 @@ function context(items, prefs, { memory = {}, history = [], wishlist = [], gaps 
     disliked: prefs.dislikedStyles || [],
     likedColors: new Set(prefs.likedColors || []),
     noColors,
-    hiddenKinds: new Set(hidden.filter((e) => e.kind && e.reason !== 'color').map((e) => e.kind)),
+    // une tendance écartée écarte aussi la pièce du catalogue la plus proche (blouson en daim → veste en daim)
+    hiddenKinds: new Set(hidden.filter((e) => e.kind && e.reason !== 'color').flatMap((e) => [e.kind, TRENDS.find((t) => t.key === e.kind)?.base].filter(Boolean))),
     memColor: memory.color || {},
     memStyle: memory.style || {},
     wear: wearCountMap(history),
@@ -232,7 +234,10 @@ function scoreIdea(ctx, e, colorName, cat) {
   if (A.patterns === 'plain' && e.pattern) return null;
   if (cat === 'accessory' && A.accessories === 'rarely') return null;
   if (A.fitBottom === 'slim' && e.wide) return null;
-  if (A.workDress === 'casual' && f >= 4 && !ctx.liked.some((s) => ['Chic', 'Business'].includes(s))) return null;
+  // Un manteau ou un trench se porte sur tout, même un sweat : seules les pièces habillées
+  // (blazer, mocassins…) sont écartées si tu t'habilles décontracté.
+  const coat = cat === 'outer' && TYPES[e.type]?.shape === 'coat';
+  if (A.workDress === 'casual' && f >= 4 && !coat && !ctx.liked.some((s) => ['Chic', 'Business'].includes(s))) return null;
   // Ta colorimétrie : près du visage, on écarte les couleurs qui te ternissent (sauf si tu les aimes)
   const face = ['top', 'knit', 'outer'].includes(cat) || (cat === 'accessory' && /Écharpe|Bonnet|Casquette/.test(e.type));
   const pf = face ? paletteFit(colorName, ctx.palette) : 0;
@@ -253,7 +258,7 @@ function scoreIdea(ctx, e, colorName, cat) {
     // chaussures marron et pantalon noir : un accord à éviter
     if ((cat === 'shoes' && BROWN.includes(colorName) && pc === 'Noir' && p.category === 'bottom') || (cat === 'bottom' && colorName === 'Noir' && BROWN.includes(pc) && p.category === 'shoes')) continue;
     const h = harmony([color, p.colors[0]]).score;
-    if (h >= 0.3 && Math.abs(f - fOf(p)) <= 1.6) fits.push({ p, w: h + (ctx.wear[p.id] || 0) * 0.05 + (p.rating >= 5 ? 0.1 : 0) + (p.rating === 4 ? 0.04 : 0) });
+    if (h >= 0.3 && Math.abs(f - fOf(p)) <= (coat ? 3 : 1.6)) fits.push({ p, w: h + (ctx.wear[p.id] || 0) * 0.05 + (p.rating >= 5 ? 0.1 : 0) + (p.rating === 4 ? 0.04 : 0) });
   }
   fits.sort((a, b) => b.w - a.w);
   const good = fits.length;
@@ -278,7 +283,7 @@ function scoreIdea(ctx, e, colorName, cat) {
   else if (pf > 0) colorPref = Math.max(colorPref, 0.8);
   // Saison, élégance, coupe, occasions
   const seasonFit = SEASON_FIT[ctx.season][e.season] ?? 0.8;
-  let formFit = Math.abs(f - ctx.medianF) <= 1.5 ? 1 : 0.5;
+  let formFit = Math.abs(f - ctx.medianF) <= (coat ? 2.5 : 1.5) ? 1 : 0.5;
   if (A.workDress === 'formal' && f <= 1) formFit *= 0.7;
   let bonus = 0;
   if (A.fitBottom === 'wide' && e.wide) bonus += 0.08;
@@ -402,6 +407,7 @@ function toAdvice(cand, pickIndex = 0, used = new Set()) {
     ref: fav ? fav.id : null,
     score: main.s.score,
     source: 'idea',
+    pairs: main.s.bests.slice(0, 3).map((p) => p.id),
   };
 }
 
@@ -411,7 +417,9 @@ function toAdvice(cand, pickIndex = 0, used = new Set()) {
  */
 export function shoppingIdeas(items, prefs = {}, opts = {}) {
   const { round = 0, seen = [], count = 4 } = opts;
-  const all = ideaCandidates(items, prefs, opts);
+  const skip = new Set(opts.skipKinds || []);
+  // les sortes de pièces que tu as écartées sont retirées avant de choisir, pour garder `count` idées
+  const all = ideaCandidates(items, prefs, opts).filter((c) => !skip.has(c.kind) && applyHidden([{ id: `idea:${c.kind}:${c.scored[0].c}`, kind: c.kind, type: c.e.type, colors: [c.scored[0].c] }], prefs, opts.now).length);
   const wear = wearCountMap(opts.history || []);
   for (const c of all) if (c.e.fav) c.wearCount = wear[c.e.fav.id] || 0;
   // Un peu de hasard (stable pour un même lot) pour renouveler sans perdre la pertinence
@@ -454,4 +462,73 @@ export function shoppingIdeas(items, prefs = {}, opts = {}) {
 export function nextIdeasState(state = {}, shown = []) {
   const seen = [...shown.map((a) => a.kind), ...(state.seen || [])].filter((k, i, arr) => arr.indexOf(k) === i).slice(0, 12);
   return { round: (state.round || 0) + 1, seen };
+}
+
+/**
+ * Les tendances de la saison qui vont avec TON dressing : chaque pièce tendance est notée comme
+ * une idée (avec combien de tes vêtements elle va, tes styles, tes couleurs, ta colorimétrie,
+ * ce que tu as déjà) et n'est gardée que si elle s'accorde avec au moins 3 de tes pièces.
+ * Une tendance déjà couverte par « Ce qui manque » (même sorte, même couleur) n'est pas répétée.
+ */
+export function trendIdeas(items, prefs = {}, opts = {}) {
+  const { count = 4, gaps = [] } = opts;
+  const ctx = context(items, prefs, { ...opts, gaps: [] });
+  if (!ctx.active.length) return [];
+  const gapList = (gaps || []).filter((g) => !g.orphan);
+  const cands = [];
+  for (const t of TRENDS) {
+    if (ctx.hiddenKinds.has(t.key) || (t.base && ctx.hiddenKinds.has(t.base))) continue;
+    const cat = TYPES[t.type]?.cat || 'top';
+    // la note de la pièce du catalogue la plus proche (podium, silhouette) vaut pour sa tendance
+    const e = { ...t, key: t.base || t.key, why: t.trend };
+    const scored = t.colors
+      .map((c) => ({ c, s: scoreIdea(ctx, e, c, cat) }))
+      .filter((x) => x.s && x.s.good >= 3)
+      .sort((a, b) => b.s.score - a.s.score);
+    if (!scored.length) continue;
+    if (gapList.some((g) => (t.base && g.kind === t.base) || (g.type === t.type && g.colors?.includes(scored[0].c)))) continue;
+    const probe = { id: `trend:${t.key}:${scored[0].c}`, kind: t.key, base: t.base, type: t.type, colors: [scored[0].c] };
+    if (!applyHidden([probe], prefs, opts.now).length) continue;
+    cands.push({ kind: t.key, cat, e: t, scored });
+  }
+  // une pièce que tu as déjà (même sorte) passe après les vraies nouveautés
+  const rank = (c) => c.scored[0].s.score - 0.08 * Math.min(2, c.scored[0].s.same || 0);
+  cands.sort((a, b) => rank(b) - rank(a));
+  // Variété : d'abord une pièce par famille (haut, bas, veste, chaussures…) parmi les plus
+  // pertinentes, puis les suivantes dans l'ordre
+  const picks = [];
+  const fam = (c) => (c.cat === 'top' || c.cat === 'knit' ? 'haut' : c.cat);
+  const top = cands.length ? rank(cands[0]) : 0;
+  for (const pass of [0, 1]) {
+    for (const c of cands) {
+      if (picks.length >= count) break;
+      if (picks.includes(c)) continue;
+      if (pass === 0 && (picks.some((p) => fam(p) === fam(c)) || rank(c) < top - 0.15)) continue;
+      picks.push(c);
+    }
+  }
+  const used = new Set();
+  return picks.map((c) => {
+    const t = c.e;
+    const main = c.scored[0];
+    const alts = c.scored.filter((x) => x !== main && x.s.score >= main.s.score - 0.12).slice(0, 2).map((x) => x.c);
+    return {
+      id: `trend:${t.key}:${main.c}`,
+      kind: t.key,
+      base: t.base || null,
+      idea: true,
+      trend: true,
+      title: t.fixed ? t.title : `${t.title} ${colorAdj(main.c, t.g, t.pl)}`,
+      why: `${t.trend} ${personalWhy(main.s, main.c, used)}`.trim(),
+      category: c.cat,
+      type: t.type,
+      colors: [main.c, ...alts],
+      query: `${t.query} ${main.c.toLowerCase()}`,
+      priority: 3,
+      tag: 'Tendance',
+      score: main.s.score,
+      source: 'trend',
+      pairs: main.s.bests.slice(0, 3).map((p) => p.id),
+    };
+  });
 }
