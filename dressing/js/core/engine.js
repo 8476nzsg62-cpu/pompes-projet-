@@ -178,7 +178,67 @@ export function laundryBlocks(history, date, items, prefs) {
   return out;
 }
 
-const withWeek = (ctx) => (ctx.outerWeek ? ctx : { ...ctx, outerWeek: weekWearMap(ctx.history, ctx.date, ctx.items) });
+/**
+ * Tes étoiles (« Coup de cœur ») règlent la fréquence de port. Après un port, une pièce se repose
+ * plus ou moins longtemps selon ses étoiles, et sur 30 jours chaque pièce vise une part des ports
+ * de sa catégorie : 5 ★ revient à peu près deux fois plus souvent que 3 ★, 1 ★ deux fois moins.
+ */
+export const STAR_REST = { 1: 2.4, 2: 1.6, 3: 1, 4: 0.75, 5: 0.55 };
+export const starsOf = (it) => clamp(Math.round(it?.rating ?? 3), 1, 5);
+export const restOf = (it) => STAR_REST[starsOf(it)];
+export const FREQ_DAYS = 30;
+
+/**
+ * Écart de chaque pièce à sa part de ports visée sur les 30 jours qui précèdent la date :
+ * positif, elle sort plus que ses étoiles ne le demandent ; négatif, moins. Pièces de saison
+ * (et toutes celles portées sur la période), rien tant qu'une catégorie a moins de 3 ports.
+ */
+export function freqGapMap(history, date, items, season, fits = () => true) {
+  const out = {};
+  if (!date) return out;
+  const all = (items || []).filter((i) => (i.status || 'active') === 'active' && i.category !== 'accessory');
+  const byId = Object.fromEntries(all.map((i) => [i.id, i]));
+  const from = addDays(date, -FREQ_DAYS);
+  const cnt = {};
+  for (const o of history || []) {
+    if (o.status !== 'worn' || !o.date || o.date < from || o.date >= date) continue;
+    for (const id of new Set(o.ids || [])) if (byId[id]) cnt[id] = (cnt[id] || 0) + 1;
+  }
+  // pièces de saison qui vont avec l'occasion, plus toutes celles réellement portées sur la période
+  const act = all.filter((i) => cnt[i.id] || ((!season || !i.seasons?.length || i.seasons.includes(season)) && fits(i)));
+  const groups = {};
+  for (const it of act) (groups[it.category] ||= []).push(it);
+  for (const list of Object.values(groups)) {
+    const total = list.reduce((n, i) => n + (cnt[i.id] || 0), 0);
+    if (total < 3 || list.length < 2) continue;
+    const wsum = list.reduce((n, i) => n + 1 / restOf(i), 0);
+    for (const it of list) out[it.id] = (cnt[it.id] || 0) - (total / restOf(it)) / wsum;
+  }
+  return out;
+}
+
+/** Coup de pouce (ou frein) des étoiles sur la tenue : préférence, puis écart à la fréquence visée. */
+export function starPull(it, ctx) {
+  const g = ctx?.freqGap?.[it.id] || 0;
+  const k = it.category === 'shoes' ? 0.2 : it.category === 'outer' ? 0.35 : 0.4;
+  // trop portée : freinée nettement ; pas assez : un petit coup de pouce (sans forcer une pièce mal adaptée)
+  const n = starsOf(it);
+  const over = Math.min(g, 4);
+  let f = g > 0 ? -over * (1 + over / 3) * k : -Math.max(g, -2) * k * 0.3;
+  // à 3 ★ (la note par défaut), le moteur garde davantage la main
+  if (n === 3) f *= 0.6;
+  return (n - 3) * 0.1 + f;
+}
+
+const withWeek = (ctx) => {
+  if (!ctx.outerWeek) ctx = { ...ctx, outerWeek: weekWearMap(ctx.history, ctx.date, ctx.items) };
+  if (!ctx.freqGap) {
+    // la part visée se partage entre les pièces qui vont avec l'occasion (pas de derbies pour un jean du dimanche)
+    const occ = occOf(ctx);
+    ctx = { ...ctx, freqGap: freqGapMap(ctx.history, ctx.date, ctx.items, ctx.season, (i) => occasionFit(i, occ) > 0) };
+  }
+  return ctx;
+};
 
 /** Libellé court d'un blocage (la pièce) : « Portée hier », « Portée la veille », « Portée le lendemain ». */
 export function blockLabel(kind, isToday = true) {
@@ -216,11 +276,226 @@ function ciOf(item) {
 }
 
 // Ton code vestimentaire au bureau (questionnaire) remplace la norme « bureau » par défaut.
-const WORK_DRESS = { casual: { lo: 1, hi: 3, target: 2 }, smart: { lo: 2, hi: 4, target: 2.8 }, formal: { lo: 3, hi: 5, target: 3.8 } };
+const WORK_DRESS = { casual: { lo: 1, hi: 3, target: 2.4 }, smart: { lo: 2, hi: 4, target: 2.8 }, formal: { lo: 3, hi: 5, target: 3.8 } };
 export function occOf(ctx) {
   const o = OCC[ctx.occasion] || OCC.casual;
   const wd = answersOf(ctx.prefs).workDress;
   return o.id === 'work' && WORK_DRESS[wd] ? { ...o, ...WORK_DRESS[wd] } : o;
+}
+
+/*
+ * Le caractère de chaque occasion, au-delà du niveau d'élégance. Avec un dressing surtout
+ * décontracté, l'élégance seule donne presque la même tenue partout : ici, chaque occasion a
+ * ses pièces, ses chaussures et ses couleurs.
+ * - Décontracté : week-end, détente. Sweat, t-shirt, jean, baskets, blouson.
+ * - Cours : pratique et confortable toute la journée, assis, sac sur le dos. Sweat, pull,
+ *   jean, baskets, veste de pluie ou manteau ; ni chemise fragile ni chaussures de ville.
+ * - Bureau : casual chic, même quand le code est décontracté. Chemise, polo, pull fin,
+ *   surchemise, pantalon ou jean net ; pas de sweat à capuche, rien de sportif ni de délavé.
+ * - Rendez-vous : tes plus belles pièces, nettes et ajustées, couleurs profondes.
+ * - Soirée : sombre et affûté, veste en cuir, jean noir, col roulé.
+ * - Réunion importante, cérémonie : tailleur, chemise, chaussures de ville.
+ * - Maison, voyage : le confort d'abord.
+ */
+const txtOf = (it) => `${it.type || ''} ${it.name || ''}`.toLowerCase();
+function traitsOf(it) {
+  const sh = shapeOf(it);
+  const t = txtOf(it);
+  const info = typeInfo(it.type, it.category);
+  const styles = it.styles || [];
+  const l = ciOf(it)?.l;
+  const knit = it.category === 'knit';
+  return {
+    sh,
+    tee: ['tshirt', 'longsleeve', 'tank'].includes(sh),
+    shirt: sh === 'shirt' || sh === 'blouse',
+    polo: sh === 'polo',
+    hoodie: sh === 'hoodie' || (knit && /hoodie|à capuche/.test(t)),
+    sweat: knit && /\bsweat|polaire/.test(t) && sh !== 'hoodie',
+    fineKnit: knit && !/\bsweat|polaire|hoodie|capuche/.test(t) && ['sweater', 'turtleneck', 'cardigan', 'vest'].includes(sh),
+    turtle: sh === 'turtleneck',
+    jeans: sh === 'jeans',
+    trousers: ['pants', 'widepants'].includes(sh),
+    suit: /costume|tailleur/.test(t) || fOf(it) >= 5,
+    relaxedBottom: ['joggers', 'cargo', 'shorts', 'leggings'].includes(sh),
+    sneaker: sh === 'sneaker',
+    runner: sh === 'runner',
+    cityShoe: ['derby', 'loafer'].includes(sh),
+    boot: ['boot', 'tallboot'].includes(sh),
+    leather: /cuir/.test(t) && it.category === 'outer',
+    denimJacket: /veste en jean/.test(t),
+    overshirt: sh === 'overshirt',
+    blazer: sh === 'blazer',
+    practical: ['raincoat', 'parka', 'puffer'].includes(sh) || (sh === 'coat' && /capuche/.test(t)),
+    windbreaker: sh === 'raincoat' && !/trench/.test(t),
+    sporty: !!info.sport || styles.includes('Sportswear'),
+    street: styles.includes('Streetwear'),
+    faded: /délav|washed|usé|destroy/.test(t),
+    dark: l != null && l < 0.3,
+    light: l != null && l > 0.82,
+    comfort: it.comfort || 0,
+  };
+}
+
+/** Affinité d'une pièce avec l'occasion, de -1,5 (à éviter) à +1 (typique). */
+export function occAffinity(it, occId) {
+  if (it.category === 'accessory') return 0;
+  const x = traitsOf(it);
+  const c = it.category;
+  let a = 0;
+  const comfy = x.comfort ? (x.comfort - 3) * 0.12 : 0;
+  switch (occId) {
+    case 'casual':
+      if (x.sweat || x.hoodie) a += 0.45;
+      if (x.tee) a += 0.35;
+      if (x.polo) a += 0.15;
+      if (x.shirt) a -= 0.15;
+      if (x.jeans) a += 0.35;
+      if (x.relaxedBottom) a += 0.15;
+      if (x.trousers) a -= 0.1;
+      if (x.sneaker) a += 0.35;
+      // le week-end, on ose : veste en jean ou en cuir, baskets vintage, streetwear
+      if (x.denimJacket || x.leather) a += 0.4;
+      else if (x.overshirt || (c === 'outer' && x.sh === 'jacket')) a += 0.15;
+      if (x.practical && !x.windbreaker) a -= 0.1;
+      if (x.street || (it.styles || []).includes('Vintage')) a += 0.15;
+      if (x.suit || x.blazer) a -= 0.8;
+      if (x.cityShoe) a -= 0.6;
+      a += comfy;
+      break;
+    case 'school':
+      if (x.sweat || x.hoodie) a += 0.6;
+      if (x.fineKnit) a += 0.15;
+      if (x.tee) a += 0.3;
+      if (x.shirt) a -= 0.35;
+      if (x.jeans) a += 0.4;
+      if (x.relaxedBottom) a += 0.2;
+      if (x.trousers) a -= 0.25;
+      if (x.sneaker || x.runner) a += 0.45;
+      if (x.cityShoe) a -= 0.9;
+      // une veste qui protège et qu'on pose sur la chaise ; rien de fragile
+      if (x.practical) a += 0.6;
+      if (x.leather || x.denimJacket) a -= 0.3;
+      if (x.street) a += 0.1;
+      if (x.light && c === 'bottom') a -= 0.15;
+      if (x.suit || x.blazer) a -= 0.9;
+      if (it.category === 'outer' && x.light) a -= 0.15;
+      a += comfy * 1.5;
+      break;
+    case 'work':
+      if (x.shirt) a += 0.6;
+      if (x.polo) a += 0.4;
+      if (x.fineKnit) a += 0.5;
+      if (x.sweat) a -= /col polo|zip/.test(txtOf(it)) ? 0.05 : 0.35;
+      if (x.hoodie) a -= 0.9;
+      if (x.tee) a -= 0.25;
+      if (x.trousers && !x.suit) a += 0.45;
+      if (x.jeans) a += x.faded ? -0.35 : x.dark ? 0.1 : -0.1;
+      if (x.relaxedBottom) a -= 0.6;
+      if (x.cityShoe) a += 0.35;
+      if (x.sneaker) a += x.light || x.dark ? 0.05 : -0.1;
+      if (x.runner) a -= 0.6;
+      if (x.overshirt || x.blazer) a += 0.4;
+      if (c === 'outer' && x.sh === 'jacket' && !x.leather && !x.denimJacket) a += 0.25;
+      if (x.denimJacket) a -= 0.3;
+      if (x.windbreaker) a -= 0.25;
+      if (x.street) a -= 0.3;
+      if (x.faded && !x.jeans) a -= 0.25;
+      break;
+    case 'date':
+      a += (starsOf(it) - 3) * 0.2;
+      if (x.shirt) a += 0.4;
+      if (x.polo) a += 0.2;
+      if (x.fineKnit) a += 0.45;
+      if (x.turtle) a += 0.2;
+      if (x.sweat) a -= 0.4;
+      if (x.hoodie) a -= 0.9;
+      if (x.jeans) a += x.faded ? -0.3 : x.dark ? 0.3 : 0;
+      if (x.trousers && !x.suit) a += 0.3;
+      if (x.relaxedBottom) a -= 0.6;
+      if (x.leather) a += 0.5;
+      if (x.overshirt) a += 0.2;
+      if (x.windbreaker) a -= 0.6;
+      if (x.cityShoe || x.boot) a += 0.3;
+      if (x.runner) a -= 0.6;
+      if (x.dark && c !== 'shoes') a += 0.12;
+      break;
+    case 'evening':
+      if (c !== 'shoes' && c !== 'top') a += x.dark ? 0.35 : x.light ? -0.25 : 0;
+      if (x.leather) a += 0.6;
+      if (x.turtle) a += 0.4;
+      if (x.fineKnit) a += 0.2;
+      if (x.shirt) a += 0.25;
+      if (x.sweat) a -= 0.45;
+      if (x.hoodie) a -= 0.8;
+      if (x.jeans) a += x.dark ? 0.35 : x.faded ? -0.3 : -0.1;
+      if (x.relaxedBottom) a -= 0.6;
+      if (x.cityShoe || x.boot) a += 0.35;
+      if (x.runner) a -= 0.6;
+      if (x.windbreaker) a -= 0.6;
+      if (x.denimJacket) a -= 0.2;
+      break;
+    case 'meeting':
+    case 'event': {
+      const k = occId === 'event' ? 1.25 : 1;
+      if (x.shirt) a += 0.6 * k;
+      if (x.blazer) a += 0.8 * k;
+      if (x.suit) a += 0.6 * k;
+      if (x.trousers && !x.suit) a += 0.3;
+      if (x.fineKnit) a += 0.3;
+      if (x.cityShoe) a += 0.7 * k;
+      if (x.tee) a -= 0.6 * k;
+      if (x.sweat) a -= 0.8 * k;
+      if (x.hoodie) a -= 1.2;
+      if (x.jeans) a -= 0.5 * k;
+      if (x.sneaker || x.runner) a -= 0.6 * k;
+      if (x.windbreaker || x.denimJacket) a -= 0.7;
+      break;
+    }
+    case 'home':
+      if (x.sweat || x.hoodie || x.tee || x.relaxedBottom) a += 0.5;
+      if (x.shirt || x.trousers || x.cityShoe) a -= 0.4;
+      a += comfy * 1.5;
+      break;
+    case 'travel':
+      if (x.sweat || x.hoodie || x.fineKnit) a += 0.35;
+      if (x.jeans || x.relaxedBottom) a += 0.25;
+      if (x.sneaker || x.runner) a += 0.4;
+      if (x.practical) a += 0.3;
+      if (x.shirt) a -= 0.2;
+      if (x.cityShoe || x.suit) a -= 0.6;
+      a += comfy * 1.5;
+      break;
+    default:
+  }
+  return clamp(a, -1.5, 1);
+}
+
+/** Règles d'ensemble propres à l'occasion (t-shirt seul au bureau, tenue trop habillée pour les cours…). */
+function occCombo(c, occId) {
+  let s = 0;
+  const T = (it) => (it ? traitsOf(it) : {});
+  const top = T(c.top);
+  const knit = T(c.knit);
+  const visTee = top.tee && !c.knit;
+  const collarOrFine = top.shirt || top.polo || knit.fineKnit || knit.turtle;
+  if (['work', 'date', 'meeting', 'event'].includes(occId)) {
+    if (visTee) s -= occId === 'meeting' || occId === 'event' ? 0.8 : 0.35;
+    if (collarOrFine) s += 0.25;
+    // en réunion ou en cérémonie, la chemise est attendue
+    if ((occId === 'meeting' || occId === 'event') && top.shirt) s += 0.35;
+  }
+  if (occId === 'evening') {
+    const vis = [c.outer, c.knit || c.top, c.bottom].filter(Boolean);
+    const dark = vis.filter((p) => T(p).dark).length;
+    s += (dark / Math.max(1, vis.length) - 0.4) * 0.8;
+  }
+  if (occId === 'casual' || occId === 'school' || occId === 'home' || occId === 'travel') {
+    const dressy = [top.shirt, knit.fineKnit, T(c.bottom).trousers, T(c.shoes).cityShoe].filter(Boolean).length;
+    if (dressy >= 3) s -= 0.3;
+    if (occId === 'school' && top.shirt && knit.fineKnit) s -= 0.15;
+  }
+  return s;
 }
 
 /** Coupe d'une pièce : 'slim', 'straight' ou 'wide' (d'après la coupe notée, sinon le nom). */
@@ -245,7 +520,7 @@ function fitPref(it, want) {
 }
 
 // Vestes et chaussures peuvent revenir le lendemain : la météo compte plus que la variété pour elles.
-const FRESH_WEIGHT = { top: 1, knit: 0.8, dress: 1, bottom: 0.65, outer: 0.15, shoes: 0.2, accessory: 0.25 };
+const FRESH_WEIGHT = { top: 1, knit: 0.8, dress: 1, bottom: 0.65, outer: 0.3, shoes: 0.2, accessory: 0.25 };
 
 export function occasionFit(item, occ) {
   const f = fOf(item);
@@ -345,12 +620,14 @@ function itemScore(item, ctx, P, lastWorn) {
   const fw = FRESH_WEIGHT[item.category] ?? 1;
   const lw = lastWorn[item.id];
   if (lw) {
+    // repos après un port, plus court pour une pièce que tu adores, plus long pour une pièce moins aimée
     const n = daysBetween(lw, ctx.date);
+    const ne = n / restOf(item);
     if (n <= 0) s -= 0.3 * fw;
-    else if (n === 1) s -= 1.0 * fw;
-    else if (n <= 3) s -= 0.45 * fw;
-    else if (n <= 6) s -= 0.12 * fw;
-    else if (n >= 21) s += 0.12;
+    else if (ne <= 1) s -= 1.0 * fw;
+    else if (ne <= 3) s -= 0.45 * fw;
+    else if (ne <= 6) s -= 0.12 * fw;
+    else if (ne >= 21) s += 0.12;
   } else {
     s += 0.1;
   }
@@ -413,6 +690,13 @@ function evaluate(c, ctx, P, scores, have, recentSets) {
   // Une seule pièce inadaptée au temps (lin en hiver, sweat très fin par grand froid) gâche la
   // tenue : on la pénalise en plus de la moyenne, sans qu'elle soit diluée par les autres pièces.
   for (const p of parts) s += Math.min(0, weatherFitOf(p, P)) * 0.6;
+  // Tes étoiles : chaque pièce est ramenée vers la fréquence que demandent ses étoiles
+  // (compté pièce par pièce, pas dilué dans la moyenne)
+  for (const p of parts) s += starPull(p, ctx);
+  // Le caractère de l'occasion (pièce par pièce, puis l'ensemble)
+  const occId = occOf(ctx).id;
+  for (const p of parts) s += occAffinity(p, occId) * 0.3;
+  s += occCombo(c, occId);
   const inner = innerWarmth(c);
   const innerNeed = P.known ? innerTarget(P.t) : 0;
   if (P.known && inner < innerNeed) s -= (innerNeed - inner) * 0.45;
