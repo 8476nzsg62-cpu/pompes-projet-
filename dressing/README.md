@@ -196,8 +196,11 @@ tes goûts. Elle apprend de chacun de tes choix.
 - **Une note exigeante, avec ses points faibles** : une tenue juste correcte tourne
   autour de 7, une palette sûre autour de 8,5, et il faut un vrai bel accord pour aller
   au-delà. Chaque défaut repéré enlève un peu, et une tenue avec un défaut ne dépasse
-  jamais 9. Les défauts sont listés en orange à côté des points forts, sur la tenue du
-  jour (avec sa note), sur la carte « Demain » et dans le détail de la note : col polo
+  jamais 9. Les défauts sont listés en orange juste sous la première raison de la tenue
+  du jour (pour les voir sans descendre), sur la carte « Demain » et dans le détail de la
+  note. Touche la note de la tenue du jour : « Pourquoi 7/10 » montre la note de chaque
+  critère, les points forts, les points faibles et la pièce qui l'aurait fait monter.
+  Exemples de défauts : col polo
   sur un col de chemise, deux capuches l'une sur l'autre, couleur hors de ta palette
   près du visage, tenue presque identique à celle d'il y a moins de 4 jours, en plus des
   accords de couleurs, de la météo et de l'occasion. Sans défaut précis, une note moyenne

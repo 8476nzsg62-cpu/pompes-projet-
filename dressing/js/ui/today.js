@@ -322,6 +322,15 @@ export function WearTips({ tips, title = 'Comment la porter' }) {
 // « Autre tenue » est en haut de la carte, bien visible dès l'ouverture : plus besoin de descendre.
 // (L'occasion se lit déjà sur les bulles juste au-dessus.)
 function OutfitCard({ main, ctx, rating, worn, liked, onPiece, onWear, onUnwear, onLike, onAnother, onDislike }) {
+  // le détail de la note, avec la pièce qui l'aurait fait monter
+  const onRating = () => {
+    let swap = null;
+    try {
+      const rctx = { ...ctx, future: !!ctx.weather?.forTomorrow, outfitId: worn?.id };
+      swap = rating.note < 9.5 ? bestSwap(rctx, main.slots, rating) : null;
+    } catch (_) {}
+    openSheet('rating', { rating, swap });
+  };
   const title = main.title || localTitle(main, ctx);
   const cons = consFor(rating, main);
   return html`<article class="card outfit-card">
@@ -333,7 +342,9 @@ function OutfitCard({ main, ctx, rating, worn, liked, onPiece, onWear, onUnwear,
     ${worn ? null : html`<p class="caption center" style="margin:8px 0 0"><${Icon} name="shuffle" style="width:13px;height:13px;vertical-align:-2px" /> Touche une pièce pour l'échanger</p>`}
     <div class="outfit-head">
       <h3 class="outfit-title">${title}</h3>
-      <${NotePill} rating=${rating} />
+      ${rating
+        ? html`<button class="note-btn" onClick=${onRating} aria-label=${`Pourquoi ${String(rating.note).replace('.', ',')} sur 10 ?`}><${NotePill} rating=${rating} /><${Icon} name="chevronRight" /></button>`
+        : null}
     </div>
     ${worn
       ? html`<div class="stack outfit-actions-top">
@@ -349,8 +360,9 @@ function OutfitCard({ main, ctx, rating, worn, liked, onPiece, onWear, onUnwear,
         </div>`}
     ${main.why ? html`<p class="outfit-why">${main.why}</p>` : null}
     <ul class="reasons">
-      ${(main.reasons || []).slice(0, cons.length ? 4 : 5).map((r) => html`<li><${Icon} name=${r.icon === 'occasion' ? 'checkCircle' : r.icon} />${r.text}</li>`)}
+      ${(main.reasons || []).slice(0, 1).map((r) => html`<li><${Icon} name=${r.icon === 'occasion' ? 'checkCircle' : r.icon} />${r.text}</li>`)}
       ${cons.map((t) => html`<li class="con"><${Icon} name="info" />${t}</li>`)}
+      ${(main.reasons || []).slice(1, cons.length ? 4 : 5).map((r) => html`<li><${Icon} name=${r.icon === 'occasion' ? 'checkCircle' : r.icon} />${r.text}</li>`)}
     </ul>
     <${WearTips} tips=${main.wear} />
     ${main.tip || main.tips?.length

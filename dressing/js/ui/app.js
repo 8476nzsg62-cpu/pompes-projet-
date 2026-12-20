@@ -7,6 +7,7 @@ import { TomorrowSheet } from './tomorrow.js';
 import { Wardrobe, ItemSheet, EditItemSheet } from './wardrobe.js';
 import { AddItemSheet, LabelSheet, ItemRefSheet } from './add.js';
 import { QuizSheet } from './quiz.js';
+import { RatingSheet } from './rating.js';
 import { Shop, EvaluateSheet, WishSheet, WishLinkSheet, HideGapSheet, HiddenGapsSheet, PodiumSheet } from './shop.js';
 import { Profile, PrefsSheet, NotifSheet, VoiceSheet, CutoutSheet, DataSheet, ThemeSheet } from './profile.js';
 import { Onboarding } from './onboarding.js';
@@ -24,7 +25,7 @@ const SHEETS = {
   voice: VoiceSheet, cutout: CutoutSheet, data: DataSheet, confirm: ConfirmSheet, theme: ThemeSheet,
   questions: QuestionsSheet, answers: AnswersSheet, history: HistorySheet, logday: LogDaySheet,
   hidegap: HideGapSheet, hiddengaps: HiddenGapsSheet, wishlink: WishLinkSheet,
-  tomorrow: TomorrowSheet, podium: PodiumSheet,
+  tomorrow: TomorrowSheet, podium: PodiumSheet, rating: RatingSheet,
   bigquiz: BigQuizSheet, morpho: MorphoSheet, colorimetry: ColorSheet, measures: MeasureSheet,
 };
 
