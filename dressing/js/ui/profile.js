@@ -7,8 +7,8 @@ import { STYLES, OCCASIONS, OCC } from '../core/taxonomy.js';
 import { frenchVoices, speak, voiceSupport } from '../core/voice.js';
 import { isStandalone, isIOS } from '../core/util.js';
 import { enablePush, sendTest, notifierStatus, requestPermission, syncNotifier, wakeLink, imageLink, textLink, widgetLink, supportsImages, supportsWidget, NOTIFIER_DEPLOY_URL } from '../core/notify.js';
-import { widgetScript } from '../core/widget.js';
-import { syncOutfitImages } from './outfit-notify.js';
+import { widgetScript, WIDGETS } from '../core/widget.js';
+import { syncOutfitImages, syncWidgetBoard } from './outfit-notify.js';
 import { currentOutfit } from './today.js';
 import * as idb from '../core/idb.js';
 import * as store from '../core/store.js';
@@ -90,6 +90,7 @@ export function Profile() {
     <div class="group">
       <${Cell} icon="palette" color="#af52de" label="Thème" value=${themeById(st.settings.theme).name} onClick=${() => openSheet('theme')} />
       <${Cell} icon="bell" color="#ff3b30" label="Réveil et notifications" value=${st.settings.notifier.enabled ? st.settings.wakeTime : 'Désactivées'} onClick=${() => openSheet('notif')} />
+      <${Cell} icon="layers" color="#34c759" label="Widgets" value=${st.settings.notifier.enabled && st.settings.notifier.widget ? `${WIDGETS.length} widgets` : 'Désactivés'} onClick=${() => openSheet('notif', st.settings.notifier.enabled && st.settings.notifier.ownerKey ? { focus: 'widgets' } : {})} />
       <${Cell} icon="speaker" color="#34c759" label="Voix" value=${st.settings.voice.speak ? 'Questions lues' : 'Muette'} onClick=${() => openSheet('voice')} />
       <${Cell} icon="wand" color="#ff9500" label="Photos : détourage et retouche" value=${{ local: 'Sur l’appareil', ai: 'Modèle IA', none: 'Désactivé' }[st.settings.cutout]} onClick=${() => openSheet('cutout')} />
       <${Cell} icon="download" color="#8e8e93" label="Sauvegarde et données" onClick=${() => openSheet('data')} />
@@ -224,7 +225,7 @@ function ImageNotif({ n }) {
       : null}`;
 }
 
-/** Widget de l'écran d'accueil : la prochaine tenue, via l'app gratuite Scriptable. */
+/** Widgets de l'écran d'accueil (prochaine tenue, semaine, chiffres, à ressortir, achat), via l'app gratuite Scriptable. */
 function WidgetSetup({ n }) {
   const [busy, setBusy] = useState(false);
   const [ok, setOk] = useState(null);
@@ -239,6 +240,7 @@ function WidgetSetup({ n }) {
       await store.refreshWeather().catch(() => {});
       const cur = currentOutfit();
       if (cur.main) await syncOutfitImages({ ...cur, force: true });
+      else await syncWidgetBoard({ force: true });
     } catch (e) {
       store.toast(e.message, { tone: 'bad', icon: 'info', duration: 5000 });
     } finally {
@@ -252,15 +254,24 @@ function WidgetSetup({ n }) {
     await store.updateSettings({ notifier: { widget: v } });
     if (v) prepare();
   };
-  return html`<div class="group-title">Widget écran d'accueil</div>
+  return html`<div class="group-title" id="widgets">Widgets écran d'accueil</div>
     <div class="group">
-      <div class="cell"><span class="ic" style="background:#34c759"><${Icon} name="eye" /></span><span class="label">Prochaine tenue en widget</span>
-        <${Switch} checked=${!!n.widget} label="Prochaine tenue en widget" onChange=${toggle} />
+      <div class="cell"><span class="ic" style="background:#34c759"><${Icon} name="eye" /></span><span class="label">Widgets Dressing</span>
+        <${Switch} checked=${!!n.widget} label="Widgets Dressing" onChange=${toggle} />
       </div>
     </div>
     <p class="group-foot">${n.widget
-      ? 'Le widget montre la tenue du jour, puis celle de demain dès que tu as porté celle du jour ou après 19 h : sa note, la météo et les pièces.'
-      : "Une web app ne peut pas créer de widget sur iPhone. L'app gratuite Scriptable, elle, le peut : active ceci pour voir ta prochaine tenue sur l'écran d'accueil ou l'écran verrouillé."}</p>
+      ? '5 widgets, en petit, moyen ou grand, et sur l’écran verrouillé. Touche un mot pour le copier.'
+      : "Une web app ne peut pas créer de widget sur iPhone. L'app gratuite Scriptable, elle, le peut : active ceci pour voir ta prochaine tenue, ta semaine, tes chiffres, les pièces à ressortir et ton prochain achat sur l'écran d'accueil ou l'écran verrouillé."}</p>
+    ${n.widget
+      ? html`<div class="group">
+          ${WIDGETS.map((wd) => html`<button class="cell widget-cell" onClick=${() => (wd.word ? copyText(wd.word, `« ${wd.word} » copié`) : store.toast('Laisse « Parameter » vide pour celui-ci'))}>
+            <span class="ic" style=${`background:${wd.color}`}><${Icon} name=${wd.icon} /></span>
+            <span class="label">${wd.name}<small>${wd.line}</small></span>
+            <span class="widget-word">${wd.word || 'vide'}</span>
+          </button>`)}
+        </div>`
+      : null}
     ${n.widget && ok === false
       ? html`<div class="card stack" style="margin-top:10px">
           <b>Ton service se met à jour</b>
@@ -275,15 +286,16 @@ function WidgetSetup({ n }) {
             <li>Touche <b>Copier le script</b> ci-dessous. Dans Scriptable, touche <b>+</b>, colle, puis renomme le script « Dressing ».</li>
             <li>Sur l'écran d'accueil, appui long › <b>Modifier</b> › <b>Ajouter un widget</b> › <b>Scriptable</b> : choisis la taille (petite, moyenne ou grande).</li>
             <li>Appui long sur le widget › <b>Modifier le widget</b> › <b>Script</b> : « Dressing ». Laisse « When Interacting » sur <b>Open URL</b> pour ouvrir l'app en le touchant.</li>
+            <li>Dans <b>Parameter</b>, écris le mot du widget voulu (voir la liste) : <b>semaine</b>, <b>chiffres</b>, <b>ressortir</b> ou <b>achat</b>. Laisse vide pour la prochaine tenue. Ajoute autant de widgets que tu veux, avec le même script.</li>
           </ol>
           <button class="btn primary block" onClick=${() => copyText(widgetScript(widgetLink(n)), 'Script copié')}><${Icon} name="link" />Copier le script</button>
-          <button class="btn block" onClick=${prepare} disabled=${busy}>${busy ? html`<${Spinner} />` : html`<${Icon} name="refresh" />`}Mettre à jour le widget maintenant</button>
-          <p class="footnote" style="margin:0;line-height:1.5">Ça marche aussi sur l'écran verrouillé (widget rectangulaire ou en ligne). Le widget se met à jour tout seul ; la tenue, elle, est préparée quand tu ouvres Dressing. Garde le script pour toi : il contient ta clé.</p>
+          <button class="btn block" onClick=${prepare} disabled=${busy}>${busy ? html`<${Spinner} />` : html`<${Icon} name="refresh" />`}Actualiser les widgets</button>
+          <p class="footnote" style="margin:0;line-height:1.5">Ça marche aussi sur l'écran verrouillé (widget rond, rectangulaire ou en ligne). Les widgets se mettent à jour tout seuls ; leurs données, elles, sont préparées quand tu ouvres Dressing. Tu avais déjà le widget ? Recopie le script une fois et remplace l'ancien dans Scriptable. Garde le script pour toi : il contient ta clé.</p>
         </div>`
       : null}`;
 }
 
-export function NotifSheet({ id, closing }) {
+export function NotifSheet({ id, closing, focus }) {
   const st = useStore();
   const n = st.settings.notifier;
   const [url, setUrl] = useState(n.url);
@@ -294,6 +306,8 @@ export function NotifSheet({ id, closing }) {
   const pushOK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   useEffect(() => {
     if (n.url) notifierStatus(n).then(setStatus).catch(() => setStatus(null));
+    // ouverte depuis « Widgets » : on descend jusqu'aux widgets
+    if (focus) setTimeout(() => document.getElementById(focus)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 450);
   }, []);
   const activate = async () => {
     setBusy(true);

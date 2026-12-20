@@ -851,8 +851,10 @@ ol.steps b { color: var(--ink); font-weight: 600; }
 .theme-dot::after { content: ''; width: 11px; height: 11px; border-radius: 50%; background: var(--a); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.55); }
 .theme-dot.glass { background: radial-gradient(120% 120% at 25% 15%, #ffffff 0%, #dfe8fb 38%, #c9d6f3 62%, #4a4f5e 100%); box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2), inset 0 1px 1px rgba(255, 255, 255, 0.9); }
 .theme-dot.glass::after { width: 14px; height: 14px; background: rgba(255, 255, 255, 0.5); box-shadow: inset 0 0.5px 0 #fff, 0 0 0 0.5px rgba(0, 0, 0, 0.12); }
-.theme-cell .label { display: grid; gap: 1px; }
-.theme-cell .label small { font-size: 13px; color: var(--ink-2); }
+.theme-cell .label, .widget-cell .label { display: grid; gap: 1px; }
+.theme-cell .label small, .widget-cell .label small { font-size: 13px; color: var(--ink-2); }
+.widget-cell { text-align: left; }
+.widget-word { flex: none; padding: 3px 10px; border-radius: 999px; background: var(--fill); color: var(--ink-2); font-size: 13px; font-weight: 600; }
 .theme-cell .tick { width: 20px; height: 20px; color: var(--accent); flex: none; }
 
 /*
