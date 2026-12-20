@@ -4,7 +4,8 @@
 // • Garde l'image de ta tenue du jour (envoyée par l'app) pour une notification Raccourcis
 //   avec l'image : /outfit.jpg?k=<clé> (et le texte : /outfit.txt?k=<clé>).
 // • Sert la prochaine tenue à porter au widget de l'écran d'accueil (app gratuite Scriptable) :
-//   /next.json?k=<clé> et /widget.jpg?k=<clé>&date=AAAA-MM-JJ. /next.json porte aussi le
+//   /next.json?k=<clé>, /widget.jpg?k=<clé>&date=AAAA-MM-JJ et /lock.png (la silhouette pour
+//   l'écran verrouillé). /next.json porte aussi le
 //   tableau de bord des autres widgets (semaine, chiffres, pièces à ressortir, achats).
 // Un seul appareil peut s'y abonner : il est protégé par une clé générée par l'app.
 // Aucune dépendance : chiffrement Web Push (RFC 8291) et signature VAPID (RFC 8292) avec WebCrypto.
@@ -223,9 +224,16 @@ async function saveOutfitImage(env, request, url) {
   if (date !== 'fallback' && !DATE_RE.test(date)) return json({ error: 'Date invalide' }, 400);
   const body = await request.arrayBuffer();
   if (!body.byteLength || body.byteLength > IMG_MAX) return json({ error: 'Image trop lourde ou vide' }, 413);
-  const head = new Uint8Array(body.slice(0, 3));
-  if (head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) return json({ error: 'JPEG attendu' }, 415);
+  const head = new Uint8Array(body.slice(0, 4));
   const opts = date === 'fallback' ? {} : { expirationTtl: IMG_TTL };
+  // kind=l : la silhouette blanche de la tenue (PNG transparent) pour l'écran verrouillé
+  if (url.searchParams.get('kind') === 'l') {
+    if (date === 'fallback') return json({ error: 'Date invalide' }, 400);
+    if (head[0] !== 0x89 || head[1] !== 0x50 || head[2] !== 0x4e || head[3] !== 0x47) return json({ error: 'PNG attendu' }, 415);
+    await env.DRESSING.put(`imgl:${date}`, body, opts);
+    return json({ ok: true, date, bytes: body.byteLength, kind: 'l' });
+  }
+  if (head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) return json({ error: 'JPEG attendu' }, 415);
   // kind=w : la version carrée, sans en-tête, pour le widget
   const widget = url.searchParams.get('kind') === 'w';
   await env.DRESSING.put(`${widget ? 'imgw' : 'img'}:${date}`, body, opts);
@@ -334,6 +342,7 @@ export async function nextOutfit(env, state) {
   const date = useTomorrow ? tomorrow : today;
   const meta = useTomorrow ? mm : mt;
   const hasW = !!(await env.DRESSING.get(`imgw:${date}`, 'arrayBuffer'));
+  const hasL = !!(await env.DRESSING.get(`imgl:${date}`, 'arrayBuffer'));
   return {
     ok: true,
     date,
@@ -341,6 +350,7 @@ export async function nextOutfit(env, state) {
     ...(meta || { title: '', pieces: [], tips: [] }),
     ready: !!meta,
     image: hasW ? `/widget.jpg?date=${date}` : null,
+    lock: hasL ? `/lock.png?date=${date}` : null,
     appUrl: state.appUrl || '',
     name: state.name || '',
     board: await readBoard(env),
@@ -390,15 +400,16 @@ export default {
     }
 
     // Pour le widget (Scriptable) : la prochaine tenue à porter et son image carrée
-    if (pathname === '/next.json' || pathname === '/widget.jpg') {
+    if (pathname === '/next.json' || pathname === '/widget.jpg' || pathname === '/lock.png') {
       const url = new URL(request.url);
       if (!(await keyOk(state, url.searchParams.get('k') || ''))) return json({ error: 'Non autorisé' }, 403);
       const noStore = { ...CORS, 'cache-control': 'no-store' };
       if (pathname === '/next.json') return new Response(JSON.stringify(await nextOutfit(env, state)), { headers: { ...noStore, 'content-type': 'application/json' } });
       const date = DATE_RE.test(url.searchParams.get('date') || '') ? url.searchParams.get('date') : localNow(state.tz).date;
-      const img = await env.DRESSING.get(`imgw:${date}`, 'arrayBuffer');
+      const lock = pathname === '/lock.png';
+      const img = await env.DRESSING.get(`${lock ? 'imgl' : 'imgw'}:${date}`, 'arrayBuffer');
       if (!img) return new Response('Pas encore d’image', { status: 404, headers: noStore });
-      return new Response(img, { headers: { ...noStore, 'content-type': 'image/jpeg' } });
+      return new Response(img, { headers: { ...noStore, 'content-type': lock ? 'image/png' : 'image/jpeg' } });
     }
 
     if (pathname === '/subscribe' && request.method === 'POST') {
@@ -421,7 +432,7 @@ export default {
       return json({ ok: true });
     }
     if (pathname === '/status') {
-      return json({ ok: true, wakeTime: state.wakeTime, tz: state.tz, hasSubscription: !!state.subscription, lastSent: state.lastSent || null, features: ['image', 'widget', 'board'] });
+      return json({ ok: true, wakeTime: state.wakeTime, tz: state.tz, hasSubscription: !!state.subscription, lastSent: state.lastSent || null, features: ['image', 'widget', 'board', 'lock'] });
     }
     if (pathname === '/outfit-image' && request.method === 'POST') return saveOutfitImage(env, request, new URL(request.url));
     if (pathname === '/board' && request.method === 'POST') {
