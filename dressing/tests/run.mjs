@@ -681,6 +681,53 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Vestes : décompte de la semaine', Object.values(ww).every((n) => n <= 2) && Object.keys(ww).length >= 2, JSON.stringify(ww));
 }
 
+// Étoiles : la fréquence de port suit la note de chaque pièce
+{
+  const EN = await import(new URL('js/core/engine.js', here));
+  const { addDays } = await import(new URL('js/core/util.js', here));
+  check('Étoiles : repos plus court à 5 ★, plus long à 1 ★', EN.restOf({ rating: 5 }) < EN.restOf({ rating: 3 }) && EN.restOf({ rating: 3 }) < EN.restOf({ rating: 1 }) && EN.restOf({}) === 1);
+  // trois t-shirts identiques sauf la note : sur 6 semaines, le 5 ★ sort le plus, le 1 ★ le moins
+  const mkTee = (id, rating) => ({ id, name: 'T-shirt ' + id, category: 'top', type: 'T-shirt', colors: [{ name: 'Gris' }], styles: ['Casual'], seasons: [], occasions: [], status: 'active', rating });
+  const pool = [...items.filter((i) => i.category !== 'top'), mkTee('t1', 1), mkTee('t3', 3), mkTee('t5', 5)];
+  const hist = [];
+  let date = '2026-09-01';
+  for (let d = 0; d < 42; d++) {
+    const o = recommend({ ...base, items: pool, date, season: 'automne', weather: manualWeather('mild'), occasion: 'casual', history: hist }, { count: 1 })[0];
+    hist.push({ id: 's' + d, date, status: 'worn', ids: o.ids });
+    date = addDays(date, 1);
+  }
+  const n = (id) => hist.filter((h) => h.ids.includes(id)).length;
+  check(`Étoiles : 5 ★ > 3 ★ > 1 ★ en ports (${n('t5')} / ${n('t3')} / ${n('t1')})`, n('t5') > n('t3') && n('t3') > n('t1'), `${n('t5')} / ${n('t3')} / ${n('t1')}`);
+  const gap = EN.freqGapMap(hist, date, pool, 'automne');
+  check('Étoiles : les écarts à la part visée s’équilibrent', typeof gap.t5 === 'number' && Math.abs(gap.t1 + gap.t3 + gap.t5) < 1e-6, JSON.stringify(gap));
+  const over = EN.starPull(mkTee('x', 3), { freqGap: { x: 3 } });
+  const under = EN.starPull(mkTee('x', 3), { freqGap: { x: -3 } });
+  check('Étoiles : trop portée → freinée, pas assez → petit coup de pouce', over < -0.5 && under > 0 && under < 0.2, `${over} / ${under}`);
+}
+
+// Occasions : chaque occasion a son caractère
+{
+  const EN = await import(new URL('js/core/engine.js', here));
+  const by = (id) => items.find((i) => i.id === 'demo-' + id);
+  check('Occasions : sweat pour les cours, pas au bureau', EN.occAffinity(by('sweat'), 'school') > 0.3 && EN.occAffinity(by('sweat'), 'work') < 0);
+  check('Occasions : chemise au bureau, pas pour les cours', EN.occAffinity(by('oxford'), 'work') > 0.3 && EN.occAffinity(by('oxford'), 'school') < 0);
+  check('Occasions : derbies en réunion, pas le week-end', EN.occAffinity(by('derbies'), 'meeting') > 0.5 && EN.occAffinity(by('derbies'), 'casual') < 0);
+  check('Occasions : hoodie jamais en rendez-vous', EN.occAffinity(by('hoodie'), 'date') < -0.5);
+  const pick = (occasion, w = 'cool', prefs = {}) => recommend({ ...base, prefs, weather: manualWeather(w), occasion }, { count: 1 })[0];
+  const casual = pick('casual'), work = pick('work', 'cool', { answers: { workDress: 'casual' } }), evening = pick('evening'), meeting = pick('meeting');
+  const key = (o) => o.ids.slice().sort().join(',');
+  check('Occasions : Décontracté, Bureau, Soirée et Réunion donnent des tenues différentes', new Set([key(casual), key(work), key(evening), key(meeting)]).size === 4, [casual, work, evening, meeting].map((o) => o.items.map((i) => i.name).join(' + ')).join(' | '));
+  // à étoiles égales, les cours appellent un sweat et des baskets
+  const flat = items.map((i) => ({ ...i, rating: 3 }));
+  const school = recommend({ ...base, items: flat, weather: manualWeather('cool'), occasion: 'school' }, { count: 1 })[0];
+  check('Occasions : pour les cours, sweat ou hoodie et baskets', school.items.some((i) => ['Sweat', 'Hoodie'].includes(i.type)) && school.slots.shoes && !['Derbies', 'Chelsea boots'].includes(school.slots.shoes.type), school.items.map((i) => i.name).join(' + '));
+  const collar = (o) => o.items.some((i) => ['Chemise', 'Polo', 'Pull', 'Pull col roulé', 'Cardigan'].includes(i.type));
+  check('Occasions : au bureau (code décontracté), un col ou un pull fin', collar(work), work.items.map((i) => i.name).join(' + '));
+  check('Occasions : pas de sweat à capuche au bureau', !work.items.some((i) => i.type === 'Hoodie'));
+  const darkShare = (o) => o.items.filter((i) => ['Noir', 'Anthracite', 'Marine', 'Denim', 'Gris foncé', 'Chocolat'].includes(i.colors?.[0]?.name)).length / o.items.length;
+  check('Occasions : la soirée est plus sombre que le décontracté', darkShare(evening) >= darkShare(casual), `${darkShare(evening)} / ${darkShare(casual)}`);
+}
+
 // Comment porter la tenue
 {
   const mk = (category, type, name, c = 'Blanc') => ({ id: name, category, type, name, colors: [{ name: c }] });

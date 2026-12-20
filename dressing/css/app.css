@@ -331,7 +331,7 @@ a { color: var(--accent); text-decoration: none; }
 
 .outfit-card { padding: 14px 14px 16px; border-radius: var(--r-xl); }
 .outfit-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 8px; }
-.outfit-top h2 { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 0; letter-spacing: 0; }
+.outfit-top h2 { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 0; letter-spacing: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .outfit-title { font-size: 26px; line-height: 1.12; font-weight: 700; letter-spacing: -0.025em; margin: 14px 4px 6px; text-wrap: balance; }
 .outfit-why { margin: 0 4px 12px; color: var(--ink-2); font-size: 16px; line-height: 1.42; }
 .outfit-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 14px 4px 6px; }
@@ -355,9 +355,8 @@ a { color: var(--accent); text-decoration: none; }
 .outfit-actions { display: grid; grid-template-columns: auto auto 1fr; gap: 10px; align-items: center; margin-top: 4px; }
 .outfit-actions .btn.primary { min-height: 52px; }
 .outfit-actions-top { margin: 12px 0 16px; }
-.outfit-top-right { display: inline-flex; align-items: center; gap: 8px; }
-.shuffle-top { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.shuffle-top svg { width: 15px; height: 15px; }
+.shuffle-top { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap; height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.shuffle-top svg { width: 16px; height: 16px; }
 .shuffle-top:active { opacity: 0.6; }
 .worn-banner { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--good-soft); color: var(--good); font-weight: 600; font-size: 15px; }
 .worn-banner svg { width: 22px; height: 22px; }
@@ -410,6 +409,17 @@ a { color: var(--accent); text-decoration: none; }
 .item-tile.photo .art img { object-fit: cover; }
 .item-tile .badge { position: absolute; left: 8px; top: 8px; }
 .item-tile .fav { position: absolute; right: 9px; top: 9px; width: 18px; height: 18px; color: #ff375f; }
+/* Note en étoiles : sur chaque vignette et en haut de la fiche */
+.rate-pill { position: absolute; right: 8px; top: 8px; display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 8px 0 6px; border-radius: 999px; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: #f08c00; background: color-mix(in srgb, var(--card) 86%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
+.rate-pill svg { width: 12px; height: 12px; }
+.rate-pill.top { background: #ff9f0a; color: #fff; }
+.rate-card { margin: 14px 0 0; padding: 12px 14px 12px; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); }
+.rate-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 2px; }
+.rate-label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.rate-word { font-size: 15px; font-weight: 700; color: #f08c00; }
+.rate-card .stars { justify-content: space-between; max-width: 300px; margin: 0 -5px; }
+.rate-card .stars button { width: 46px; height: 46px; }
+.rate-card .stars svg { width: 34px; height: 34px; }
 .item-meta { padding: 0 4px; }
 .item-meta .name { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item-meta .sub { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
@@ -937,7 +947,7 @@ ol.steps b { color: var(--ink); font-weight: 600; }
 /* Le verre : arête claire, translucide ; flou seulement sur ce qui flotte au-dessus du contenu. */
 :root[data-theme='liquid-glass'] .card,
 :root[data-theme='liquid-glass'] .group,
-:root[data-theme='liquid-glass'] .stat { border: 0.5px solid var(--glass-line); }
+:root[data-theme='liquid-glass'] .stat, :root[data-theme='liquid-glass'] .rate-card { border: 0.5px solid var(--glass-line); }
 :root[data-theme='liquid-glass'] .chip { box-shadow: var(--lg-rim), 0 1px 3px rgba(30, 40, 80, 0.06); }
 :root[data-theme='liquid-glass'] .chip.on { box-shadow: none; }
 :root[data-theme='liquid-glass'] .btn:not(.primary):not(.accent):not(.ghost):not(.danger-fill),

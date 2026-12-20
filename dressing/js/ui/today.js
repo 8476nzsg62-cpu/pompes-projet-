@@ -319,17 +319,15 @@ export function WearTips({ tips, title = 'Comment la porter' }) {
   </div>`;
 }
 
-// « Autre tenue » est en haut de la carte et « Je la porte » juste sous le titre : plus besoin de descendre.
+// « Autre tenue » est en haut de la carte, bien visible dès l'ouverture : plus besoin de descendre.
+// (L'occasion se lit déjà sur les bulles juste au-dessus.)
 function OutfitCard({ main, ctx, rating, worn, liked, onPiece, onWear, onUnwear, onLike, onAnother, onDislike }) {
   const title = main.title || localTitle(main, ctx);
   const cons = consFor(rating, main);
   return html`<article class="card outfit-card">
     <div class="outfit-top">
       <h2>${worn ? 'Ta tenue du jour · portée' : ctx.weather?.forTomorrow ? 'Ta tenue de demain' : 'Ta tenue du jour'}</h2>
-      <span class="outfit-top-right">
-        <span class="tag">${OCC[ctx.occasion]?.label || ''}</span>
-        ${worn ? null : html`<button class="shuffle-top" onClick=${onAnother} aria-label="Autre tenue"><${Icon} name="shuffle" />Autre tenue</button>`}
-      </span>
+      ${worn ? html`<span class="tag">${OCC[ctx.occasion]?.label || ''}</span>` : html`<button class="shuffle-top" onClick=${onAnother}><${Icon} name="shuffle" />Autre tenue</button>`}
     </div>
     <${OutfitBoard} outfit=${main} onPiece=${onPiece} />
     ${worn ? null : html`<p class="caption center" style="margin:8px 0 0"><${Icon} name="shuffle" style="width:13px;height:13px;vertical-align:-2px" /> Touche une pièce pour l'échanger</p>`}
@@ -364,7 +362,6 @@ function OutfitCard({ main, ctx, rating, worn, liked, onPiece, onWear, onUnwear,
     ${worn
       ? null
       : html`<div class="row" style="margin-top:4px;justify-content:center">
-          <button class="btn ghost small" onClick=${onAnother}><${Icon} name="shuffle" />Autre tenue</button>
           <button class="btn ghost small" onClick=${onDislike}><${Icon} name="xmark" />Pas pour moi</button>
         </div>`}
   </article>`;

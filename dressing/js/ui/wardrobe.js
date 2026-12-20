@@ -6,7 +6,7 @@ import { useTodayContext } from './today.js';
 import { CATEGORIES, CAT, TYPES, typesOf, typeInfo, PATTERNS, MATERIALS, SEASONS, OCCASIONS, OCC, STYLES, FITS, materialWarmthDelta, suggestOccasions } from '../core/taxonomy.js';
 import { wearCountMap, lastWornMap, outfitsWithItem, isMidOuter, canLayerUnder } from '../core/engine.js';
 import { colorInfo, colorsLabel } from '../core/colors.js';
-import { agoLabel, normalize, capitalize, formatPrice } from '../core/util.js';
+import { agoLabel, normalize, capitalize, formatPrice, addDays, dayKey } from '../core/util.js';
 import * as store from '../core/store.js';
 import { rotateBlob, studioBlob, processPhoto } from '../core/image.js';
 import { isoBlobs, isoSpecFor, isoOutdated, ISO_VERSION } from '../core/iso.js';
@@ -14,10 +14,21 @@ import { refMeshUpdate } from '../core/refs.js';
 import { hemLong, lowShoe } from '../core/hem.js';
 import { OnYouCard } from './morpho.js';
 
+/** Ce que changent les étoiles d'une pièce sur la fréquence à laquelle elle t'est proposée. */
+export const STAR_WORD = { 1: 'Bof', 2: 'Moyen', 3: 'Bien', 4: 'J’adore', 5: 'Coup de cœur' };
+export const STAR_FREQ = {
+  1: 'Je te la proposerai rarement : nettement moins qu’une pièce à 3 étoiles.',
+  2: 'Je te la proposerai un peu moins souvent.',
+  3: 'Fréquence normale. Plus d’étoiles : je te la proposerai plus souvent ; moins : plus rarement.',
+  4: 'Je te la proposerai un peu plus souvent.',
+  5: 'Coup de cœur : je te la proposerai bien plus souvent, avec moins de repos entre deux sorties.',
+};
+
 const SORTS = [
   { value: 'recent', label: 'Récentes' },
   { value: 'worn', label: 'Plus portées' },
   { value: 'forgotten', label: 'Oubliées' },
+  { value: 'stars', label: 'Étoiles', icon: 'starFill' },
   { value: 'color', label: 'Par couleur' },
 ];
 
@@ -36,6 +47,7 @@ export function Wardrobe() {
   if (sort === 'worn') list = [...list].sort((a, b) => (wear[b.id] || 0) - (wear[a.id] || 0));
   if (sort === 'forgotten') list = [...list].sort((a, b) => (last[a.id] || '0').localeCompare(last[b.id] || '0'));
   if (sort === 'color') list = [...list].sort((a, b) => hueKey(a) - hueKey(b));
+  if (sort === 'stars') list = [...list].sort((a, b) => (b.rating || 3) - (a.rating || 3) || (wear[b.id] || 0) - (wear[a.id] || 0));
   const laundry = st.items.filter((i) => i.status === 'laundry').length;
   const archived = st.items.filter((i) => i.status === 'archived').length;
   const hasDemo = st.items.some((i) => i.demo);
@@ -89,7 +101,7 @@ function ItemCard({ item, index, count }) {
     <div class=${'item-tile' + (isPhoto(item) ? ' photo' : '')}>
       <${ItemArt} item=${item} />
       ${item.status === 'laundry' ? html`<span class="badge tag warn"><${Icon} name="washer" />Lavage</span>` : null}
-      ${(item.rating || 0) >= 5 ? html`<${Icon} name="heartFill" class="fav" />` : null}
+      <span class=${'rate-pill' + ((item.rating || 3) >= 5 ? ' top' : '')} aria-label=${`${item.rating || 3} étoiles sur 5`}><${Icon} name="starFill" />${item.rating || 3}</span>
     </div>
     <div class="item-meta">
       <div class="name">${item.name || item.type || 'Sans nom'}</div>
@@ -297,6 +309,15 @@ export function ItemSheet({ id, closing, itemId }) {
   if (!it) return html`<${Sheet} id=${id} closing=${closing} title="Pièce"><p class="muted center">Cette pièce n'existe plus.</p><//>`;
   const n = wear[it.id] || 0;
   const cpw = it.price ? it.price / Math.max(1, n) : null;
+  const stars = Math.min(5, Math.max(1, Math.round(it.rating || 3)));
+  const since = addDays(dayKey(), -30);
+  const n30 = st.outfits.filter((o) => o.status === 'worn' && o.date >= since && (o.ids || []).includes(it.id)).length;
+  const rate = async (v) => {
+    const cur = store.getState().items.find((i) => i.id === it.id) || it;
+    if (v === (cur.rating || 3)) return;
+    await store.saveItem({ ...cur, rating: v });
+    store.toast(`${v} étoile${v > 1 ? 's' : ''} · ${STAR_WORD[v]}`, { icon: 'starFill' });
+  };
   const laundry = it.status === 'laundry';
   const del = async () => {
     if (await askConfirm({ title: 'Supprimer cette pièce ?', message: `« ${it.name} » sera retirée de ton dressing.`, confirm: 'Supprimer', destructive: true })) {
@@ -316,10 +337,15 @@ export function ItemSheet({ id, closing, itemId }) {
     <${Relief} item=${it} mode=${mode} onMode=${setMode} />
     <h2 class="item-title">${it.name || it.type}</h2>
     <p class="muted" style="margin:4px 0 0">${[it.brand, it.type, colorsLabel(it.colors)].filter(Boolean).join(' · ')}</p>
+    <div class="rate-card">
+      <div class="rate-head"><span class="rate-label">Ta note</span><span class="rate-word">${STAR_WORD[stars]}</span></div>
+      <${Stars} value=${stars} onChange=${rate} />
+      <p class="footnote" style="margin:6px 0 0">${STAR_FREQ[stars]}</p>
+    </div>
     <div class="stats">
       <div class="stat"><b>${n}</b><span>${n > 1 ? 'fois portée' : 'fois portée'}</span></div>
       <div class="stat"><b style="font-size:17px;line-height:1.6">${last[it.id] ? capitalize(agoLabel(last[it.id])) : 'Jamais'}</b><span>Dernière sortie</span></div>
-      <div class="stat">${cpw != null ? html`<b>${formatPrice(cpw < 10 ? cpw : Math.round(cpw))}</b><span>Coût par port</span>` : html`<b style="font-size:15px;line-height:1.75;letter-spacing:1px;color:#ff9f0a">${'★'.repeat(it.rating || 3)}<span style="color:var(--ink-3)">${'★'.repeat(5 - (it.rating || 3))}</span></b><span>Coup de cœur</span>`}</div>
+      <div class="stat">${cpw != null ? html`<b>${formatPrice(cpw < 10 ? cpw : Math.round(cpw))}</b><span>Coût par port</span>` : html`<b>${n30}</b><span>Ces 30 jours</span>`}</div>
     </div>
 
     <button class="voice-cta" onClick=${() => openSheet('quiz', { itemId: it.id })}>
@@ -419,6 +445,8 @@ export function ItemForm({ value: it, onChange }) {
   };
   return html`<div class="form-stack">
     <${Field} label="Nom"><input class="input" value=${it.name} placeholder="Ex. : Chemise oxford bleu ciel" onInput=${(e) => set({ name: e.currentTarget.value })} /><//>
+    <${Field} label="Ta note"><${Stars} value=${it.rating || 3} onChange=${(v) => set({ rating: v })} />
+      <p class="footnote" style="margin:8px 2px 0">${STAR_FREQ[it.rating || 3] || STAR_FREQ[3]}</p><//>
     <${Field} label="Catégorie"><${Chips} options=${CATEGORIES.map((c) => ({ value: c.id, label: c.one }))} value=${it.category} onChange=${(v) => set({ category: v, type: typesOf(v).includes(it.type) ? it.type : '' })} /><//>
     <${Field} label="Type"><${Chips} options=${[...types, ...(it.type && !types.includes(it.type) ? [it.type] : [])]} value=${it.type} onChange=${setType} /><//>
     <${Field} label="Couleurs (jusqu'à 3, la principale d'abord)"><${Swatches} value=${it.colors} onChange=${(v) => set({ colors: v })} /><//>
@@ -433,7 +461,6 @@ export function ItemForm({ value: it, onChange }) {
         : 'Proposées automatiquement selon le type et l’élégance. Touche une bulle pour ajuster.'}</p><//>
     <${Field} label="Styles"><${Chips} multi options=${STYLES} value=${it.styles} onChange=${(v) => set({ styles: v.slice(-3) })} /><//>
     <${Field} label="Coupe"><${Chips} options=${FITS} value=${it.fit} onChange=${(v) => set({ fit: v })} /><//>
-    <${Field} label="Coup de cœur"><${Stars} value=${it.rating} onChange=${(v) => set({ rating: v })} /><//>
     <div class="group">
       <div class="cell no-icon"><span class="label">Résiste à la pluie</span><${Switch} checked=${it.rainOk} onChange=${(v) => set({ rainOk: v })} label="Résiste à la pluie" /></div>
       ${isMidOuter(it) ? html`<div class="cell no-icon"><span class="label">Se met sous un manteau</span><${Switch} checked=${canLayerUnder(it)} onChange=${(v) => set({ underOk: v })} label="Se met sous un manteau" /></div>` : null}

@@ -17,8 +17,18 @@ tes goûts. Elle apprend de chacun de tes choix.
   (jour de semaine, ton agenda, ou ce que tu dis dans « Ma journée », à l'écrit ou à la voix).
   « Cours » se reconnaît à des mots comme cours, fac, lycée, école, amphi, TD, TP, partiel ou
   examen (un « cours de yoga » reste du sport) : une tenue pratique mais soignée, pour la journée.
-- Touche une pièce pour l'échanger ; « Autre tenue », « J'aime » et « Je la porte » sont juste
-  sous le titre de la tenue (pas besoin de descendre), « Pas pour moi » en bas de la carte.
+- **Chaque occasion a son caractère**, au-delà du niveau d'élégance :
+  - *Décontracté* : week-end et détente (sweat, t-shirt, jean, baskets, veste en jean ou en cuir).
+  - *Cours* : pratique et confortable toute la journée (sweat ou pull, jean, baskets, veste de
+    pluie ou manteau ; ni chemise fragile ni chaussures de ville).
+  - *Bureau* : casual chic, même avec un code décontracté (chemise, polo, pull fin, surchemise,
+    pantalon ou jean net ; ni hoodie, ni sportswear, ni délavé).
+  - *Rendez-vous* : tes plus belles pièces, nettes, aux couleurs profondes.
+  - *Soirée* : sombre et affûtée (veste en cuir, jean foncé, col roulé, chaussures de ville).
+  - *Réunion importante* et *Cérémonie* : chemise, pantalon habillé, chaussures de ville.
+- Touche une pièce pour l'échanger. « Autre tenue » est en haut de la carte, visible dès
+  l'ouverture. « J'aime » et « Je la porte » sont sous le titre de la tenue, « Pas pour moi »
+  en bas de la carte.
 - Chaque réaction entraîne le moteur : pièces aimées, associations aimées ou rejetées,
   couleurs et styles, ce que tu as porté récemment (pour varier).
 - **Chaleur respectée pièce par pièce** : la chaleur que tu notes sur chaque fiche compte
@@ -47,6 +57,13 @@ tes goûts. Elle apprend de chacun de tes choix.
 - **Une même veste 2 fois par semaine au plus** : sur les 7 derniers jours, une veste, un
   blouson ou un manteau déjà porté deux fois laisse sa place à une autre. S'il n'y en a pas
   d'autre qui convienne (météo, occasion), l'app la reprend et te le dit.
+- **Tes étoiles règlent la fréquence** : chaque pièce a une note de 1 à 5 étoiles (sur sa
+  vignette, en haut de sa fiche, et triable dans le dressing).
+  - Une pièce à 5 étoiles revient à peu près deux fois plus souvent qu'une pièce à 3 étoiles,
+    avec moins de repos entre deux sorties.
+  - Une pièce à 1 étoile sort nettement moins.
+  - Sur 30 jours, chaque pièce est ramenée vers sa juste part, parmi celles qui vont avec
+    l'occasion : une pièce trop portée laisse sa place, pour plus de variété.
 - **Veste ou manteau d'office** : quand le ressenti est à 15° ou moins, la tenue proposée a
   toujours une veste ou un manteau (si tu en as une de disponible). Le seuil se règle dans
   Profil › Profil et goûts (10°, 12°, 15° ou 18°). Si tu l'enlèves à la main, la note le
@@ -74,8 +91,9 @@ tes goûts. Elle apprend de chacun de tes choix.
 - Photo → détourage automatique du fond, recadrage, retouche douce, couleurs détectées.
 - Astuce iPhone : le détourage de l'app Photos (appui long sur le vêtement › Partager ›
   enregistrer) est parfait, et il est conservé tel quel.
-- Fiche complète : type, couleurs, matière, chaleur, élégance, saisons, occasions, styles,
-  coupe, marque, taille, prix (coût par port calculé), notes, entretien.
+- Fiche complète : ta note en étoiles (tout en haut, modifiable d'un toucher), type,
+  couleurs, matière, chaleur, élégance, saisons, occasions, styles, coupe, marque, taille,
+  prix (coût par port calculé), notes, entretien.
 - **Sans photo, depuis une référence** : écris ou dicte « New Balance 2002R grise, Nike
   Killshot 2 blanche avec le logo bleu marine, derbies noires en cuir » et les fiches se
   créent d'un coup (« 2 t-shirts blancs Uniqlo et 1 t-shirt blanc Jules » crée trois
@@ -151,7 +169,7 @@ tes goûts. Elle apprend de chacun de tes choix.
   rentré ou non, revers du jean, accessoires, baskets claires sous la pluie. Puis sur tes
   pièces : la chaleur réelle de chacune et ce que tu en penses. Chaque réponse change
   aussitôt les tenues (un frileux a des tenues plus chaudes, un bureau décontracté donne
-  des tenues de bureau décontractées…). « Mes réponses » permet de tout modifier.
+  du casual chic…). « Mes réponses » permet de tout modifier.
 - **Historique** : un calendrier de tes tenues, mois par mois. Touche un jour pour revoir
   la tenue, la modifier, ou noter après coup ce que tu portais (en respectant la règle
   « pas deux jours de suite », avec la veille et le lendemain).
