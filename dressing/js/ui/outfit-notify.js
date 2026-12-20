@@ -4,13 +4,13 @@
 import * as store from '../core/store.js';
 import { recommend } from '../core/engine.js';
 import { dayKey, addDays } from '../core/util.js';
-import { uploadOutfitImage, supportsImages, supportsWidget, supportsBoard, uploadBoard, NotifierOutdated } from '../core/notify.js';
+import { uploadOutfitImage, supportsImages, supportsWidget, supportsBoard, supportsLock, uploadBoard, NotifierOutdated } from '../core/notify.js';
 import { widgetBoard } from '../core/widget.js';
 import { computeProfile } from '../core/profile.js';
 import { missingPodium } from '../core/podium.js';
 import { seasonOf } from '../core/util.js';
 import { rateRecord } from './rating.js';
-import { renderOutfitImage, canvasToJpeg } from './outfit-art.js';
+import { renderOutfitImage, renderLockImage, canvasToJpeg, canvasToPng } from './outfit-art.js';
 import { toRecord, localTitle, hydrate } from './outfit.js';
 import { autoOccasion } from './today.js';
 import { rateOutfit } from '../core/rating.js';
@@ -103,6 +103,8 @@ async function push(n, date, o, octx, weather, { worn = false } = {}) {
     // image carrée, sans en-tête, pour le widget de l'écran d'accueil
     const sq = await renderOutfitImage(o, { width: 720, height: 720, header: false, bg: ['#ffffff', '#f2f2f5'] });
     await uploadOutfitImage(n, date, await canvasToJpeg(sq, 0.88), '', { kind: 'w' });
+    // silhouette blanche sur fond transparent, pour l'écran verrouillé (affiché sans couleur)
+    if (supportsLock(n)) await uploadOutfitImage(n, date, await canvasToPng(await renderLockImage(o)), '', { kind: 'l' });
   }
   return title;
 }
@@ -207,7 +209,7 @@ export async function syncOutfitImages({ ctx, main, worn, weather, force = false
     await uploadOutfitImage(n, 'fallback', await fallbackImage(), '');
     writeSig('fallback', 'v1');
   }
-  const w2 = supportsWidget(n) ? 'w2' : '';
+  const w2 = supportsWidget(n) ? (supportsLock(n) ? 'w3' : 'w2') : '';
   const sigOf = (o, w, extra = '') => [o.ids.join(','), o.title || '', w ? Math.round(w.temp ?? w.max ?? 0) : '', w?.label || '', w2, extra].join('|');
   // Aujourd'hui (inutile le soir : la notification du jour est passée)
   if (!weather?.forTomorrow) {

@@ -440,6 +440,13 @@ check('Notifications : chiffrement conforme à la RFC 8291', W.b64url(out) === '
   check('Widgets : tableau de bord trop lourd refusé', (await req('/board', { method: 'POST', body: JSON.stringify({ v: 1, x: 'a'.repeat(20000) }), headers: { 'x-owner-key': key } })).status === 413);
   check('Widgets : tableau de bord enregistré', (await req('/board', { method: 'POST', body: JSON.stringify(boardBody), headers: { 'x-owner-key': key } })).status === 200);
   const nb = (await (await req('/next.json?k=' + key)).json()).board;
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10]);
+  check('Widgets : silhouette refusée si ce n’est pas un PNG', (await req('/outfit-image?date=' + today + '&kind=l', { method: 'POST', body: jpeg, headers: { 'x-owner-key': key } })).status === 415);
+  check('Widgets : silhouette de l’écran verrouillé enregistrée', (await req('/outfit-image?date=' + today + '&kind=l', { method: 'POST', body: png, headers: { 'x-owner-key': key } })).status === 200);
+  check('Widgets : le service annonce la silhouette', (await (await req('/status', { headers: { 'x-owner-key': key } })).json()).features.includes('lock'));
+  const lk = await req('/lock.png?k=' + key + '&date=' + today);
+  check('Widgets : silhouette servie en PNG, protégée par la clé', lk.status === 200 && lk.headers.get('content-type') === 'image/png' && (await req('/lock.png?k=mauvaise&date=' + today)).status === 403);
+  check('Widgets : /next.json indique la silhouette du jour montré', (await (await req('/next.json?k=' + key)).json()).lock !== undefined);
   check('Widgets : /next.json porte le tableau de bord, nettoyé', nb && nb.days[today]?.n === 8.5 && !('evil' in nb.days[today]) && !nb.days['pas-une-date'] && nb.stats.pieces === 20 && !('poids' in nb.stats) && !('mesures' in nb) && nb.sleep.length === 1 && nb.buy[0].note === 9.5, JSON.stringify(nb));
 }
 
@@ -472,8 +479,8 @@ check('Notifications : chiffrement conforme à la RFC 8291', W.b64url(out) === '
   check('Widgets : 5 widgets, mots uniques', WG.WIDGETS.length === 5 && new Set(WG.WIDGETS.map((w) => w.word)).size === 5);
 
   // Mini Scriptable pour exécuter le script dans chaque taille, pour chaque widget
-  const runScript = async ({ family, param, json, now = new Date(2026, 11, 19, 10) }) => {
-    const calls = { set: 0, url: '', texts: [] };
+  const runScript = async ({ family, param, json, now = new Date(2026, 11, 19, 10), inApp = false, query = null }) => {
+    const calls = { set: 0, url: '', texts: [], html: '', presented: 0, images: 0 };
     class Color { constructor(h, a) { this.h = h; this.a = a; } static dynamic(l, d) { return l; } static white() { return new Color('#fff'); } }
     const F = (s) => ({ s });
     const Font = { systemFont: F, mediumSystemFont: F, semiboldSystemFont: F, boldSystemFont: F, boldRoundedSystemFont: F, semiboldRoundedSystemFont: F };
@@ -481,22 +488,24 @@ check('Notifications : chiffrement conforme à la RFC 8291', W.b64url(out) === '
     class Stack {
       addStack() { return new Stack(); } addSpacer(n) { if (n != null && !(n >= 0)) throw new Error('espace invalide'); }
       addText(t) { if (typeof t !== 'string' || /undefined|NaN|null/.test(t)) throw new Error('texte invalide : ' + t); calls.texts.push(t); return { rightAlignText() {}, centerAlignText() {} }; }
-      addImage() { return {}; } layoutVertically() {} layoutHorizontally() {} centerAlignContent() {} topAlignContent() {} bottomAlignContent() {} setPadding() {}
+      addImage() { calls.images++; return {}; } layoutVertically() {} layoutHorizontally() {} centerAlignContent() {} topAlignContent() {} bottomAlignContent() {} setPadding() {}
     }
     class ListWidget extends Stack { set url(u) { calls.url = u; } presentSmall() {} presentMedium() {} presentLarge() {} }
     class SFSymbol { static named() { return { applyFont() {}, image: {} }; } }
-    class Request { async loadJSON() { if (!json) throw new Error('hors ligne'); return json; } async loadImage() { return {}; } }
+    class Request { constructor(u) { this.u = u; } async loadJSON() { if (!json) throw new Error('hors ligne'); return json; } async loadImage() { if (/lock\.png/.test(this.u) && !/k=abc/.test(this.u)) throw new Error('sans clé'); return {}; } async load() { return { toBase64String: () => 'QUJD' }; } }
+    const URLScheme = { forRunningScript: () => 'scriptable:///run/Dressing' };
+    class WebView { async loadHTML(h) { calls.html = h; } async present() { calls.presented++; } }
     const RealDate = Date;
     class FakeDate extends RealDate { constructor(...a) { super(...(a.length ? a : [now.getTime()])); } static now() { return now.getTime(); } }
     const src = WG.widgetScript('https://n.test/next.json?k=abc');
-    const fn = new Function('ListWidget', 'Color', 'Font', 'Size', 'SFSymbol', 'Request', 'config', 'Script', 'args', 'Date', 'return (async () => {' + src + '})()');
-    await fn(ListWidget, Color, Font, Size, SFSymbol, Request, { widgetFamily: family, runsInWidget: true }, { setWidget() { calls.set++; }, complete() {} }, { widgetParameter: param }, FakeDate);
+    const fn = new Function('ListWidget', 'Color', 'Font', 'Size', 'SFSymbol', 'Request', 'config', 'Script', 'args', 'Date', 'URLScheme', 'WebView', 'return (async () => {' + src + '})()');
+    await fn(ListWidget, Color, Font, Size, SFSymbol, Request, inApp ? { runsInWidget: false, runsInApp: true } : { widgetFamily: family, runsInWidget: true }, { setWidget() { calls.set++; }, complete() {} }, { widgetParameter: param, queryParameters: query }, FakeDate, URLScheme, WebView);
     return calls;
   };
   const fams = ['small', 'medium', 'large', 'accessoryRectangular', 'accessoryCircular', 'accessoryInline'];
   const params = [null, 'semaine', 'Chiffres', 'ressortir', 'achat', 'n’importe quoi'];
   const board = { ...b, sleep: [...b.sleep, { name: 'Chino jamais mis', since: day(-40), hex: null, never: true }] };
-  const full = { ok: true, ready: true, when: 'today', title: 'Casual soigné', note: 8, verdict: 'Belle tenue', temp: 8, min: 3, max: 9, sky: 'rain', pieces: ['Pull', 'Jean'], tips: ['Col sorti'], image: '/widget.jpg?date=x', appUrl: 'https://app.test/', board };
+  const full = { ok: true, ready: true, when: 'today', date: day(0), title: 'Casual soigné', note: 8, verdict: 'Belle tenue', temp: 8, min: 3, max: 9, sky: 'rain', wx: 'Pluie', pieces: ['Pull', 'Jean'], tips: ['Col sorti'], image: '/widget.jpg?date=x', lock: '/lock.png?date=x', appUrl: 'https://app.test/', board };
   const empty = { ...full, board: { v: 1, date: day(0), days: {}, stats: { pieces: 0, worn: 0, use: 0, streak: 0, cpw: null, likes: 0 }, fav: [], sleep: [], buy: [] } };
   let fails = [];
   for (const json of [full, empty, { ...full, board: null, ready: false }, null])
@@ -511,7 +520,19 @@ check('Notifications : chiffrement conforme à la RFC 8291', W.b64url(out) === '
       }
   check('Widgets : chaque widget s’affiche dans chaque taille (plein, vide, sans données, hors ligne)', !fails.length, fails.slice(0, 5).join(' | '));
   const u = async (param) => (await runScript({ family: 'small', param, json: full })).url;
-  check('Widgets : le mot choisit le widget et ce qu’il ouvre', (await u('')) === 'https://app.test/' && (await u('Semaine')) === 'https://app.test/#profile' && (await u('ressortir')) === 'https://app.test/#wardrobe' && (await u('achat')) === 'https://app.test/#shop' && (await u('chiffres')) === 'https://app.test/#profile');
+  check('Widgets : le toucher rouvre le script sur la bonne partie (pas Safari)', (await u('')) === 'scriptable:///run/Dressing?vue=tenue' && (await u('Semaine')) === 'scriptable:///run/Dressing?vue=semaine' && (await u('ressortir')) === 'scriptable:///run/Dressing?vue=ressortir' && (await u('achat')) === 'scriptable:///run/Dressing?vue=achat' && (await u('chiffres')) === 'scriptable:///run/Dressing?vue=chiffres');
+  const lockR = await runScript({ family: 'accessoryRectangular', param: null, json: full });
+  const lockC = await runScript({ family: 'accessoryCircular', param: null, json: full });
+  check('Widgets : écran verrouillé avec la silhouette de la tenue', lockR.images === 1 && lockC.images === 1 && lockR.texts.includes('Casual soigné'), JSON.stringify(lockR));
+  const noLock = await runScript({ family: 'accessoryRectangular', param: null, json: { ...full, lock: null } });
+  check('Widgets : écran verrouillé sans silhouette = texte seul, comme avant', noLock.images === 0 && noLock.texts.includes('Casual soigné'));
+  const page = await runScript({ inApp: true, query: { vue: 'semaine' }, json: full });
+  check('Widgets : touché, il montre la tenue en grand avec image, pièces, conseils et le reste', page.presented === 1 && page.set === 0 && /<h1>Casual soigné<\/h1>/.test(page.html) && /data:image\/jpeg;base64,QUJD/.test(page.html) && /Col sorti/.test(page.html) && ['semaine', 'chiffres', 'ressortir', 'achat'].every((id) => page.html.includes('id="' + id + '"')) && /scrollIntoView/.test(page.html) && !/undefined|NaN/.test(page.html), page.html.slice(0, 300));
+  const pageOff = await runScript({ inApp: true, json: null });
+  const pageEmpty = await runScript({ inApp: true, json: { ...full, ready: false, board: null } });
+  check('Widgets : la page tient sans connexion et sans tenue', /Pas de connexion/.test(pageOff.html) && /Ouvre Dressing pour préparer/.test(pageEmpty.html) && !/id="semaine"/.test(pageEmpty.html));
+  const xss = await runScript({ inApp: true, json: { ...full, title: '<img src=x onerror=alert(1)>' } });
+  check('Widgets : la page échappe les textes', !xss.html.includes('<img src=x') && xss.html.includes('&lt;img src=x'));
   const wk = (await runScript({ family: 'medium', param: 'semaine', json: full })).texts.join(' | ');
   check('Widgets : la semaine compte les tenues et la série', /Série 2 j/.test(wk) && /2 tenues cette semaine · moyenne 8,3\/10/.test(wk), wk);
   const rs = (await runScript({ family: 'large', param: 'ressortir', json: full })).texts.join(' | ');

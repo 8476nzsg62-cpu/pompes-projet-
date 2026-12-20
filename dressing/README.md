@@ -269,8 +269,12 @@ widget.
 | `ressortir` | À ressortir | Les pièces de saison au placard depuis au moins 2 semaines, la plus oubliée d'abord, avec leur couleur. |
 | `achat` | Prochain achat | Le podium des 3 pièces qui manquent le plus, avec leur note de priorité sur 10 et le nombre de pièces avec lesquelles elles iraient. |
 
-Les widgets sont sobres, clairs ou sombres selon ton iPhone, et chacun a sa couleur. Les
-toucher ouvre Dressing au bon endroit. Ils se mettent à jour tout seuls ; leurs données sont
+Les widgets sont sobres, clairs ou sombres selon ton iPhone, et chacun a sa couleur. Sur
+l'écran verrouillé, iOS affiche les widgets sans couleur : la tenue y apparaît en silhouette
+blanche. iOS ne laisse pas un widget ouvrir une web app de l'écran d'accueil (un lien ouvrirait
+Safari, sans tes données) : toucher un widget ouvre donc, dans Scriptable, une page avec ta
+tenue en grand et en couleur, ses pièces, les conseils, ta semaine, tes chiffres, les pièces à
+ressortir et tes prochains achats, à l'endroit du widget touché. Ils se mettent à jour tout seuls ; leurs données sont
 préparées quand tu ouvres Dressing (sans photo ni mesure). Tu avais déjà le widget de la
 prochaine tenue ? Recopie le script une fois et remplace l'ancien dans Scriptable. Garde le
 script pour toi : il contient ta clé.

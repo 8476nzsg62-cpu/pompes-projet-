@@ -73,18 +73,19 @@ export function widgetScript(nextUrl) {
 // Garde ce script pour toi : il contient ta clé personnelle.
 const NEXT = ${JSON.stringify(nextUrl)};
 
-await (${scriptMain.toString()})(NEXT, typeof args !== "undefined" ? args.widgetParameter : null);
+await (${scriptMain.toString()})(NEXT, typeof args !== "undefined" ? args.widgetParameter : null, typeof args !== "undefined" ? args.queryParameters : null);
 `;
 }
 
 // Le script lui-même : il tourne sur l'iPhone, dans Scriptable (jamais dans l'app).
-/* global ListWidget, Color, Font, Size, SFSymbol, Request, config, Script */
-async function scriptMain(NEXT, PARAM) {
+// Dans un widget, il le dessine ; touché (ou lancé dans Scriptable), il montre la tenue en grand.
+/* global ListWidget, Color, Font, Size, SFSymbol, Request, config, Script, URLScheme, WebView */
+async function scriptMain(NEXT, PARAM, QUERY) {
   const BASE = NEXT.split('/next.json')[0];
   const KEY = (NEXT.split('k=')[1] || '').split('&')[0];
 
   // Quel widget ? (le mot écrit dans « Parameter »)
-  const word = String(PARAM || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const word = String(PARAM || (QUERY && QUERY.vue) || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const KIND = /^(semaine|week)/.test(word) ? 'semaine' : /^(chiffre|stat|dressing)/.test(word) ? 'chiffres' : /^(ressort|oubli|placard)/.test(word) ? 'ressortir' : /^(achat|achet|shop|podium)/.test(word) ? 'achat' : 'tenue';
 
   // Couleurs : sobres, claires ou sombres selon l'iPhone
@@ -253,9 +254,19 @@ async function scriptMain(NEXT, PARAM) {
   const fam = config.widgetFamily || 'medium';
   const lock = fam.indexOf('accessory') === 0;
   const w = new ListWidget();
+  // Toucher le widget rouvre ce script dans Scriptable, qui montre la tenue en grand. (iOS ne
+  // laisse pas un widget ouvrir une app web de l'écran d'accueil : un lien ouvrirait Safari, sans
+  // tes données.)
+  let run = '';
+  try {
+    run = typeof URLScheme !== 'undefined' ? URLScheme.forRunningScript() : '';
+  } catch (e) {
+    run = '';
+  }
   const app = d && d.appUrl ? String(d.appUrl).split('#')[0] : '';
   const HASH = { tenue: '', semaine: '#profile', chiffres: '#profile', ressortir: '#wardrobe', achat: '#shop' };
-  if (app) w.url = app + HASH[KIND];
+  if (run) w.url = run + (run.indexOf('?') >= 0 ? '&' : '?') + 'vue=' + KIND;
+  else if (app) w.url = app + HASH[KIND];
   w.refreshAfterDate = new Date(Date.now() + 30 * 60 * 1000);
   if (!lock) {
     w.backgroundColor = BG;
@@ -270,8 +281,33 @@ async function scriptMain(NEXT, PARAM) {
       text(w, ready ? (d.when === 'today' ? 'Aujourd’hui' : 'Demain') + ' · ' + d.title + (d.note != null ? ' · ' + fmt(d.note) : '') : 'Ouvre Dressing', Font.systemFont(12), WHITE);
       return;
     }
-    if (fam === 'accessoryCircular') return lockCircle(w, ready && d.note != null ? fmt(d.note) : '–', d && d.when === 'today' ? 'auj.' : 'dem.');
-    if (fam === 'accessoryRectangular') return lockLines(w, when + (ready && d.note != null ? '  ' + fmt(d.note) + '/10' : ''), ready ? d.title : 'Ouvre Dressing pour préparer ta tenue', ready ? (d.pieces || []).slice(0, 3).join(' · ') : '');
+    // sur l'écran verrouillé, l'iPhone affiche les widgets sans couleur : la tenue y est une
+    // silhouette blanche (préparée par l'app)
+    const sil = lock && ready ? await getImage(d.lock) : null;
+    if (fam === 'accessoryCircular') {
+      if (!sil) return lockCircle(w, ready && d.note != null ? fmt(d.note) : '–', d && d.when === 'today' ? 'auj.' : 'dem.');
+      w.addAccessoryWidgetBackground = true;
+      const c = w.addStack();
+      c.layoutVertically();
+      c.centerAlignContent();
+      const i = c.addImage(sil);
+      i.imageSize = new Size(40, 40);
+      if (d.note != null) text(c, fmt(d.note), round(11), WHITE, 1, 'center');
+      return;
+    }
+    if (fam === 'accessoryRectangular') {
+      if (!sil) return lockLines(w, when + (ready && d.note != null ? '  ' + fmt(d.note) + '/10' : ''), ready ? d.title : 'Ouvre Dressing pour préparer ta tenue', ready ? (d.pieces || []).slice(0, 3).join(' · ') : '');
+      const r = row(w);
+      const i = r.addImage(sil);
+      i.imageSize = new Size(58, 58);
+      r.addSpacer(6);
+      const c = col(r);
+      text(c, when + (d.note != null ? '  ' + fmt(d.note) + '/10' : ''), Font.semiboldSystemFont(11), WHITE, 1);
+      text(c, d.title, Font.boldSystemFont(14), WHITE, 2);
+      if ((d.pieces || []).length) text(c, d.pieces.slice(0, 2).join(' · '), Font.systemFont(11), WHITE, 1);
+      r.addSpacer();
+      return;
+    }
     if (!ready) return message(w, when, 'Ouvre Dressing pour préparer ta prochaine tenue');
     const img = await getImage(d.image);
     if (fam === 'small') {
@@ -696,6 +732,92 @@ async function scriptMain(NEXT, PARAM) {
     });
     w.addSpacer();
     if (fam === 'large') text(w, 'Note sur 10 : à quel point la pièce manque à ton dressing', Font.systemFont(11), INK2, 2);
+  }
+
+  /* ---------- La tenue en grand (quand on touche un widget) ---------- */
+  async function dataUri(path, type) {
+    if (!path) return '';
+    try {
+      const r = new Request(BASE + path + '&k=' + encodeURIComponent(KEY));
+      r.timeoutInterval = 15;
+      const data = await r.load();
+      return 'data:' + type + ';base64,' + data.toBase64String();
+    } catch (e) {
+      return '';
+    }
+  }
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const tone = (n) => (n >= 8 ? 'g' : n >= 6 ? 'b' : n >= 4 ? 'o' : 'r');
+  async function showPage() {
+    const ready = d && d.ready && d.title;
+    let when = !d ? 'Dressing' : d.when === 'today' ? 'Aujourd’hui' : 'Demain';
+    try {
+      if (d && d.date) when += ' · ' + parseKey(d.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    } catch (e) {
+      /* date simple */
+    }
+    const img = ready ? await dataUri(d.image, 'image/jpeg') : '';
+    const parts = [];
+    parts.push('<section id="tenue"><div class="eyebrow">' + esc(when) + '</div>');
+    if (!d) parts.push('<h1>Pas de connexion</h1><p class="sub">Réessaie dans un instant.</p>');
+    else if (!ready) parts.push('<h1>Ouvre Dressing pour préparer ta prochaine tenue</h1>');
+    else {
+      parts.push('<h1>' + esc(d.title) + '</h1><div class="meta">');
+      if (d.note != null) parts.push('<span class="pill ' + tone(d.note) + '">' + fmt(d.note) + '/10</span>');
+      if (d.verdict) parts.push('<span>' + esc(d.verdict) + '</span>');
+      if (d.max != null || d.temp != null) parts.push('<span>· ' + esc(d.wx ? d.wx + ', ' : '') + (d.max != null ? d.max : d.temp) + '°' + (d.min != null ? ' / ' + d.min + '°' : '') + '</span>');
+      parts.push('</div>');
+      if (img) parts.push('<div class="card hero"><img src="' + img + '" alt=""></div>');
+      if ((d.pieces || []).length) parts.push('<h2>Les pièces</h2><ul class="card">' + d.pieces.map((p) => '<li>' + esc(p) + '</li>').join('') + '</ul>');
+      if ((d.tips || []).length) parts.push('<h2>Pour bien la porter</h2><ul class="card">' + d.tips.map((t) => '<li class="row"><span class="tick">✓</span><span class="grow">' + esc(t) + '</span></li>').join('') + '</ul>');
+    }
+    parts.push('</section>');
+    if (B) {
+      const wk = week();
+      parts.push('<section id="semaine"><h2>Ta semaine' + (wk.streak ? ' <span class="right">Série ' + wk.streak + ' j</span>' : '') + '</h2><div class="card"><div class="week">');
+      for (const x of wk.list) parts.push('<div class="day' + (x.today ? ' today' : '') + '">' + x.letter + '<span class="dot ' + (x.note != null ? tone(x.note) : x.worn ? 'w' : x.future ? 'f' : '') + '">' + (x.note != null ? fmt(x.note) : x.worn ? '✓' : '') + '</span></div>');
+      parts.push('</div><p class="sub">' + esc(wk.sum) + '</p></div></section>');
+      const s = B.stats || {};
+      if (s.pieces != null) {
+        const pct = Math.round((s.use || 0) * 100);
+        parts.push('<section id="chiffres"><h2>Ton dressing</h2><div class="card"><div class="big">' + pct + ' %</div><div class="sub">du dressing porté sur 30 jours</div><div class="bar"><i style="width:' + pct + '%"></i></div><div class="stats"><div><b>' + s.pieces + '</b><span>' + (s.pieces > 1 ? 'pièces' : 'pièce') + '</span></div><div><b>' + (s.worn || 0) + '</b><span>' + ((s.worn || 0) > 1 ? 'tenues portées' : 'tenue portée') + '</span></div><div><b>' + (s.streak || 0) + ' j</b><span>de série</span></div></div>');
+        if ((B.fav || []).length) parts.push('<ul class="fav">' + B.fav.map((f) => '<li class="row"><span class="grow">' + esc(f.name) + '</span><span class="num">' + f.count + ' fois</span></li>').join('') + '</ul>');
+        parts.push('</div></section>');
+      }
+      const sl = (B.sleep || []).filter((x) => x.since && between(x.since, TODAY) >= 14);
+      parts.push('<section id="ressortir"><h2>À ressortir</h2><ul class="card">' + (sl.length ? sl.map((x) => '<li class="row"><span class="sw" style="background:' + esc(x.hex || 'transparent') + '"></span><span class="grow">' + esc(x.name) + '<span class="sub block">' + esc(placard(x)) + '</span></span></li>').join('') : '<li>Tout ton dressing tourne : aucune pièce au placard depuis 2 semaines.</li>') + '</ul></section>');
+      const by = B.buy || [];
+      if (by.length) parts.push('<section id="achat"><h2>À acheter</h2><ul class="card">' + by.map((x, i) => '<li class="row"><span class="rank">' + (i + 1) + '</span><span class="grow">' + esc(x.title) + '<span class="sub block">' + esc(goes(x)) + '</span></span><span class="num">' + (x.note != null ? fmt(x.note) + '/10' : '') + '</span></li>').join('') + '</ul></section>');
+    }
+    parts.push('<p class="foot">Pour changer de tenue ou la marquer portée, ouvre Dressing depuis ton écran d’accueil.</p>');
+    const css = ':root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--ink:#1d1d1f;--ink2:#86868b;--sep:rgba(60,60,67,.18);--fill:rgba(120,120,128,.12);--accent:#0071e3}' +
+      '@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--ink:#f5f5f7;--ink2:#98989d;--sep:rgba(84,84,88,.6);--fill:rgba(120,120,128,.24);--accent:#2997ff}}' +
+      '*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding:22px 16px 40px}' +
+      '.eyebrow{font-size:13px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--accent)}h1{font-size:30px;line-height:1.12;margin:6px 0 10px;letter-spacing:-.02em}' +
+      '.meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--ink2);font-size:15px}.pill{font-weight:700;border-radius:999px;padding:2px 10px}' +
+      '.card{background:var(--card);border-radius:22px;padding:14px 16px;margin:12px 0 0;list-style:none}.hero{padding:0;overflow:hidden}.hero img{width:100%;display:block}' +
+      'h2{display:flex;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.02em;color:var(--ink2);margin:26px 4px 0}h2 .right{margin-left:auto;text-transform:none;font-weight:500}' +
+      'li{padding:11px 0;border-top:.5px solid var(--sep)}li:first-child{border-top:0;padding-top:2px}li:last-child{padding-bottom:2px}' +
+      '.row{display:flex;align-items:center;gap:12px}.grow{flex:1;min-width:0}.sub{font-size:13px;color:var(--ink2);margin:8px 0 0}.block{display:block;margin:2px 0 0}.num{color:var(--ink2);font-size:15px;font-variant-numeric:tabular-nums}.tick{color:var(--accent);font-weight:700}' +
+      '.week{display:flex;justify-content:space-between}.day{display:grid;justify-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--ink2)}.day.today{color:var(--accent)}' +
+      '.dot{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:var(--fill)}.dot.f{opacity:.5}.today .dot{box-shadow:inset 0 0 0 2px var(--accent)}' +
+      '.g{color:#248a3d;background:rgba(52,199,89,.16)}.b{color:#0071e3;background:rgba(10,132,255,.16)}.o{color:#b25000;background:rgba(255,149,0,.16)}.r{color:#d70015;background:rgba(255,59,48,.16)}' +
+      '@media (prefers-color-scheme:dark){.g{color:#30d158}.b{color:#2997ff}.o{color:#ff9f0a}.r{color:#ff453a}}' +
+      '.big{font-size:44px;font-weight:700;letter-spacing:-.02em;line-height:1.05}.bar{height:8px;border-radius:4px;background:var(--fill);margin:12px 0 14px;overflow:hidden}.bar i{display:block;height:100%;background:#5856d6;border-radius:4px}' +
+      '.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stats div{background:var(--fill);border-radius:14px;padding:10px 12px}.stats b{display:block;font-size:20px}.stats span{font-size:12px;color:var(--ink2)}.fav{margin:12px 0 0;padding:0}' +
+      '.sw{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(128,128,128,.4);flex:none}.rank{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;color:#d30f45;background:rgba(211,15,69,.12);flex:none}' +
+      '.foot{font-size:13px;color:var(--ink2);text-align:center;margin:30px 12px 0}';
+    const go = KIND === 'tenue' ? '' : '<script>var t=document.getElementById(' + JSON.stringify(KIND) + ');if(t)t.scrollIntoView();</script>';
+    const html = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>' + css + '</style></head><body>' + parts.join('') + go + '</body></html>';
+    const wv = new WebView();
+    await wv.loadHTML(html);
+    await wv.present(false);
+  }
+
+  if (!config.runsInWidget && typeof WebView !== 'undefined') {
+    await showPage();
+    Script.complete();
+    return;
   }
 
   if (KIND === 'semaine') drawSemaine();

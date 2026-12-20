@@ -113,11 +113,15 @@ export async function supportsImages(n, { fresh = false } = {}) {
   if (ok) featureCache.set(k, ok);
   if (ok) featureCache.set(k + '#widget', st.features.includes('widget'));
   if (ok) featureCache.set(k + '#board', st.features.includes('board'));
+  if (ok) featureCache.set(k + '#lock', st.features.includes('lock'));
   return ok;
 }
 
 /** Le service sait-il nourrir le widget de l'écran d'accueil ? (après supportsImages) */
 export const supportsWidget = (n) => !!featureCache.get(base(n) + '#widget');
+
+/** Le service sait-il garder la silhouette de la tenue pour l'écran verrouillé ? (après supportsImages) */
+export const supportsLock = (n) => !!featureCache.get(base(n) + '#lock');
 
 /** Le service sait-il garder le tableau de bord des autres widgets ? (après supportsImages) */
 export const supportsBoard = (n) => !!featureCache.get(base(n) + '#board');
@@ -131,7 +135,7 @@ export const widgetLink = (n) => (n.url && n.ownerKey ? `${base(n)}/next.json?k=
 /** Dépose l'image (JPEG) de la tenue d'un jour (AAAA-MM-JJ, ou « fallback ») et son texte. */
 export async function uploadOutfitImage(n, date, blob, text = '', { kind = '', meta = null } = {}) {
   let res;
-  const headers = { 'content-type': 'image/jpeg', 'x-owner-key': n.ownerKey || '', 'x-outfit-text': encodeURIComponent(text) };
+  const headers = { 'content-type': kind === 'l' ? 'image/png' : 'image/jpeg', 'x-owner-key': n.ownerKey || '', 'x-outfit-text': encodeURIComponent(text) };
   if (meta) headers['x-outfit-meta'] = encodeURIComponent(JSON.stringify(meta));
   try {
     res = await fetch(`${base(n)}/outfit-image?date=${encodeURIComponent(date)}${kind ? '&kind=' + kind : ''}`, {

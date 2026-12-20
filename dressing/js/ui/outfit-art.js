@@ -206,7 +206,7 @@ const fmtDay = (d) => d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'num
  * Dessine la tenue dans une image (par défaut 1080 × 1350, format portrait des notifications).
  * opts = { date: Date, weather: { temp, label } | null, title }
  */
-export async function renderOutfitImage(o, { width = 1080, height = 1350, date = new Date(), weather = null, title = '', header = true, bg: bgColors = ['#fbfbfd', '#eeeef2'] } = {}) {
+export async function renderOutfitImage(o, { width = 1080, height = 1350, date = new Date(), weather = null, title = '', header = true, bg: bgColors = ['#fbfbfd', '#eeeef2'], shadow = true } = {}) {
   const items = outfitItems(o);
   const srcs = new Map(items.map((it) => [it.id, artSource(it, { full: true })]));
   await Promise.all([...srcs.values()].map(measureSource));
@@ -223,12 +223,14 @@ export async function renderOutfitImage(o, { width = 1080, height = 1350, date =
   c.width = width;
   c.height = height;
   const g = c.getContext('2d');
-  // fond clair et doux, comme la carte de l'app
-  const bg = g.createLinearGradient(0, 0, 0, height);
-  bg.addColorStop(0, bgColors[0]);
-  bg.addColorStop(1, bgColors[1]);
-  g.fillStyle = bg;
-  g.fillRect(0, 0, width, height);
+  // fond clair et doux, comme la carte de l'app (aucun fond : transparent)
+  if (bgColors) {
+    const bg = g.createLinearGradient(0, 0, 0, height);
+    bg.addColorStop(0, bgColors[0]);
+    bg.addColorStop(1, bgColors[1]);
+    g.fillStyle = bg;
+    g.fillRect(0, 0, width, height);
+  }
   if (!header) {
     // version widget : seulement les pièces, sur un fond uni
     const placed = fitComposition(comp, width, height, { pad: 0.07 });
@@ -236,9 +238,11 @@ export async function renderOutfitImage(o, { width = 1080, height = 1350, date =
       const img = imgs.get(p.item.id);
       if (!img) continue;
       g.save();
-      g.shadowColor = 'rgba(30, 30, 50, 0.14)';
-      g.shadowBlur = width * 0.022;
-      g.shadowOffsetY = width * 0.01;
+      if (shadow) {
+        g.shadowColor = 'rgba(30, 30, 50, 0.14)';
+        g.shadowBlur = width * 0.022;
+        g.shadowOffsetY = width * 0.01;
+      }
       g.drawImage(img, p.left, p.top, p.width, p.height);
       g.restore();
     }
@@ -295,3 +299,76 @@ export async function renderOutfitImage(o, { width = 1080, height = 1350, date =
 }
 
 export const canvasToJpeg = (c, q = 0.86) => new Promise((r) => c.toBlob(r, 'image/jpeg', q));
+
+/**
+ * La tenue pour l'écran verrouillé, où l'iPhone affiche les widgets sans couleur : les pièces
+ * en blanc sur fond transparent. L'opacité suit la clarté de chaque pièce (un pull marine est
+ * plus discret qu'un t-shirt blanc) et un fin trait sépare les pièces qui se superposent.
+ */
+export async function renderLockImage(o, size = 240) {
+  // dessinée en double taille puis réduite : des bords nets et doux
+  const big = size * 2;
+  const c = await renderOutfitImage(o, { width: big, height: big, header: false, bg: null, shadow: false });
+  const g = c.getContext('2d');
+  const im = g.getImageData(0, 0, big, big);
+  const d = im.data;
+  const n = big * big;
+  const A = new Float32Array(n);
+  const L0 = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    A[i] = d[i * 4 + 3] / 255;
+    L0[i] = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255;
+  }
+  // clarté lissée (moyenne 5×5) : la texture des pièces ne fait pas de faux bords
+  const L = new Float32Array(n);
+  const R = 2;
+  for (let y = 0; y < big; y++) {
+    for (let x = 0; x < big; x++) {
+      let sum = 0, w = 0;
+      for (let dy = -R; dy <= R; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= big) continue;
+        for (let dx = -R; dx <= R; dx++) {
+          const xx = x + dx;
+          if (xx < 0 || xx >= big) continue;
+          const k = yy * big + xx;
+          if (A[k] < 0.5) continue;
+          sum += L0[k];
+          w++;
+        }
+      }
+      L[y * big + x] = w ? sum / w : L0[y * big + x];
+    }
+  }
+  const S = 3; // écart pour repérer le bord entre deux pièces
+  for (let y = 0; y < big; y++) {
+    for (let x = 0; x < big; x++) {
+      const i = y * big + x;
+      if (!A[i]) continue;
+      let e = 0;
+      if (A[i] > 0.9) {
+        for (const [dx, dy] of [[S, 0], [0, S], [-S, 0], [0, -S]]) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= big || yy >= big) continue;
+          const j = yy * big + xx;
+          if (A[j] > 0.9 && L[j] < L[i]) e = Math.max(e, L[i] - L[j]);
+        }
+      }
+      const edge = e > 0.12 ? 0.55 : 0;
+      d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255;
+      d[i * 4 + 3] = Math.round(255 * A[i] * (0.5 + 0.5 * Math.pow(L[i], 0.8)) * (1 - edge));
+    }
+  }
+  g.putImageData(im, 0, 0);
+  const out = document.createElement('canvas');
+  out.width = size;
+  out.height = size;
+  const og = out.getContext('2d');
+  og.imageSmoothingQuality = 'high';
+  og.drawImage(c, 0, 0, size, size);
+  return out;
+}
+
+export function canvasToPng(c) {
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Image impossible'))), 'image/png'));
+}
