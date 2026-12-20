@@ -4,7 +4,8 @@
 // • Garde l'image de ta tenue du jour (envoyée par l'app) pour une notification Raccourcis
 //   avec l'image : /outfit.jpg?k=<clé> (et le texte : /outfit.txt?k=<clé>).
 // • Sert la prochaine tenue à porter au widget de l'écran d'accueil (app gratuite Scriptable) :
-//   /next.json?k=<clé> et /widget.jpg?k=<clé>&date=AAAA-MM-JJ.
+//   /next.json?k=<clé> et /widget.jpg?k=<clé>&date=AAAA-MM-JJ. /next.json porte aussi le
+//   tableau de bord des autres widgets (semaine, chiffres, pièces à ressortir, achats).
 // Un seul appareil peut s'y abonner : il est protégé par une clé générée par l'app.
 // Aucune dépendance : chiffrement Web Push (RFC 8291) et signature VAPID (RFC 8292) avec WebCrypto.
 
@@ -272,6 +273,44 @@ export function cleanMeta(raw) {
   };
 }
 
+/** Taille maximale du tableau de bord des widgets envoyé par l'app. */
+const BOARD_MAX = 16000;
+
+/**
+ * Tableau de bord des widgets envoyé par l'app (semaine, chiffres, pièces à ressortir, achats) :
+ * seulement les champs attendus, tailles bornées.
+ */
+export function cleanBoard(b) {
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return null;
+  const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const day = (v) => (typeof v === 'string' && DATE_RE.test(v) ? v : null);
+  const hex = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : null);
+  const list = (v, n) => (Array.isArray(v) ? v.slice(0, n).filter((x) => x && typeof x === 'object') : []);
+  const days = {};
+  if (b.days && typeof b.days === 'object') {
+    for (const [k, v] of Object.entries(b.days).slice(0, 40)) if (day(k) && v && typeof v === 'object') days[k] = { n: num(v.n), t: str(v.t, 60) };
+  }
+  const s = b.stats && typeof b.stats === 'object' ? b.stats : {};
+  return {
+    v: 1,
+    date: day(b.date),
+    days,
+    stats: { pieces: num(s.pieces), worn: num(s.worn), use: num(s.use), streak: num(s.streak), cpw: num(s.cpw), likes: num(s.likes) },
+    fav: list(b.fav, 3).map((f) => ({ name: str(f.name, 60), count: num(f.count) })).filter((f) => f.name),
+    sleep: list(b.sleep, 6).map((x) => ({ name: str(x.name, 60), since: day(x.since), hex: hex(x.hex), never: !!x.never })).filter((x) => x.name && x.since),
+    buy: list(b.buy, 3).map((x) => ({ title: str(x.title, 80), note: num(x.note), good: num(x.good), why: str(x.why, 160) })).filter((x) => x.title),
+  };
+}
+
+async function readBoard(env) {
+  try {
+    return (await env.DRESSING.get('board', 'json')) || null;
+  } catch (_) {
+    return null;
+  }
+}
+
 /**
  * La prochaine tenue à porter : celle du jour, sauf si elle est déjà portée ou s'il est
  * plus de 19 h (on montre alors celle de demain, si l'app l'a préparée).
@@ -304,6 +343,7 @@ export async function nextOutfit(env, state) {
     image: hasW ? `/widget.jpg?date=${date}` : null,
     appUrl: state.appUrl || '',
     name: state.name || '',
+    board: await readBoard(env),
   };
 }
 
@@ -381,9 +421,22 @@ export default {
       return json({ ok: true });
     }
     if (pathname === '/status') {
-      return json({ ok: true, wakeTime: state.wakeTime, tz: state.tz, hasSubscription: !!state.subscription, lastSent: state.lastSent || null, features: ['image', 'widget'] });
+      return json({ ok: true, wakeTime: state.wakeTime, tz: state.tz, hasSubscription: !!state.subscription, lastSent: state.lastSent || null, features: ['image', 'widget', 'board'] });
     }
     if (pathname === '/outfit-image' && request.method === 'POST') return saveOutfitImage(env, request, new URL(request.url));
+    if (pathname === '/board' && request.method === 'POST') {
+      const raw = await request.text();
+      if (raw.length > BOARD_MAX) return json({ error: 'Tableau de bord trop lourd' }, 413);
+      let board = null;
+      try {
+        board = cleanBoard(JSON.parse(raw));
+      } catch (_) {
+        board = null;
+      }
+      if (!board) return json({ error: 'Tableau de bord invalide' }, 400);
+      await env.DRESSING.put('board', JSON.stringify(board));
+      return json({ ok: true });
+    }
     if (pathname === '/test' && request.method === 'POST') {
       if (!state.subscription) return json({ error: 'Aucun abonnement' }, 409);
       const status = await sendPush(env, state, await morningMessage(state));

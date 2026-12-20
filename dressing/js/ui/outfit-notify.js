@@ -4,7 +4,12 @@
 import * as store from '../core/store.js';
 import { recommend } from '../core/engine.js';
 import { dayKey, addDays } from '../core/util.js';
-import { uploadOutfitImage, supportsImages, supportsWidget, NotifierOutdated } from '../core/notify.js';
+import { uploadOutfitImage, supportsImages, supportsWidget, supportsBoard, uploadBoard, NotifierOutdated } from '../core/notify.js';
+import { widgetBoard } from '../core/widget.js';
+import { computeProfile } from '../core/profile.js';
+import { missingPodium } from '../core/podium.js';
+import { seasonOf } from '../core/util.js';
+import { rateRecord } from './rating.js';
 import { renderOutfitImage, canvasToJpeg } from './outfit-art.js';
 import { toRecord, localTitle, hydrate } from './outfit.js';
 import { autoOccasion } from './today.js';
@@ -138,6 +143,55 @@ async function fallbackImage() {
   return canvasToJpeg(c);
 }
 
+const BOARD_KEY = 'dressing-widget-board';
+
+/** Tableau de bord des autres widgets (semaine, chiffres, à ressortir, achats), à partir de l'état. */
+export function currentBoard(st = store.getState()) {
+  const today = dayKey();
+  const byId = Object.fromEntries(st.items.map((i) => [i.id, i]));
+  const from = addDays(today, -20);
+  const notes = {};
+  for (const o of st.outfits) {
+    if (o.status !== 'worn' || !o.date || o.date < from || o.date > today) continue;
+    try {
+      notes[o.date] = rateRecord(o, st.profile, byId).note;
+    } catch (_) {
+      /* tenue incomplète */
+    }
+  }
+  let podium = [];
+  try {
+    podium = missingPodium(st.items, st.profile, { memory: st.memory, history: st.outfits, wishlist: st.wishlist, count: 3 });
+  } catch (_) {
+    podium = [];
+  }
+  return widgetBoard({
+    items: st.items,
+    outfits: st.outfits,
+    prof: computeProfile(st.items, st.outfits, st.memory, st.profile),
+    notes,
+    podium,
+    season: seasonOf(new Date(), st.settings.location?.lat ?? 45),
+    today,
+  });
+}
+
+/** Envoie le tableau de bord des widgets s'il a changé. Ne lève jamais d'erreur. */
+export async function syncWidgetBoard({ force = false } = {}) {
+  try {
+    const n = store.getState().settings.notifier;
+    if (!n.widget || !n.enabled || !(await supportsImages(n, { fresh: force })) || !supportsBoard(n)) return false;
+    const board = currentBoard();
+    const sig = JSON.stringify(board);
+    if (!force && localStorage.getItem(BOARD_KEY) === sig) return false;
+    await uploadBoard(n, board);
+    localStorage.setItem(BOARD_KEY, sig);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 /**
  * Dépose l'image de la tenue du jour et celle de demain si elles ont changé.
  * Renvoie { today, tomorrow } (titres envoyés) ; lève une erreur si le service n'est pas à jour.
@@ -173,5 +227,6 @@ export async function syncOutfitImages({ ctx, main, worn, weather, force = false
       writeSig(plan.date, sig);
     }
   }
+  if (n.widget) done.board = await syncWidgetBoard({ force });
   return done;
 }

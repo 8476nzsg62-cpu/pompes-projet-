@@ -112,11 +112,18 @@ export async function supportsImages(n, { fresh = false } = {}) {
   // seulement le « oui » est retenu : un service pas encore à jour l'est souvent quelques minutes plus tard
   if (ok) featureCache.set(k, ok);
   if (ok) featureCache.set(k + '#widget', st.features.includes('widget'));
+  if (ok) featureCache.set(k + '#board', st.features.includes('board'));
   return ok;
 }
 
 /** Le service sait-il nourrir le widget de l'écran d'accueil ? (après supportsImages) */
 export const supportsWidget = (n) => !!featureCache.get(base(n) + '#widget');
+
+/** Le service sait-il garder le tableau de bord des autres widgets ? (après supportsImages) */
+export const supportsBoard = (n) => !!featureCache.get(base(n) + '#board');
+
+/** Dépose le tableau de bord des widgets (semaine, chiffres, pièces à ressortir, achats). */
+export const uploadBoard = (n, board) => call(n, '/board', { method: 'POST', body: board });
 
 /** Lien du widget (Scriptable) : la prochaine tenue à porter. Privé : il contient ta clé. */
 export const widgetLink = (n) => (n.url && n.ownerKey ? `${base(n)}/next.json?k=${encodeURIComponent(n.ownerKey)}` : '');

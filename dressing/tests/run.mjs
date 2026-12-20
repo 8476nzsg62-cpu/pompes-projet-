@@ -432,6 +432,90 @@ check('Notifications : chiffrement conforme à la RFC 8291', W.b64url(out) === '
   check('Widget : image carrée servie', wi.status === 200 && wi.headers.get('content-type') === 'image/jpeg');
   check('Widget : le service annonce le widget', st.features?.includes('widget'));
   check('Widget : script Scriptable avec le lien', WG.widgetScript('https://x.test/next.json?k=abc').includes('const NEXT = "https://x.test/next.json?k=abc"'));
+  // Tableau de bord des autres widgets
+  check('Widgets : le service annonce le tableau de bord', st.features?.includes('board'));
+  const boardBody = { v: 1, date: today, days: { [today]: { n: 8.5, t: 'Casual soigné', evil: 1 }, 'pas-une-date': { n: 1 } }, stats: { pieces: 20, worn: 12, use: 0.55, streak: 3, cpw: 4.2, likes: 2, poids: 70 }, fav: [{ name: 'Jean brut', count: 5 }], sleep: [{ name: 'Chemise oxford', since: '2026-11-01', hex: '#ffffff', never: false }, { name: 'Sans date' }], buy: [{ title: 'Un chino beige', note: 9.5, good: 12, why: 'Rien de tel' }], mesures: { taille: 180 } };
+  check('Widgets : tableau de bord refusé sans la clé', (await req('/board', { method: 'POST', body: JSON.stringify(boardBody) })).status === 403);
+  check('Widgets : tableau de bord invalide refusé', (await req('/board', { method: 'POST', body: '[1,2]', headers: { 'x-owner-key': key } })).status === 400);
+  check('Widgets : tableau de bord trop lourd refusé', (await req('/board', { method: 'POST', body: JSON.stringify({ v: 1, x: 'a'.repeat(20000) }), headers: { 'x-owner-key': key } })).status === 413);
+  check('Widgets : tableau de bord enregistré', (await req('/board', { method: 'POST', body: JSON.stringify(boardBody), headers: { 'x-owner-key': key } })).status === 200);
+  const nb = (await (await req('/next.json?k=' + key)).json()).board;
+  check('Widgets : /next.json porte le tableau de bord, nettoyé', nb && nb.days[today]?.n === 8.5 && !('evil' in nb.days[today]) && !nb.days['pas-une-date'] && nb.stats.pieces === 20 && !('poids' in nb.stats) && !('mesures' in nb) && nb.sleep.length === 1 && nb.buy[0].note === 9.5, JSON.stringify(nb));
+}
+
+// Widgets : données envoyées et script Scriptable (simulé)
+{
+  const day = (n) => { const d = new Date(2026, 11, 19 + n, 12); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const items = [
+    { id: 'a', name: 'Chemise oxford', category: 'top', colors: [{ name: 'Blanc', hex: '#ffffff' }], createdAt: new Date(2026, 9, 1).getTime() },
+    { id: 'b', name: 'Pull marine', category: 'top', colors: [{ name: 'Marine' }], createdAt: new Date(2026, 9, 1).getTime() },
+    { id: 'c', name: 'Jean brut', category: 'bottom', colors: [{ name: 'Bleu brut', hex: '#22304a' }], createdAt: new Date(2026, 9, 1).getTime() },
+    { id: 'd', name: 'Doudoune', category: 'outer', seasons: ['hiver'], createdAt: new Date(2026, 9, 1).getTime() },
+    { id: 'e', name: 'Short lin', category: 'bottom', seasons: ['été'], createdAt: new Date(2026, 9, 1).getTime() },
+    { id: 'f', name: 'Montre', category: 'accessory', createdAt: new Date(2026, 9, 1).getTime() },
+    { id: 'g', name: 'Pull neuf', category: 'top', createdAt: new Date(2026, 11, 15).getTime() },
+    { id: 'h', name: 'Veste rangée', category: 'outer', status: 'archived', createdAt: new Date(2026, 9, 1).getTime() },
+  ];
+  const outfits = [
+    { date: day(0), status: 'worn', ids: ['c', 'b'], title: 'Casual soigné' },
+    { date: day(-1), status: 'worn', ids: ['c'], title: 'Décontracté' },
+    { date: day(-30), status: 'worn', ids: ['a', 'd'], title: 'Vieux' },
+    { date: day(-2), status: 'planned', ids: ['a'] },
+  ];
+  const b = WG.widgetBoard({ items, outfits, prof: { stats: { pieces: 6, worn: 3, utilization: 0.333333, streak: 2, costPerWear: null, likes: 0 }, favorites: [{ item: items[2], count: 2 }] }, notes: { [day(0)]: 8.26 }, podium: [{ title: 'Un chino beige', note: 9.5, good: 12, why: 'Rien de tel dans ton dressing. Irait avec 12 de tes pièces.' }], season: 'hiver', today: day(0) });
+  check('Widgets : seulement les tenues portées des 3 dernières semaines', Object.keys(b.days).sort().join() === [day(-1), day(0)].join() && b.days[day(0)].n === 8.3 && b.days[day(-1)].n === null, JSON.stringify(b.days));
+  const names = b.sleep.map((x) => x.name);
+  check('Widgets : à ressortir = la plus oubliée d’abord, hors accessoires, rangées, hors saison et pièces récentes', names.join() === 'Chemise oxford,Doudoune' && b.sleep[0].hex === '#ffffff' && !b.sleep[0].never, JSON.stringify(b.sleep));
+  check('Widgets : chiffres, favorites et podium (raison courte)', b.stats.use === 0.33 && b.fav[0].name === 'Jean brut' && b.buy[0].why === 'Rien de tel dans ton dressing', JSON.stringify(b));
+  check('Widgets : rien d’autre (ni photo ni mesure)', Object.keys(b).sort().join() === 'buy,date,days,fav,sleep,stats,v' && JSON.stringify(b).length < 4000);
+  check('Widgets : le service garde exactement ce que l’app envoie', JSON.stringify(W.cleanBoard(JSON.parse(JSON.stringify(b)))) === JSON.stringify(b), JSON.stringify(W.cleanBoard(b)));
+  check('Widgets : 5 widgets, mots uniques', WG.WIDGETS.length === 5 && new Set(WG.WIDGETS.map((w) => w.word)).size === 5);
+
+  // Mini Scriptable pour exécuter le script dans chaque taille, pour chaque widget
+  const runScript = async ({ family, param, json, now = new Date(2026, 11, 19, 10) }) => {
+    const calls = { set: 0, url: '', texts: [] };
+    class Color { constructor(h, a) { this.h = h; this.a = a; } static dynamic(l, d) { return l; } static white() { return new Color('#fff'); } }
+    const F = (s) => ({ s });
+    const Font = { systemFont: F, mediumSystemFont: F, semiboldSystemFont: F, boldSystemFont: F, boldRoundedSystemFont: F, semiboldRoundedSystemFont: F };
+    class Size { constructor(w, h) { if (!(w >= 0 && h >= 0)) throw new Error('taille invalide ' + w + 'x' + h); } }
+    class Stack {
+      addStack() { return new Stack(); } addSpacer(n) { if (n != null && !(n >= 0)) throw new Error('espace invalide'); }
+      addText(t) { if (typeof t !== 'string' || /undefined|NaN|null/.test(t)) throw new Error('texte invalide : ' + t); calls.texts.push(t); return { rightAlignText() {}, centerAlignText() {} }; }
+      addImage() { return {}; } layoutVertically() {} layoutHorizontally() {} centerAlignContent() {} topAlignContent() {} bottomAlignContent() {} setPadding() {}
+    }
+    class ListWidget extends Stack { set url(u) { calls.url = u; } presentSmall() {} presentMedium() {} presentLarge() {} }
+    class SFSymbol { static named() { return { applyFont() {}, image: {} }; } }
+    class Request { async loadJSON() { if (!json) throw new Error('hors ligne'); return json; } async loadImage() { return {}; } }
+    const RealDate = Date;
+    class FakeDate extends RealDate { constructor(...a) { super(...(a.length ? a : [now.getTime()])); } static now() { return now.getTime(); } }
+    const src = WG.widgetScript('https://n.test/next.json?k=abc');
+    const fn = new Function('ListWidget', 'Color', 'Font', 'Size', 'SFSymbol', 'Request', 'config', 'Script', 'args', 'Date', 'return (async () => {' + src + '})()');
+    await fn(ListWidget, Color, Font, Size, SFSymbol, Request, { widgetFamily: family, runsInWidget: true }, { setWidget() { calls.set++; }, complete() {} }, { widgetParameter: param }, FakeDate);
+    return calls;
+  };
+  const fams = ['small', 'medium', 'large', 'accessoryRectangular', 'accessoryCircular', 'accessoryInline'];
+  const params = [null, 'semaine', 'Chiffres', 'ressortir', 'achat', 'n’importe quoi'];
+  const board = { ...b, sleep: [...b.sleep, { name: 'Chino jamais mis', since: day(-40), hex: null, never: true }] };
+  const full = { ok: true, ready: true, when: 'today', title: 'Casual soigné', note: 8, verdict: 'Belle tenue', temp: 8, min: 3, max: 9, sky: 'rain', pieces: ['Pull', 'Jean'], tips: ['Col sorti'], image: '/widget.jpg?date=x', appUrl: 'https://app.test/', board };
+  const empty = { ...full, board: { v: 1, date: day(0), days: {}, stats: { pieces: 0, worn: 0, use: 0, streak: 0, cpw: null, likes: 0 }, fav: [], sleep: [], buy: [] } };
+  let fails = [];
+  for (const json of [full, empty, { ...full, board: null, ready: false }, null])
+    for (const param of params)
+      for (const family of fams) {
+        try {
+          const c = await runScript({ family, param, json });
+          if (c.set !== 1) fails.push(`${param}/${family} : pas de widget`);
+        } catch (e) {
+          fails.push(`${param}/${family}/${json ? (json.board ? (json.board.days[day(0)] ? 'plein' : 'vide') : 'sans données') : 'hors ligne'} : ${e.message}`);
+        }
+      }
+  check('Widgets : chaque widget s’affiche dans chaque taille (plein, vide, sans données, hors ligne)', !fails.length, fails.slice(0, 5).join(' | '));
+  const u = async (param) => (await runScript({ family: 'small', param, json: full })).url;
+  check('Widgets : le mot choisit le widget et ce qu’il ouvre', (await u('')) === 'https://app.test/' && (await u('Semaine')) === 'https://app.test/#profile' && (await u('ressortir')) === 'https://app.test/#wardrobe' && (await u('achat')) === 'https://app.test/#shop' && (await u('chiffres')) === 'https://app.test/#profile');
+  const wk = (await runScript({ family: 'medium', param: 'semaine', json: full })).texts.join(' | ');
+  check('Widgets : la semaine compte les tenues et la série', /Série 2 j/.test(wk) && /2 tenues cette semaine · moyenne 8,3\/10/.test(wk), wk);
+  const rs = (await runScript({ family: 'large', param: 'ressortir', json: full })).texts.join(' | ');
+  check('Widgets : à ressortir donne les jours au placard', /Chino jamais mis \| Jamais en tenue/.test(rs) && /Chemise oxford \| Au placard depuis 30 jours/.test(rs), rs);
 }
 
 

@@ -251,17 +251,29 @@ Deux possibilités :
   seule en quelques minutes, rien à copier dans Cloudflare. Si l'app le trouve en retard,
   elle revérifie d'elle-même (bouton *Réessayer*).
 
-## Le widget « prochaine tenue »
+## Les widgets
 
 Sur iPhone, une web app ne peut pas avoir de widget. L'app gratuite **Scriptable** (sans
-pub, sans abonnement), elle, le peut : *Profil* › *Réveil et notifications* › *Widget écran
-d'accueil* (il faut le service de notifications ci-dessus). Active « Prochaine tenue en
-widget », installe Scriptable, touche « Copier le script », colle-le dans Scriptable, puis
-ajoute un widget Scriptable sur ton écran d'accueil (petit, moyen ou grand) ou sur l'écran
-verrouillé. Il montre la tenue du jour, puis celle de demain dès que tu as porté celle du
-jour ou après 19 h : l'image, la note, la météo et les pièces, dans un style sobre, clair ou
-sombre selon ton iPhone. Le toucher ouvre Dressing. Garde le script pour toi : il contient
-ta clé.
+pub, sans abonnement), elle, le peut : *Profil* › *Réglages* › *Widgets* (il faut le service
+de notifications ci-dessus). Active « Widgets Dressing », installe Scriptable, touche
+« Copier le script », colle-le dans Scriptable, puis ajoute un widget Scriptable sur ton écran
+d'accueil (petit, moyen ou grand) ou sur l'écran verrouillé (rond, rectangulaire ou en ligne).
+Un seul script pour tous : le mot écrit dans **Parameter** (*Modifier le widget*) choisit le
+widget.
+
+| Mot | Widget | Ce qu'il montre |
+| --- | --- | --- |
+| *(vide)* | Prochaine tenue | La tenue du jour, puis celle de demain dès que tu as porté celle du jour ou après 19 h : l'image, la note, la météo et les pièces. |
+| `semaine` | Ta semaine | Tes tenues du lundi au dimanche, chacune avec sa note en couleur, ta série de jours et ta note moyenne. |
+| `chiffres` | Ton dressing en chiffres | La part du dressing portée sur 30 jours, tes pièces, tes tenues portées, ta série et tes favorites. |
+| `ressortir` | À ressortir | Les pièces de saison au placard depuis au moins 2 semaines, la plus oubliée d'abord, avec leur couleur. |
+| `achat` | Prochain achat | Le podium des 3 pièces qui manquent le plus, avec leur note de priorité sur 10 et le nombre de pièces avec lesquelles elles iraient. |
+
+Les widgets sont sobres, clairs ou sombres selon ton iPhone, et chacun a sa couleur. Les
+toucher ouvre Dressing au bon endroit. Ils se mettent à jour tout seuls ; leurs données sont
+préparées quand tu ouvres Dressing (sans photo ni mesure). Tu avais déjà le widget de la
+prochaine tenue ? Recopie le script une fois et remplace l'ancien dans Scriptable. Garde le
+script pour toi : il contient ta clé.
 
 ## Les modèles 3D
 
@@ -317,7 +329,7 @@ dressing/
 │   ├── shoes3d.js    modèles 3D des chaussures (forme, semelle, coutures, laçage)
 │   ├── wear.js       conseils pour porter la tenue · podium.js  pièces qui manquent
 │   ├── hem.js        pantalon un peu long et chaussures basses
-│   ├── widget.js     script du widget (Scriptable)
+│   ├── widget.js     widgets : données et script Scriptable
 │   ├── compose.js    mise en page d'une tenue sur un mannequin invisible, à l'échelle
 │   ├── image.js      détourage, cadrage, retouche, couleurs dominantes (sur l'appareil)
 │   ├── voice.js      lecture des questions, dictée, compréhension locale des réponses
