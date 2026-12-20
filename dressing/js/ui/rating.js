@@ -1,5 +1,5 @@
 // Affichage de la note d'une tenue (calendrier, fiche d'une tenue portée, ajout d'un jour passé).
-import { html, ScoreRing } from './kit.js';
+import { html, ScoreRing, Sheet } from './kit.js';
 import { Icon } from './icons.js';
 import { CORE_SLOTS } from '../core/engine.js';
 import { rateOutfit, fmtNote } from '../core/rating.js';
@@ -105,4 +105,13 @@ export function RatingMini({ rating }) {
     <span class="mini-note" style=${`background:${noteColor(rating.note)}`}>${fmtNote(rating.note)}</span>
     <span class="grow"><b>${rating.verdict}</b>${remark ? html`<small>${remark}</small>` : null}</span>
   </div>`;
+}
+
+/** « Pourquoi cette note ? » : le détail (couleurs, silhouette, météo, occasion), les points forts et faibles. */
+export function RatingSheet({ id, closing, rating, swap }) {
+  if (!rating) return null;
+  return html`<${Sheet} id=${id} closing=${closing} title=${`Pourquoi ${fmtNote(rating.note)}/10`}>
+    <${RatingCard} rating=${rating} swap=${swap} />
+    <p class="footnote" style="margin:0 4px">Chaque critère est noté sur 10. La note finale suit leur moyenne, tirée vers le bas par le plus faible, et chaque point faible retire un peu.</p>
+  <//>`;
 }
