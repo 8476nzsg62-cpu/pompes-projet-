@@ -52,6 +52,7 @@ export function Profile() {
           <div class="card">
             <div class="palette">${prof.palette.map((c) => html`<i style=${`flex:${c.share};background:${c.hex}`} title=${c.name}></i>`)}</div>
             <div class="palette-legend">${prof.palette.map((c) => html`<span><i style=${`background:${c.hex}`}></i>${c.name} ${Math.round(c.share * 100)} %</span>`)}</div>
+            <p class="footnote" style="margin:10px 0 0">La couleur principale de chaque pièce, comptée une fois.</p>
           </div>
         </section>
         <section class="section">

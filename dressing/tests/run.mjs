@@ -917,5 +917,20 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Thèmes : réglage par défaut Classique', (await import(new URL('js/core/store.js', here))).DEFAULT_SETTINGS.theme === 'classique');
 }
 
+// Profil : palette par couleur principale
+{
+  const { computeProfile } = await import(new URL('js/core/profile.js', here));
+  const mk = (id, ...cols) => ({ id, name: id, category: 'top', type: 'T-shirt', colors: cols.map((name) => ({ name })), styles: [], status: 'active', rating: 5 });
+  const items = [mk('a', 'Blanc', 'Marine'), mk('b', 'Marine'), mk('c', 'Noir'), mk('d', 'Noir', 'Blanc')];
+  const history = Array.from({ length: 6 }, (_, i) => ({ id: 'o' + i, status: 'worn', date: '2026-12-0' + (i + 1), ids: ['a'] }));
+  const pal = computeProfile(items, history).palette;
+  const share = (n) => pal.find((c) => c.name === n)?.share || 0;
+  check('Profil : la palette ne compte que la couleur principale, une fois par pièce', share('Blanc') === 0.25 && share('Marine') === 0.25 && share('Noir') === 0.5, JSON.stringify(pal));
+  const cols = ['Noir', 'Blanc', 'Marine', 'Gris', 'Beige', 'Kaki', 'Camel', 'Bordeaux', 'Écru', 'Denim', 'Olive', 'Rouille'];
+  const pal10 = computeProfile(cols.slice(0, 10).map((c, i) => mk('m' + i, c)), []).palette;
+  const pal12 = computeProfile(cols.map((c, i) => mk('m' + i, c)), []).palette;
+  check('Profil : jusqu’à 10 couleurs toutes affichées, au-delà le reste est regroupé et la barre fait 100 %', pal10.length === 10 && !pal10.some((c) => c.other) && pal12.length === 10 && pal12.at(-1).other && pal12.at(-1).count === 3 && Math.abs(pal12.reduce((a, c) => a + c.share, 0) - 1) < 1e-9);
+}
+
 console.log(failed ? `\n${failed} échec(s)` : '\nTout est bon.');
 process.exit(failed ? 1 : 0);

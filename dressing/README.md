@@ -167,7 +167,8 @@ tes goûts. Elle apprend de chacun de tes choix.
   et peut être évaluée avec ton dressing en un geste (« Évaluer avec mon dressing »).
 
 **Profil**
-- Style dominant, palette, styles dominants, statistiques (taux d'utilisation du
+- Style dominant, palette (la couleur principale de chaque pièce, comptée une fois),
+  styles dominants, statistiques (taux d'utilisation du
   dressing, série, pièces favorites, pièces oubliées).
 - **Thème** (*Profil* › *Réglages* › *Thème*) : 21 looks au choix, chacun en clair et en
   sombre (l'app suit le mode de ton iPhone). *Classique*, le look d'origine ; *Liquid
