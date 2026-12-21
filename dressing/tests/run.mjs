@@ -932,5 +932,20 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Profil : jusqu’à 10 couleurs toutes affichées, au-delà le reste est regroupé et la barre fait 100 %', pal10.length === 10 && !pal10.some((c) => c.other) && pal12.length === 10 && pal12.at(-1).other && pal12.at(-1).count === 3 && Math.abs(pal12.reduce((a, c) => a + c.share, 0) - 1) < 1e-9);
 }
 
+// Confidentialité : verrou réseau de l'app
+{
+  const fs = await import('node:fs');
+  const page = fs.readFileSync(new URL('index.html', here), 'utf8');
+  const csp = (page.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/) || [])[1] || '';
+  const dir = (name) => (csp.split(';').map((d) => d.trim().split(/\s+/)).find((d) => d[0] === name) || []).slice(1);
+  const allowed = new Set(["'self'", 'blob:', 'data:', 'https://api.open-meteo.com', 'https://archive-api.open-meteo.com', 'https://geocoding-api.open-meteo.com', 'https://cdn.jsdelivr.net', 'https://staticimgly.com', 'https://*.workers.dev']);
+  const connect = dir('connect-src');
+  check('Confidentialité : l’app ne peut envoyer des données qu’à la météo, au détourage et au service de notifications', connect.length > 0 && connect.every((h) => allowed.has(h)), connect.join(' '));
+  check('Confidentialité : verrou strict par défaut (pas de script injecté, pas d’images ou cadres externes)', dir('default-src').join(' ') === "'self'" && !dir('script-src').includes("'unsafe-inline'") && !dir('script-src').includes("'unsafe-eval'") && dir('img-src').every((h) => allowed.has(h) && !h.startsWith('https')) && dir('frame-src').join() === "'none'" && dir('object-src').join() === "'none'");
+  check('Confidentialité : pas de référent envoyé aux boutiques', /<meta name="referrer" content="no-referrer">/.test(page));
+  const notif = fs.readFileSync(new URL('js/core/notify.js', here), 'utf8');
+  check('Confidentialité : l’abonnement ne transmet aucun réglage avant que le service l’accepte', /'\/subscribe', \{ method: 'POST', body: \{ subscription: sub\.toJSON\(\) \} \}\);\s*await call\(withKey, '\/settings'/.test(notif));
+}
+
 console.log(failed ? `\n${failed} échec(s)` : '\nTout est bon.');
 process.exit(failed ? 1 : 0);
