@@ -81,11 +81,6 @@ export function Profile() {
         </section>`
       : null}
 
-    <div class="group-title">Partager</div>
-    <div class="group">
-      <${Cell} icon="share" color="#0a84ff" label="Partager l'app à un pote" onClick=${() => openSheet('share')} />
-    </div>
-
     <div class="group-title">Mes préférences</div>
     <div class="group">
       <${Cell} icon="person" color="#5e5ce6" label="Profil et goûts" value=${p.likedStyles?.slice(0, 2).join(', ')} onClick=${() => openSheet('prefs')} />
@@ -106,42 +101,6 @@ export function Profile() {
 }
 
 /* ---------------- Feuilles de réglages ---------------- */
-
-/** Adresse publique de l'app, sans rien de personnel (ni onglet, ni paramètre). */
-export const appLink = () => location.origin + location.pathname.replace(/index\.html$/, '');
-
-const PRIVACY = [
-  ['lock', '#34c759', 'Ton dressing reste sur ton téléphone', 'Ton pote ne voit rien de tes pièces, de tes photos, de tes tenues ni de tes mensurations.'],
-  ['eye', '#0a84ff', 'Et tu ne vois rien du sien', 'Chaque dressing est rangé dans son propre téléphone : pas de compte, pas de serveur commun, rien à espionner.'],
-  ['person', '#5e5ce6', 'Personne ne sait qui ouvre le lien', 'Pas de statistiques de visite ni de publicité : ni toi ni personne ne voit à qui il a été envoyé.'],
-  ['bell', '#ff3b30', 'Ses notifications passent par son propre service', 'Il crée le sien, gratuit, dans Profil › Réveil et notifications. Le tien refuse tout autre téléphone.'],
-];
-
-export function ShareSheet({ id, closing }) {
-  const link = appLink();
-  const share = async () => {
-    if (!navigator.share) return copyText(link);
-    try {
-      await navigator.share({ title: 'Dressing', text: 'Dressing, mon appli pour choisir ma tenue chaque matin. Ouvre le lien dans Safari puis Partager › Sur l’écran d’accueil.', url: link });
-    } catch (_) {
-      /* partage annulé */
-    }
-  };
-  return html`<${Sheet} id=${id} closing=${closing} title="Partager l'app">
-    <div class="card stack">
-      <p class="share-link">${link}</p>
-      <button class="btn primary block" onClick=${share}><${Icon} name="share" />Partager le lien</button>
-      <button class="btn soft block" onClick=${() => copyText(link)}><${Icon} name="link" />Copier le lien</button>
-    </div>
-    <p class="group-foot">Sur iPhone, ton pote l'ouvre dans Safari, puis Partager › Sur l'écran d'accueil. Il démarre avec un dressing vide.</p>
-    <div class="group-title">Confidentialité</div>
-    <div class="group">
-      ${PRIVACY.map(([icon, color, title, text]) => html`<div class="cell static privacy-cell"><span class="ic" style=${`background:${color}`}><${Icon} name=${icon} /></span>
-        <span class="label"><b>${title}</b><small>${text}</small></span></div>`)}
-    </div>
-    <p class="group-foot">Ne partage jamais tes liens personnels (Raccourcis, widgets) ni une sauvegarde : ils contiennent ta clé privée.</p>
-  <//>`;
-}
 
 export function PrefsSheet({ id, closing }) {
   const st = useStore();

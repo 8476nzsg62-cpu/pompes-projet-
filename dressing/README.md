@@ -246,14 +246,11 @@ tes goûts. Elle apprend de chacun de tes choix.
 Tes données (pièces, photos, journal) restent **uniquement sur ton téléphone**. Pense à
 faire une sauvegarde de temps en temps : *Profil* › *Sauvegarde et données* › *Exporter*.
 
-## Partager l'app à un pote (et confidentialité)
+## Confidentialité
 
-*Profil* › *Partager l'app à un pote* : le lien de l'app, à envoyer tel quel. Ton pote l'ouvre
-dans Safari puis *Partager* › *Sur l'écran d'accueil*, et démarre avec un dressing vide.
-
-- **Chaque dressing reste sur son téléphone.** Pas de compte, pas de serveur commun : ton
-  pote ne voit rien du tien, et tu ne vois rien du sien.
-- **Personne ne sait qui ouvre le lien** : pas de statistiques de visite, pas de publicité.
+- **Chaque dressing reste sur son téléphone.** Pas de compte, pas de serveur commun :
+  personne ne voit le dressing de quelqu'un d'autre.
+- **Pas de statistiques de visite, pas de publicité.**
 - **Un verrou dans l'app** (`index.html`, règle « Content-Security-Policy ») : le navigateur
   refuse d'envoyer quoi que ce soit ailleurs qu'à la météo (Open-Meteo), au modèle de
   détourage (jsDelivr, imgly) et au service de notifications de la personne (`workers.dev`).
@@ -262,8 +259,6 @@ dans Safari puis *Partager* › *Sur l'écran d'accueil*, et démarre avec un dr
   (prénom, ville, agenda).
 - Ne partage jamais tes liens personnels (Raccourcis, widgets) ni une sauvegarde : ils
   contiennent ta clé privée.
-- Le code de l'app est public (c'est ce qui permet l'hébergement gratuit) : n'importe qui
-  peut vérifier ce qu'elle fait. Il ne contient aucune donnée de ton dressing.
 
 ## 100 % gratuit
 
