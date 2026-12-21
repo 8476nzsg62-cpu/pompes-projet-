@@ -61,7 +61,10 @@ export async function enablePush(state) {
     }
   }
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlToBytes(publicKey) });
-  await call(withKey, '/subscribe', { method: 'POST', body: { subscription: sub.toJSON(), ...settingsPayload(state) } });
+  // D'abord l'abonnement seul : si le service appartient à quelqu'un d'autre, il refuse (403)
+  // sans avoir reçu ni ton prénom, ni ta ville, ni ton agenda. Les réglages ne partent qu'ensuite.
+  await call(withKey, '/subscribe', { method: 'POST', body: { subscription: sub.toJSON() } });
+  await call(withKey, '/settings', { method: 'POST', body: settingsPayload(state) });
   await updateSettings({ notifier: { ownerKey, enabled: true } });
 }
 
