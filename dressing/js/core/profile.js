@@ -41,19 +41,20 @@ export function computeProfile(items, history, memory = {}, prefs = {}) {
   const today = dayKey();
   const worn = (history || []).filter((o) => o.status === 'worn');
 
-  // Palette pondérée par l'usage et les coups de cœur
+  // Palette : la couleur principale de chaque pièce, comptée une fois (les couleurs secondaires,
+  // comme les bandes d'une basket, n'y entrent pas). Au-delà de 10 couleurs, le reste est regroupé dans « Autres ».
   const colorW = {};
   for (const it of active) {
     const c = it.colors?.[0];
     if (!c?.name) continue;
-    const w = 1 + (wear[it.id] || 0) * 0.5 + Math.max(0, (it.rating || 3) - 3) * 0.5;
-    colorW[c.name] = (colorW[c.name] || 0) + w;
+    colorW[c.name] = (colorW[c.name] || 0) + 1;
   }
   const totalC = sum(Object.values(colorW)) || 1;
-  const palette = Object.entries(colorW)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 8)
-    .map(([name, w]) => ({ name, hex: colorByName(name)?.hex || active.find((i) => i.colors?.[0]?.name === name)?.colors[0].hex || '#999', share: w / totalC }));
+  const sorted = Object.entries(colorW).sort((a, b) => b[1] - a[1]);
+  const top = sorted.length > 10 ? sorted.slice(0, 9) : sorted;
+  const palette = top.map(([name, n]) => ({ name, hex: colorByName(name)?.hex || active.find((i) => i.colors?.[0]?.name === name)?.colors[0].hex || '#999', share: n / totalC, count: n }));
+  const rest = sorted.slice(top.length).reduce((a, [, n]) => a + n, 0);
+  if (rest) palette.push({ name: 'Autres', hex: 'repeating-linear-gradient(135deg, #8e8e93 0 3px, #c7c7cc 3px 6px)', share: rest / totalC, count: rest, other: true });
 
   // Styles
   const styleW = {};
