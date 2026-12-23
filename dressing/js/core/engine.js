@@ -230,8 +230,55 @@ export function starPull(it, ctx) {
   return (n - 3) * 0.1 + f;
 }
 
+/**
+ * Rotation : une pièce portée dans les 7 derniers jours est nettement moins proposée, d'autant moins
+ * que le port est récent ou répété. Le frein s'efface jour après jour, et disparaît au bout d'une semaine.
+ */
+export const WEEK_REST_DAYS = 7;
+export const WEEK_REST = { top: 0.8, knit: 1, dress: 0.8, bottom: 0.8, outer: 0.7, shoes: 0.6, accessory: 0.3 };
+export function weekRestMap(history, date) {
+  const out = {};
+  if (!date) return out;
+  for (const o of history || []) {
+    if (o.status !== 'worn' || !o.date) continue;
+    const n = daysBetween(o.date, date);
+    if (n < 1 || n >= WEEK_REST_DAYS) continue;
+    // 1 la veille, puis dégressif jusqu'à 0 au 7e jour ; plusieurs ports dans la semaine s'ajoutent
+    for (const id of new Set(o.ids || [])) out[id] = (out[id] || 0) + (WEEK_REST_DAYS - n) / (WEEK_REST_DAYS - 1);
+  }
+  return out;
+}
+const restPull = (it, week) => {
+  const w = week?.[it.id] || 0;
+  return w ? -(WEEK_REST[it.category] ?? 0.4) * Math.min(w, 2.2) * Math.sqrt(restOf(it)) : 0;
+};
+/**
+ * La rotation ne joue qu'entre pièces qui conviennent ce jour-là : si tes trois jeans ont tous servi,
+ * le moins récent est libre, plutôt que de sortir un pantalon en lin par 5°.
+ */
+function weekBaseMap(ctx, week) {
+  const P = weatherPlan(ctx.weather, ctx.prefs);
+  const occ = occOf(ctx);
+  const base = {};
+  for (const it of ctx.items || []) {
+    if ((it.status || 'active') !== 'active' || weatherItemFit(it, P) < -0.25 || occasionFit(it, occ) < 0) continue;
+    if (ctx.season && it.seasons?.length && !it.seasons.includes(ctx.season)) continue;
+    const v = restPull(it, week);
+    if (base[it.category] == null || v > base[it.category]) base[it.category] = v;
+  }
+  return base;
+}
+/** Frein de rotation d'une pièce : 0 si elle n'a pas été portée de la semaine, adouci par ses étoiles. */
+export function weekPull(it, ctx) {
+  return Math.min(0, restPull(it, ctx?.weekRest) - (ctx?.weekBase?.[it.category] || 0));
+}
+
 const withWeek = (ctx) => {
   if (!ctx.outerWeek) ctx = { ...ctx, outerWeek: weekWearMap(ctx.history, ctx.date, ctx.items) };
+  if (!ctx.weekRest) {
+    const weekRest = weekRestMap(ctx.history, ctx.date);
+    ctx = { ...ctx, weekRest, weekBase: weekBaseMap(ctx, weekRest) };
+  }
   if (!ctx.freqGap) {
     // la part visée se partage entre les pièces qui vont avec l'occasion (pas de derbies pour un jean du dimanche)
     const occ = occOf(ctx);
@@ -693,6 +740,8 @@ function evaluate(c, ctx, P, scores, have, recentSets) {
   // Tes étoiles : chaque pièce est ramenée vers la fréquence que demandent ses étoiles
   // (compté pièce par pièce, pas dilué dans la moyenne)
   for (const p of parts) s += starPull(p, ctx);
+  // Rotation : ce qui a été porté dans la semaine laisse la place au reste du dressing
+  for (const p of parts) s += weekPull(p, ctx);
   // Le caractère de l'occasion (pièce par pièce, puis l'ensemble)
   const occId = occOf(ctx).id;
   for (const p of parts) s += occAffinity(p, occId) * 0.3;
@@ -971,6 +1020,8 @@ export function recommend(ctx, { count = 3 } = {}) {
   const lastWorn = lastWornMap(ctx.history);
   const scores = new Map();
   for (const it of pool) scores.set(it.id, itemScore(it, ctx, P, lastWorn));
+  // Pièces examinées en premier : les mieux adaptées, celles déjà portées dans la semaine après les autres
+  const rank = new Map(pool.map((it) => [it.id, scores.get(it.id) + weekPull(it, ctx)]));
   const by = (cat) => pool.filter((i) => i.category === cat);
   const cats = {
     top: by('top'), knit: by('knit'), bottom: by('bottom'), dress: by('dress'),
@@ -984,7 +1035,7 @@ export function recommend(ctx, { count = 3 } = {}) {
       const it = lockedItem(slot);
       return [it || null];
     }
-    const list = topK(cats[slot], scores, k);
+    const list = topK(cats[slot], rank, k);
     if (!list.length) return [null];
     return optional ? [null, ...list] : list;
   };
@@ -1005,7 +1056,7 @@ export function recommend(ctx, { count = 3 } = {}) {
   // en dessous du seuil de ressenti, une veste ou un manteau d'office (si tu en as une de disponible)
   const outers = cand('outer', 5, !needsOuter(P, ctx.prefs));
   const midPool = pool.filter(isMidLayer);
-  const knits = 'knit' in lock ? [lockedItem('knit') || null] : [null, ...topK(midPool, scores, 5)];
+  const knits = 'knit' in lock ? [lockedItem('knit') || null] : [null, ...topK(midPool, rank, 5)];
   const shoes = cand('shoes', 5, false);
   if (wantA) {
     const tops = have.top || lock.top ? cand('top', 7, have.knit) : [null];

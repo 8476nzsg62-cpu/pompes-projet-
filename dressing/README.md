@@ -54,6 +54,10 @@ tes goûts. Elle apprend de chacun de tes choix.
   pull, pantalon) revient au plus une fois par semaine, le temps d'une machine de blanc.
   Rien ne s'affiche : la pièce n'est simplement pas proposée, et une autre pièce blanche
   prend le relais si tu en as plusieurs. Si c'est ton seul haut possible, l'app la reprend.
+- **Porté cette semaine, moins proposé** : une pièce sortie dans les 7 derniers jours passe
+  derrière celles qui se reposent, d'autant plus qu'elle est récente ou revenue plusieurs
+  fois. Ce n'est pas une interdiction : la météo, l'occasion et l'accord des couleurs passent
+  avant, et tes pièces 5 étoiles reviennent plus vite.
 - **Une même veste 2 fois par semaine au plus** : sur les 7 derniers jours, une veste, un
   blouson ou un manteau déjà porté deux fois laisse sa place à une autre. S'il n'y en a pas
   d'autre qui convienne (météo, occasion), l'app la reprend et te le dit.

@@ -932,6 +932,39 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Profil : jusqu’à 10 couleurs toutes affichées, au-delà le reste est regroupé et la barre fait 100 %', pal10.length === 10 && !pal10.some((c) => c.other) && pal12.length === 10 && pal12.at(-1).other && pal12.at(-1).count === 3 && Math.abs(pal12.reduce((a, c) => a + c.share, 0) - 1) < 1e-9);
 }
 
+// Rotation : une pièce portée dans la semaine est moins proposée
+{
+  const EN = await import(new URL('js/core/engine.js', here));
+  const { manualWeather } = await import(new URL('js/core/weather.js', here));
+  const { addDays } = await import(new URL('js/core/util.js', here));
+  const date = '2027-04-20';
+  const mk = (id, category, type, color, extra = {}) => ({ id, name: id, category, type, colors: [{ name: color }], styles: ['Casual'], seasons: [], occasions: [], status: 'active', rating: 3, ...extra });
+  const worn = (n, ...ids) => ({ id: 'w' + n + ids[0], date: addDays(date, -n), status: 'worn', ids });
+  const wk = EN.weekRestMap([worn(2, 'a'), worn(5, 'b'), worn(7, 'c'), worn(2, 'd'), worn(4, 'd'), { ...worn(1, 'e'), status: 'planned' }], date);
+  check('Rotation : le frein s’efface jour après jour et disparaît après une semaine', wk.a > wk.b && wk.b > 0 && !wk.c && !wk.e && wk.d > wk.a, JSON.stringify(wk));
+  const base = [mk('jean', 'bottom', 'Jean', 'Denim'), mk('baskets', 'shoes', 'Baskets', 'Blanc'), mk('veste', 'outer', 'Veste en jean', 'Denim')];
+  const tees = ['Gris', 'Noir', 'Marine'].map((c) => mk('tee-' + c, 'top', 'T-shirt', c));
+  const pickTop = (history) => {
+    const o = EN.recommend({ date, season: 'printemps', items: [...base, ...tees], history, memory: EN.emptyMemory(), prefs: {}, weather: manualWeather('mild'), occasion: 'casual' }, { count: 1 })[0];
+    return o.items.find((i) => i.category === 'top')?.id;
+  };
+  const first = pickTop([]);
+  const after = pickTop([worn(3, first)]);
+  check('Rotation : le haut favori porté il y a 3 jours laisse sa place', first && after && after !== first, `${first} → ${after}`);
+  const hist = [];
+  const seen = new Set();
+  for (let d = 0; d < 6; d++) {
+    const day = addDays(date, d);
+    const o = EN.recommend({ date: day, season: 'printemps', items: [...base, ...tees], history: hist, memory: EN.emptyMemory(), prefs: {}, weather: manualWeather('mild'), occasion: 'casual' }, { count: 1 })[0];
+    hist.push({ id: 'd' + d, date: day, status: 'worn', ids: o.items.map((i) => i.id) });
+    if (d < 3) seen.add(o.items.find((i) => i.category === 'top').id);
+  }
+  check('Rotation : trois hauts possibles, trois hauts différents en trois jours', seen.size === 3, [...seen].join(', '));
+  const cold = [mk('jean1', 'bottom', 'Jean', 'Denim'), mk('jean2', 'bottom', 'Jean', 'Noir'), mk('lin', 'bottom', 'Pantalon en lin', 'Beige', { material: 'Lin', warmth: 1, seasons: ['été'] }), mk('pull', 'knit', 'Pull', 'Gris'), mk('tee', 'top', 'T-shirt', 'Noir'), mk('manteau', 'outer', 'Manteau', 'Noir'), base[1]];
+  const o = EN.recommend({ date: '2027-01-12', season: 'hiver', items: cold, history: [{ id: 'x', date: '2027-01-09', status: 'worn', ids: ['jean1'] }, { id: 'y', date: '2027-01-10', status: 'worn', ids: ['jean2'] }], memory: EN.emptyMemory(), prefs: {}, weather: manualWeather('cold'), occasion: 'casual' }, { count: 1 })[0];
+  check('Rotation : jamais au prix d’une pièce inadaptée (pas de lin en plein froid)', o.items.find((i) => i.category === 'bottom').id === 'jean1', o.items.map((i) => i.id).join(', '));
+}
+
 // Confidentialité : verrou réseau de l'app
 {
   const fs = await import('node:fs');
