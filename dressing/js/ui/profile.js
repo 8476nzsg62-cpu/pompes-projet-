@@ -286,13 +286,13 @@ function WidgetSetup({ n }) {
           <ol class="steps">
             <li>Installe <b>Scriptable</b> depuis l'App Store (gratuit, sans pub).</li>
             <li>Touche <b>Copier le script</b> ci-dessous. Dans Scriptable, touche <b>+</b>, colle, puis renomme le script « Dressing ».</li>
-            <li>Sur l'écran d'accueil, appui long › <b>Modifier</b> › <b>Ajouter un widget</b> › <b>Scriptable</b> : choisis la taille (petite, moyenne ou grande).</li>
+            <li>Sur l'écran d'accueil, appui long › <b>Modifier</b> › <b>Ajouter un widget</b> › <b>Scriptable</b>. La taille <b>moyenne</b> est la plus belle pour la tenue et la semaine en photos.</li>
             <li>Appui long sur le widget › <b>Modifier le widget</b> › <b>Script</b> : « Dressing ». Laisse « When Interacting » sur <b>Open URL</b> : en le touchant, tu verras ta tenue en grand et en couleur.</li>
             <li>Dans <b>Parameter</b>, écris le mot du widget voulu (voir la liste) : <b>semaine</b>, <b>chiffres</b>, <b>ressortir</b> ou <b>achat</b>. Laisse vide pour la prochaine tenue. Ajoute autant de widgets que tu veux, avec le même script.</li>
           </ol>
           <button class="btn primary block" onClick=${() => copyText(widgetScript(widgetLink(n)), 'Script copié')}><${Icon} name="link" />Copier le script</button>
           <button class="btn block" onClick=${prepare} disabled=${busy}>${busy ? html`<${Spinner} />` : html`<${Icon} name="refresh" />`}Actualiser les widgets</button>
-          <p class="footnote" style="margin:0;line-height:1.5">Ça marche aussi sur l'écran verrouillé (widget rond, rectangulaire ou en ligne) : iOS l'affiche sans couleur, alors la tenue y apparaît en silhouette blanche. Les widgets se mettent à jour tout seuls ; leurs données, elles, sont préparées quand tu ouvres Dressing. Tu avais déjà le widget ? Recopie le script une fois et remplace l'ancien dans Scriptable. Garde le script pour toi : il contient ta clé.</p>
+          <p class="footnote" style="margin:0;line-height:1.5">Ça marche aussi sur l'écran verrouillé (widget rond, rectangulaire ou en ligne) : iOS l'affiche sans couleur, alors tes pièces y apparaissent en silhouettes blanches. Sur l'écran d'accueil, garde les icônes en <b>Clair</b>, <b>Sombre</b> ou <b>Automatique</b> : en « Transparent » ou « Teinté », iOS enlève aussi les couleurs des widgets. Les widgets se mettent à jour tout seuls ; leurs données, elles, sont préparées quand tu ouvres Dressing. Tu avais déjà les widgets ? Recopie le script une fois et remplace l'ancien dans Scriptable. Garde le script pour toi : il contient ta clé.</p>
         </div>`
       : null}`;
 }

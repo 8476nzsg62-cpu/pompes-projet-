@@ -5,7 +5,7 @@ import * as idb from '../core/idb.js';
 import { typeInfo } from '../core/taxonomy.js';
 import { isoFrame } from '../core/iso.js';
 import { visualOf } from '../core/shots.js';
-import { composeOutfit, fitComposition, guessBox } from '../core/compose.js';
+import { composeOutfit, composeLineup, composeFigure, fitComposition, guessBox } from '../core/compose.js';
 import { garmentSVG } from './garments.js';
 
 export const shapeOf = (item) => typeInfo(item?.type, item?.category).shape;
@@ -229,11 +229,10 @@ function flatten(img, keep = 0.25) {
 
 const fmtDay = (d) => d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
-/**
- * Dessine la tenue dans une image (par défaut 1080 × 1350, format portrait des notifications).
- * opts = { date: Date, weather: { temp, label } | null, title }
- */
-export async function renderOutfitImage(o, { width = 1080, height = 1350, date = new Date(), weather = null, title = '', header = true, bg: bgColors = ['#fbfbfd', '#eeeef2'], shadow = true, flat = false } = {}) {
+const LAYOUTS = { board: composeOutfit, lineup: composeLineup, figure: composeFigure };
+
+/** Charge les images d'une tenue et la compose. Renvoie { comp, imgs }. */
+async function loadOutfit(o, { flat = false, layout = 'board' } = {}) {
   const items = outfitItems(o);
   const srcs = new Map(items.map((it) => [it.id, artSource(it, { full: true })]));
   await Promise.all([...srcs.values()].map(measureSource));
@@ -245,7 +244,34 @@ export async function renderOutfitImage(o, { width = 1080, height = 1350, date =
       if (img) imgs.set(it.id, flat && srcs.get(it.id).kind === 'shot' ? flatten(img) : img);
     }),
   );
-  const comp = composeOutfit(o, (it) => metricsFor(it, srcs.get(it.id), { guess: true }), shapeOf);
+  return { comp: LAYOUTS[layout](o, (it) => metricsFor(it, srcs.get(it.id), { guess: true }), shapeOf), imgs };
+}
+
+/** Dessine une tenue composée dans le rectangle [x, y, w, h], avec une ombre douce si demandé. */
+function drawOutfit(g, { comp, imgs }, [x, y, w, h], { pad = 0.07, shadow = 0, blur = 0.022, drop = 0.01, size = w } = {}) {
+  for (const p of fitComposition(comp, w, h, { pad }).sort((a, b) => a.z - b.z)) {
+    const img = imgs.get(p.item.id);
+    if (!img) continue;
+    g.save();
+    if (shadow) {
+      g.shadowColor = `rgba(30, 30, 50, ${shadow})`;
+      g.shadowBlur = size * blur;
+      g.shadowOffsetY = size * drop;
+    }
+    g.drawImage(img, x + p.left, y + p.top, p.width, p.height);
+    g.restore();
+  }
+}
+
+/** Fond des widgets : le gris clair des photos studio, uni pour se fondre dans le widget. */
+export const STUDIO_BG = '#efefed';
+
+/**
+ * Dessine la tenue dans une image (par défaut 1080 × 1350, format portrait des notifications).
+ * opts = { date: Date, weather: { temp, label } | null, title, layout: 'board' | 'lineup' }
+ */
+export async function renderOutfitImage(o, { width = 1080, height = 1350, date = new Date(), weather = null, title = '', header = true, bg: bgColors = ['#fbfbfd', '#eeeef2'], shadow = true, flat = false, layout = 'board', pad = 0.07 } = {}) {
+  const loaded = await loadOutfit(o, { flat, layout });
 
   const c = document.createElement('canvas');
   c.width = width;
@@ -261,19 +287,7 @@ export async function renderOutfitImage(o, { width = 1080, height = 1350, date =
   }
   if (!header) {
     // version widget : seulement les pièces, sur un fond uni
-    const placed = fitComposition(comp, width, height, { pad: 0.07 });
-    for (const p of [...placed].sort((a, b) => a.z - b.z)) {
-      const img = imgs.get(p.item.id);
-      if (!img) continue;
-      g.save();
-      if (shadow) {
-        g.shadowColor = 'rgba(30, 30, 50, 0.14)';
-        g.shadowBlur = width * 0.022;
-        g.shadowOffsetY = width * 0.01;
-      }
-      g.drawImage(img, p.left, p.top, p.width, p.height);
-      g.restore();
-    }
+    drawOutfit(g, loaded, [0, 0, width, height], { pad, shadow: shadow ? 0.14 : 0, size: Math.min(width, height) });
     return c;
   }
   const glow = g.createRadialGradient(width * 0.3, height * 0.12, 0, width * 0.3, height * 0.12, width * 0.9);
@@ -312,35 +326,24 @@ export async function renderOutfitImage(o, { width = 1080, height = 1350, date =
   g.fillText(title || 'Ta tenue du jour', L, y2, R - L - (tempW ? tempW + width * 0.05 : 0));
 
   const top = head;
-  const placed = fitComposition(comp, width, height - top, { pad: 0.08 });
-  for (const p of [...placed].sort((a, b) => a.z - b.z)) {
-    const img = imgs.get(p.item.id);
-    if (!img) continue;
-    g.save();
-    g.shadowColor = 'rgba(30, 30, 50, 0.16)';
-    g.shadowBlur = width * 0.025;
-    g.shadowOffsetY = width * 0.012;
-    g.drawImage(img, p.left, top + p.top, p.width, p.height);
-    g.restore();
-  }
+  drawOutfit(g, loaded, [0, top, width, height - top], { pad: 0.08, shadow: 0.16, blur: 0.025, drop: 0.012 });
   return c;
 }
 
 export const canvasToJpeg = (c, q = 0.86) => new Promise((r) => c.toBlob(r, 'image/jpeg', q));
 
 /**
- * La tenue pour l'écran verrouillé, où l'iPhone affiche les widgets sans couleur : les pièces
- * en blanc sur fond transparent. L'opacité suit la clarté de chaque pièce (un pull marine est
- * plus discret qu'un t-shirt blanc) et un fin trait sépare les pièces qui se superposent.
+ * Pièces en blanc sur fond transparent, pour l'écran verrouillé, où l'iPhone affiche les widgets
+ * sans couleur. L'opacité suit la clarté de chaque pièce (un pull marine est plus discret qu'un
+ * t-shirt blanc) et un fin trait sépare les pièces qui se superposent. `c` est dessiné en double
+ * taille : il est réduit de moitié, pour des bords nets et doux.
  */
-export async function renderLockImage(o, size = 240) {
-  // dessinée en double taille puis réduite : des bords nets et doux
-  const big = size * 2;
-  const c = await renderOutfitImage(o, { width: big, height: big, header: false, bg: null, shadow: false, flat: true });
+function whiten(c) {
+  const W = c.width, H = c.height;
   const g = c.getContext('2d');
-  const im = g.getImageData(0, 0, big, big);
+  const im = g.getImageData(0, 0, W, H);
   const d = im.data;
-  const n = big * big;
+  const n = W * H;
   const A = new Float32Array(n);
   const L0 = new Float32Array(n);
   for (let i = 0; i < n; i++) {
@@ -350,35 +353,35 @@ export async function renderLockImage(o, size = 240) {
   // clarté lissée (moyenne 5×5) : la texture des pièces ne fait pas de faux bords
   const L = new Float32Array(n);
   const R = 2;
-  for (let y = 0; y < big; y++) {
-    for (let x = 0; x < big; x++) {
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
       let sum = 0, w = 0;
       for (let dy = -R; dy <= R; dy++) {
         const yy = y + dy;
-        if (yy < 0 || yy >= big) continue;
+        if (yy < 0 || yy >= H) continue;
         for (let dx = -R; dx <= R; dx++) {
           const xx = x + dx;
-          if (xx < 0 || xx >= big) continue;
-          const k = yy * big + xx;
+          if (xx < 0 || xx >= W) continue;
+          const k = yy * W + xx;
           if (A[k] < 0.5) continue;
           sum += L0[k];
           w++;
         }
       }
-      L[y * big + x] = w ? sum / w : L0[y * big + x];
+      L[y * W + x] = w ? sum / w : L0[y * W + x];
     }
   }
   const S = 3; // écart pour repérer le bord entre deux pièces
-  for (let y = 0; y < big; y++) {
-    for (let x = 0; x < big; x++) {
-      const i = y * big + x;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
       if (!A[i]) continue;
       let e = 0;
       if (A[i] > 0.9) {
         for (const [dx, dy] of [[S, 0], [0, S], [-S, 0], [0, -S]]) {
           const xx = x + dx, yy = y + dy;
-          if (xx < 0 || yy < 0 || xx >= big || yy >= big) continue;
-          const j = yy * big + xx;
+          if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+          const j = yy * W + xx;
           if (A[j] > 0.9 && L[j] < L[i]) e = Math.max(e, L[i] - L[j]);
         }
       }
@@ -389,12 +392,51 @@ export async function renderLockImage(o, size = 240) {
   }
   g.putImageData(im, 0, 0);
   const out = document.createElement('canvas');
-  out.width = size;
-  out.height = size;
+  out.width = W / 2;
+  out.height = H / 2;
   const og = out.getContext('2d');
   og.imageSmoothingQuality = 'high';
-  og.drawImage(c, 0, 0, size, size);
+  og.drawImage(c, 0, 0, W / 2, H / 2);
   return out;
+}
+
+/** La tenue en silhouette blanche pour l'écran verrouillé (carrée, ou en rang et large). */
+export async function renderLockImage(o, width = 240, height = width, { layout = 'board' } = {}) {
+  return whiten(await renderOutfitImage(o, { width: width * 2, height: height * 2, header: false, bg: null, shadow: false, flat: true, layout, pad: layout === 'board' ? 0.07 : 0.01 }));
+}
+
+/** Tailles des images des widgets (les mêmes proportions sont écrites dans le script des widgets). */
+export const WIDGET_ART = { lineup: [1320, 480], week: [1260, 356], lockLineup: [480, 168], lockWeek: [476, 134] };
+
+/**
+ * La semaine en une image : 7 colonnes égales, du lundi au dimanche. `days` = 7 cases, chacune vide
+ * (null) ou { outfit, ghost } ; ghost : tenue prévue pour demain, dessinée en transparence.
+ */
+export async function renderWeekImage(days, { lock = false } = {}) {
+  const [w, h] = lock ? WIDGET_ART.lockWeek.map((v) => v * 2) : WIDGET_ART.week;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  if (!lock) {
+    g.fillStyle = STUDIO_BG;
+    g.fillRect(0, 0, w, h);
+  }
+  const cw = w / 7;
+  for (let i = 0; i < 7; i++) {
+    const day = days[i];
+    if (!day?.outfit) continue;
+    const loaded = await loadOutfit(day.outfit, { layout: 'figure', flat: lock });
+    // colonne dessinée à part : la transparence s'applique à la tenue entière, pas à chaque pièce
+    const col = document.createElement('canvas');
+    col.width = Math.round(cw);
+    col.height = h;
+    drawOutfit(col.getContext('2d'), loaded, [0, 0, col.width, h], { pad: 0.02, shadow: lock ? 0 : 0.14, blur: 0.04, drop: 0.015 });
+    g.globalAlpha = day.ghost ? 0.45 : 1;
+    g.drawImage(col, Math.round(i * cw), 0);
+    g.globalAlpha = 1;
+  }
+  return lock ? whiten(c) : c;
 }
 
 export function canvasToPng(c) {
