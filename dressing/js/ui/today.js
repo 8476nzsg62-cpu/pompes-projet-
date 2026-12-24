@@ -634,6 +634,7 @@ export function OutfitSheet({ id, closing, outfitId }) {
     ${o ? html`<${OutfitBoard} outfit=${o} mini />` : null}
     <h3 class="outfit-title">${rec.title || 'Tenue portée'}</h3>
     <p class="footnote" style="margin:0 4px 12px">${OCC[rec.occasion]?.label || ''}${rec.weather ? ` · ${rec.weather.t}° · ${rec.weather.label}` : ''}</p>
+    <button class="btn block soft" style="margin:0 0 16px" onClick=${() => openSheet('logday', { date: rec.date, outfitId: rec.id })}><${Icon} name="pencil" />Modifier la tenue</button>
     ${rated ? html`<${RatingCard} rating=${rated.rating} swap=${rated.swap} />` : null}
     ${rated?.rating?.outerMissing && st.items.some((i) => i.category === 'outer')
       ? html`<button class="cal-fix" onClick=${() => openSheet('jackets', { outfitId: rec.id })}><span class="cal-fix-ic"><${Icon} name="hanger" /></span><span class="grow"><b>Quelle veste portais-tu ?</b><small>Aucune n’est notée. Ajoute-la pour une note complète.</small></span><${Icon} name="chevronRight" class="chev" /></button>`
@@ -642,7 +643,6 @@ export function OutfitSheet({ id, closing, outfitId }) {
       ${items.map((it) => html`<button class="cell" onClick=${() => openSheet('item', { itemId: it.id })}><${Thumb} item=${it} /><span class="label">${it.name}</span><${Icon} name="chevronRight" class="chev" /></button>`)}
     </div>
     <div class="btn-row" style="margin-top:16px">
-      <button class="btn" onClick=${() => { closeSheet(id); openSheet('logday', { date: rec.date, outfitId: rec.id }); }}><${Icon} name="pencil" />Modifier</button>
       <button class="btn" onClick=${async () => { await store.learn({ type: 'like', ids: rec.ids }); store.toast('Noté !', { icon: 'heartFill' }); }}><${Icon} name="heart" />J'ai aimé</button>
       <button class="btn danger" onClick=${async () => { await store.deleteOutfit(rec.id); closeSheet(id); }}><${Icon} name="trash" />Retirer</button>
     </div>
