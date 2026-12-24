@@ -647,9 +647,9 @@ ol.steps b { color: var(--ink); font-weight: 600; }
 .log-sec .opt { color: var(--ink-3); }
 .pick-row { display: flex; gap: 10px; overflow-x: auto; margin: -6px -16px 0; padding: 8px 16px 6px; scrollbar-width: none; }
 .pick-row::-webkit-scrollbar { display: none; }
-.pick-row .pick { flex: none; width: 84px; display: grid; justify-items: center; gap: 6px; padding: 0; }
+.pick-row .pick { flex: none; width: 84px; display: grid; justify-items: center; align-content: start; gap: 6px; padding: 0; overflow: visible; background: none; box-shadow: none; border-radius: 0; }
 .pick-art { position: relative; width: 84px; height: 84px; border-radius: 22px; background: var(--card); box-shadow: var(--shadow); display: grid; place-items: center; transition: transform 0.2s var(--spring), box-shadow 0.2s; }
-.pick-art .art { width: 78%; height: 78%; filter: var(--piece-shadow); }
+.pick-art .art { position: absolute; inset: 11%; width: auto; height: auto; filter: var(--piece-shadow); }
 .pick-art .art img, .pick-art .art svg { width: 100%; height: 100%; object-fit: contain; }
 .pick-row .pick:active .pick-art { transform: scale(0.94); }
 .pick-row .pick.on .pick-art { box-shadow: 0 0 0 2.5px var(--accent), var(--shadow); }
@@ -661,6 +661,27 @@ ol.steps b { color: var(--ink); font-weight: 600; }
 .pick-row .pick.on .pick-name { color: var(--ink); font-weight: 600; }
 .pick-row .pick.blocked .pick-art { opacity: 0.4; box-shadow: none; background: var(--tile); }
 .cell.blocked > .thumb, .cell.blocked .label > div:first-child { opacity: 0.45; }
+
+.pick-row .pick.none .no { width: 26px; height: 26px; color: var(--ink-3); }
+.pick-row .pick.none .pick-art { background: var(--tile); box-shadow: none; }
+.pick-row .pick.none.on .pick-art { box-shadow: 0 0 0 2.5px var(--accent); }
+/* Vestes à compléter */
+.cal-fix { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 12px; margin: 0 0 14px; border-radius: 16px; background: var(--accent-soft); text-align: left; color: var(--ink); }
+.cal-fix-ic { width: 36px; height: 36px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); }
+.cal-fix-ic svg { width: 19px; height: 19px; }
+.cal-fix .grow { min-width: 0; display: grid; gap: 1px; }
+.cal-fix b { font-size: 15px; font-weight: 600; line-height: 1.3; }
+.cal-fix small { font-size: 13px; line-height: 1.35; color: var(--ink-2); }
+.cal-fix .chev { width: 15px; height: 15px; flex: none; color: var(--ink-3); }
+.jk-day { padding: 14px 0 12px; border-top: 0.5px solid var(--sep); }
+.jk-day:first-of-type { border-top: 0; padding-top: 4px; }
+.jk-head { display: flex; align-items: center; gap: 10px; margin: 0 4px 12px; }
+.jk-head .grow { min-width: 0; display: grid; gap: 1px; }
+.jk-head b { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+.jk-head small { font-size: 13px; color: var(--ink-2); }
+.jk-look { display: flex; flex: none; gap: 2px; }
+.jk-look .art { width: 26px; height: 26px; }
+.jk-look .art img, .jk-look .art svg { width: 100%; height: 100%; object-fit: contain; }
 
 /* Note d'une tenue */
 .rating { padding: 16px; margin-bottom: 14px; }
