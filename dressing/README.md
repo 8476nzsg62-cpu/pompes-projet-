@@ -321,20 +321,21 @@ widget.
 
 | Mot | Widget | Ce qu'il montre |
 | --- | --- | --- |
-| *(vide)* | Prochaine tenue | La tenue du jour, puis celle de demain dès que tu as porté celle du jour ou après 19 h : l'image, la note, la météo et les pièces. |
-| `semaine` | Ta semaine | Tes tenues du lundi au dimanche, chacune avec sa note en couleur, ta série de jours et ta note moyenne. |
+| *(vide)* | Prochaine tenue | La tenue du jour, puis celle de demain dès que tu as porté celle du jour ou après 19 h : les photos des pièces côte à côte (moyen) ou la tenue composée (petit, grand), et une petite ligne avec la température et la note. |
+| `semaine` | Ta semaine | En moyen : les photos de tes tenues du lundi au dimanche, celle d'aujourd'hui, celle de demain en transparence, et ta série de jours. En petit et en grand : les notes en couleur. |
 | `chiffres` | Ton dressing en chiffres | La part du dressing portée sur 30 jours, tes pièces, tes tenues portées, ta série et tes favorites. |
 | `ressortir` | À ressortir | Les pièces de saison au placard depuis au moins 2 semaines, la plus oubliée d'abord, avec leur couleur. |
 | `achat` | Prochain achat | Le podium des 3 pièces qui manquent le plus, avec leur note de priorité sur 10 et le nombre de pièces avec lesquelles elles iraient. |
 
-Les widgets sont sobres, clairs ou sombres selon ton iPhone, et chacun a sa couleur. Sur
-l'écran verrouillé, iOS affiche les widgets sans couleur : la tenue y apparaît en silhouette
-blanche. iOS ne laisse pas un widget ouvrir une web app de l'écran d'accueil (un lien ouvrirait
+Les widgets en photos gardent toujours le gris clair des photos studio ; les autres sont clairs ou
+sombres selon ton iPhone. Sur l'écran verrouillé, iOS affiche les widgets sans couleur : la tenue
+(et la semaine, en rectangulaire) y apparaît en silhouettes blanches. Pareil sur l'écran d'accueil
+si tes icônes sont en « Transparent » ou « Teinté » : garde *Clair*, *Sombre* ou *Automatique*. iOS ne laisse pas un widget ouvrir une web app de l'écran d'accueil (un lien ouvrirait
 Safari, sans tes données) : toucher un widget ouvre donc, dans Scriptable, une page avec ta
 tenue en grand et en couleur, ses pièces, les conseils, ta semaine, tes chiffres, les pièces à
 ressortir et tes prochains achats, à l'endroit du widget touché. Ils se mettent à jour tout seuls ; leurs données sont
-préparées quand tu ouvres Dressing (sans photo ni mesure). Tu avais déjà le widget de la
-prochaine tenue ? Recopie le script une fois et remplace l'ancien dans Scriptable. Garde le
+préparées quand tu ouvres Dressing (les images des tenues restent 3 jours sur ton service, sans
+aucune mesure). Tu avais déjà les widgets ? Recopie le script une fois et remplace l'ancien dans Scriptable. Garde le
 script pour toi : il contient ta clé.
 
 ## Les photos studio

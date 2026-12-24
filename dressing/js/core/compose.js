@@ -120,11 +120,73 @@ export function composeOutfit(o, metricsOf, shapeOf = (it) => it.shape) {
     pieces.push(e);
   });
 
-  const bounds = pieces.reduce(
+  return { pieces, bounds: boundsOf(pieces) };
+}
+
+/** Rectangle qui contient toutes les pièces posées. */
+const boundsOf = (pieces) =>
+  pieces.reduce(
     (b, p) => ({ x0: Math.min(b.x0, p.content.x0), y0: Math.min(b.y0, p.content.y0), x1: Math.max(b.x1, p.content.x1), y1: Math.max(b.y1, p.content.y1) }),
     { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity },
   );
-  return { pieces, bounds };
+
+/**
+ * La tenue en rang, pour un widget large : veste, pull, haut, bas puis chaussures côte à côte, à la
+ * même échelle et sans se cacher. Les accessoires se rangent au-dessus des chaussures.
+ */
+export function composeLineup(o, metricsOf, shapeOf = (it) => it.shape) {
+  const s = o?.slots || {};
+  const GAP = 46;
+  const make = (item, role, cat) => (item ? { item, role, z: 0, anchorDrop: 0, m: measureOf(metricsOf(item), { shape: shapeOf(item) }, cat) } : null);
+  const row = [make(s.outer, 'outer', 'outer'), make(s.knit, 'knit', 'knit'), make(s.top, 'top', 'top'), make(s.dress, 'dress', 'dress'), make(s.bottom, 'bottom', 'bottom')].filter(Boolean);
+  const last = [...(o?.accessories || []).map((a) => make(a, 'accessory', 'accessory')), make(s.shoes, 'shoes', 'shoes')].filter(Boolean);
+  // posées à part, les chaussures sont un peu agrandies : à l'échelle, elles seraient trop petites dans un widget
+  for (const e of last) if (e.role === 'shoes') e.m = { ...e.m, imgW: e.m.imgW * 1.22, imgH: e.m.imgH * 1.22 };
+  const tall = Math.max(0, ...row.map(heightOf));
+  const pieces = [];
+  let x = 0;
+  for (const e of row) {
+    const w = widthOf(e);
+    pieces.push(place(e, x + w / 2, 0, 'center'));
+    x += w + GAP;
+  }
+  if (last.length) {
+    // en bas, au niveau de l'ourlet ; seules, au milieu
+    const w = Math.max(...last.map(widthOf));
+    const h = last.reduce((a, e) => a + heightOf(e), 0) + GAP * (last.length - 1);
+    let y = row.length && last.length === 1 ? Math.max(tall / 2 - h, -h / 2) : -h / 2;
+    for (const e of last) {
+      pieces.push(place(e, x + w / 2, y + heightOf(e) / 2, 'center'));
+      y += heightOf(e) + GAP;
+    }
+  }
+  pieces.forEach((p, i) => (p.z = i));
+  return { pieces, bounds: boundsOf(pieces) };
+}
+
+/** Cadre de la silhouette étroite : débord de la veste et demi-largeur (unités de vêtement). */
+const FIGURE = { peek: 105, half: 385 };
+
+/**
+ * La tenue en silhouette étroite, pour les petites colonnes de la semaine : la veste derrière, le
+ * haut visible, le bas et les chaussures. Le cadre est fixe : tous les jours sont à la même échelle.
+ */
+export function composeFigure(o, metricsOf, shapeOf = (it) => it.shape) {
+  const s = o?.slots || {};
+  const slim = { slots: { knit: s.knit, top: s.knit ? null : s.top, dress: s.dress, bottom: s.bottom, shoes: s.shoes, outer: s.outer } };
+  const comp = composeOutfit(slim, metricsOf, shapeOf);
+  const outer = comp.pieces.find((p) => p.role === 'outer');
+  const main = comp.pieces.find((p) => ['knit', 'top', 'dress'].includes(p.role));
+  if (outer && main) {
+    // la veste dépasse seulement d'un côté, juste assez pour qu'on la reconnaisse
+    const dx = main.content.x0 - FIGURE.peek - outer.content.x0;
+    outer.img.x += dx;
+    outer.content.x0 += dx;
+    outer.content.x1 += dx;
+  }
+  const b = comp.pieces.length ? boundsOf(comp.pieces) : { x0: 0, x1: 0 };
+  const mid = (b.x0 + b.x1) / 2;
+  return { pieces: comp.pieces, bounds: { x0: mid - FIGURE.half, x1: mid + FIGURE.half, y0: -110, y1: 1330 } };
 }
 
 /**

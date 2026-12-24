@@ -5,18 +5,19 @@ import * as store from '../core/store.js';
 import { recommend } from '../core/engine.js';
 import { dayKey, addDays } from '../core/util.js';
 import { uploadOutfitImage, supportsImages, supportsWidget, supportsBoard, supportsLock, uploadBoard, NotifierOutdated } from '../core/notify.js';
-import { widgetBoard } from '../core/widget.js';
+import { widgetBoard, widgetSlot, mondayOf } from '../core/widget.js';
 import { computeProfile } from '../core/profile.js';
 import { missingPodium } from '../core/podium.js';
 import { seasonOf } from '../core/util.js';
-import { rateRecord } from './rating.js';
-import { artSource, renderOutfitImage, renderLockImage, canvasToJpeg, canvasToPng } from './outfit-art.js';
+import { rateRecord, recSlots } from './rating.js';
+import { artSource, renderOutfitImage, renderLockImage, renderWeekImage, canvasToJpeg, canvasToPng, STUDIO_BG, WIDGET_ART } from './outfit-art.js';
 import { toRecord, localTitle, hydrate } from './outfit.js';
 import { autoOccasion } from './today.js';
 import { rateOutfit } from '../core/rating.js';
 import { OCC } from '../core/taxonomy.js';
 
 const SIG_KEY = 'dressing-outfit-img';
+const WEEK = 'semaine:'; // signature de l'image d'une semaine (suivie de son lundi)
 const readSigs = () => {
   try {
     return JSON.parse(localStorage.getItem(SIG_KEY) || '{}');
@@ -26,7 +27,8 @@ const readSigs = () => {
 };
 const writeSig = (date, sig) => {
   const today = dayKey();
-  const sigs = Object.fromEntries(Object.entries(readSigs()).filter(([d]) => d >= today || d === 'fallback'));
+  const keep = (k) => k === 'fallback' || (k.startsWith(WEEK) ? k.slice(WEEK.length) >= addDays(today, -6) : k >= today);
+  const sigs = Object.fromEntries(Object.entries(readSigs()).filter(([k]) => keep(k)));
   sigs[date] = sig;
   try {
     localStorage.setItem(SIG_KEY, JSON.stringify(sigs));
@@ -100,13 +102,50 @@ async function push(n, date, o, octx, weather, { worn = false } = {}) {
   const blob = await canvasToJpeg(canvas);
   await uploadOutfitImage(n, date, blob, outfitText(o), { meta: outfitMeta(o, octx, weather, { worn }) });
   if (supportsWidget(n)) {
-    // image carrée, sans en-tête, pour le widget de l'écran d'accueil
-    const sq = await renderOutfitImage(o, { width: 720, height: 720, header: false, bg: ['#ffffff', '#f2f2f5'] });
+    // images sans en-tête pour les widgets, sur le gris clair des photos studio : la tenue composée
+    // (carrée) et les pièces côte à côte (large)
+    const bg = [STUDIO_BG, STUDIO_BG];
+    const sq = await renderOutfitImage(o, { width: 1000, height: 1000, header: false, bg, pad: 0.03 });
     await uploadOutfitImage(n, date, await canvasToJpeg(sq, 0.88), '', { kind: 'w' });
     // silhouette blanche sur fond transparent, pour l'écran verrouillé (affiché sans couleur)
     if (supportsLock(n)) await uploadOutfitImage(n, date, await canvasToPng(await renderLockImage(o)), '', { kind: 'l' });
+    if (n.widget) {
+      const slot = widgetSlot('lineup', date);
+      const [W, H] = WIDGET_ART.lineup;
+      const row = await renderOutfitImage(o, { width: W, height: H, header: false, bg, layout: 'lineup', pad: 0.01 });
+      await uploadOutfitImage(n, slot, await canvasToJpeg(row, 0.88), '', { kind: 'w' });
+      if (supportsLock(n)) await uploadOutfitImage(n, slot, await canvasToPng(await renderLockImage(o, ...WIDGET_ART.lockLineup, { layout: 'lineup' })), '', { kind: 'l' });
+    }
   }
   return title;
+}
+
+/**
+ * Les 7 cases d'une semaine : la tenue portée chaque jour, celle proposée aujourd'hui, et celle
+ * prévue demain en transparence (`plans` = { date: tenue }). Une case vide vaut null.
+ */
+export function weekDays(monday, { outfits = [], items = [], plans = {}, today = dayKey() } = {}) {
+  const byId = Object.fromEntries(items.map((i) => [i.id, i]));
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(monday, i);
+    const rec = outfits.filter((o) => o.status === 'worn' && o.date === date).pop();
+    const slots = rec ? recSlots(rec, byId) : plans[date]?.slots;
+    const list = Object.values(slots || {}).filter(Boolean);
+    return list.length ? { outfit: { slots, items: list }, ghost: !rec && date > today } : null;
+  });
+}
+
+/** Dépose l'image d'une semaine si elle a changé (et une fois par jour : le service la garde 3 jours). */
+async function pushWeek(n, monday, plans, sigs) {
+  const st = store.getState();
+  const days = weekDays(monday, { outfits: st.outfits, items: st.items, plans });
+  if (!days.some(Boolean)) return;
+  const sig = [dayKey(), 'v1', ...days.map((d) => (d ? (d.ghost ? '~' : '') + d.outfit.items.map((i) => artSource(i, { full: true }).id).join(',') : ''))].join('|');
+  if (sigs[WEEK + monday] === sig) return;
+  const slot = widgetSlot('week', monday);
+  await uploadOutfitImage(n, slot, await canvasToJpeg(await renderWeekImage(days), 0.88), '', { kind: 'w' });
+  if (supportsLock(n)) await uploadOutfitImage(n, slot, await canvasToPng(await renderWeekImage(days, { lock: true })), '', { kind: 'l' });
+  writeSig(WEEK + monday, sig);
 }
 
 /** Image « ouvre Dressing » quand aucune tenue n'est prête (l'app n'a pas été ouverte la veille). */
@@ -209,7 +248,7 @@ export async function syncOutfitImages({ ctx, main, worn, weather, force = false
     await uploadOutfitImage(n, 'fallback', await fallbackImage(), '');
     writeSig('fallback', 'v1');
   }
-  const w2 = supportsWidget(n) ? (supportsLock(n) ? 'w3' : 'w2') : '';
+  const w2 = supportsWidget(n) ? (supportsLock(n) ? 'w5' : 'w4') + (n.widget ? 'r' : '') : '';
   // les visuels comptent aussi : une nouvelle photo studio refait l'image
   const sigOf = (o, w, extra = '') => [o.items.map((i) => i.id + ':' + artSource(i, { full: true }).id).join(','), o.title || '', w ? Math.round(w.temp ?? w.max ?? 0) : '', w?.label || '', w2, extra].join('|');
   // Aujourd'hui (inutile le soir : la notification du jour est passée)
@@ -230,6 +269,13 @@ export async function syncOutfitImages({ ctx, main, worn, weather, force = false
       writeSig(plan.date, sig);
     }
   }
-  if (n.widget) done.board = await syncWidgetBoard({ force });
+  if (n.widget) {
+    done.board = await syncWidgetBoard({ force });
+    if (supportsWidget(n)) {
+      // la semaine en cours, et la suivante quand demain est un lundi
+      const plans = { ...(weather?.forTomorrow ? {} : { [ctx.date]: main }), ...(plan ? { [plan.date]: plan.outfit } : {}) };
+      for (const monday of new Set([dayKey(), plan?.date || dayKey()].map(mondayOf))) await pushWeek(n, monday, plans, sigs);
+    }
+  }
   return done;
 }

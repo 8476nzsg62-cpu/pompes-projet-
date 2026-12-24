@@ -10,12 +10,22 @@ import { addDays, daysBetween, dayKey } from './util.js';
 
 /** Les widgets : le mot à écrire dans « Parameter » (vide pour la prochaine tenue). */
 export const WIDGETS = [
-  { id: 'tenue', word: '', name: 'Prochaine tenue', line: 'La tenue du jour, puis celle de demain : image, note, météo et pièces.', icon: 'tshirt', color: '#0a84ff' },
-  { id: 'semaine', word: 'semaine', name: 'Ta semaine', line: 'Tes tenues du lundi au dimanche avec leur note, et ta série de jours.', icon: 'calendar', color: '#34c759' },
+  { id: 'tenue', word: '', name: 'Prochaine tenue', line: 'Les photos de la tenue du jour, puis de celle de demain, avec la météo et la note.', icon: 'tshirt', color: '#0a84ff' },
+  { id: 'semaine', word: 'semaine', name: 'Ta semaine', line: 'Les photos de tes tenues du lundi au dimanche, et ta série de jours.', icon: 'calendar', color: '#34c759' },
   { id: 'chiffres', word: 'chiffres', name: 'Ton dressing en chiffres', line: 'La part du dressing portée sur 30 jours, tes pièces, ta série et tes favorites.', icon: 'layers', color: '#5e5ce6' },
   { id: 'ressortir', word: 'ressortir', name: 'À ressortir', line: 'Les pièces que tu n’as pas portées depuis longtemps, à remettre en tenue.', icon: 'refresh', color: '#ff9500' },
   { id: 'achat', word: 'achat', name: 'Prochain achat', line: 'Le podium des pièces qui manquent le plus à ton dressing.', icon: 'bag', color: '#ff2d55' },
 ];
+
+/**
+ * Images en plus des widgets. Le service range une image par date ; ces images vont donc à une date
+ * qui n'existe pas (l'an 1026 pour la tenue en rang, l'an 3026 pour la semaine, au nom de son
+ * lundi) : rien à changer sur le service.
+ */
+export const widgetSlot = (kind, date) => (kind === 'week' ? '3' : '1') + date.slice(1);
+
+/** Lundi de la semaine d'une date (AAAA-MM-JJ). */
+export const mondayOf = (date) => addDays(date, -((new Date(date + 'T12:00:00').getDay() + 6) % 7));
 
 /** Pièces pas portées depuis au moins ce nombre de jours : « à ressortir ». */
 const SLEEP_DAYS = 14;
@@ -79,7 +89,7 @@ await (${scriptMain.toString()})(NEXT, typeof args !== "undefined" ? args.widget
 
 // Le script lui-même : il tourne sur l'iPhone, dans Scriptable (jamais dans l'app).
 // Dans un widget, il le dessine ; touché (ou lancé dans Scriptable), il montre la tenue en grand.
-/* global ListWidget, Color, Font, Size, SFSymbol, Request, config, Script, URLScheme, WebView */
+/* global ListWidget, Color, Font, Size, SFSymbol, Request, config, Script, URLScheme, WebView, Device */
 async function scriptMain(NEXT, PARAM, QUERY) {
   const BASE = NEXT.split('/next.json')[0];
   const KEY = (NEXT.split('k=')[1] || '').split('&')[0];
@@ -88,18 +98,24 @@ async function scriptMain(NEXT, PARAM, QUERY) {
   const word = String(PARAM || (QUERY && QUERY.vue) || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const KIND = /^(semaine|week)/.test(word) ? 'semaine' : /^(chiffre|stat|dressing)/.test(word) ? 'chiffres' : /^(ressort|oubli|placard)/.test(word) ? 'ressortir' : /^(achat|achet|shop|podium)/.test(word) ? 'achat' : 'tenue';
 
-  // Couleurs : sobres, claires ou sombres selon l'iPhone
-  const dyn = (l, d, a) => Color.dynamic(new Color(l, a == null ? 1 : a), new Color(d, a == null ? 1 : a));
+  const fam = config.widgetFamily || 'medium';
+  const lock = fam.indexOf('accessory') === 0;
+
+  // Couleurs : sobres, claires ou sombres selon l'iPhone. Les widgets en photos gardent toujours
+  // le gris clair des photos studio : une pièce noire s'y voit aussi bien la nuit.
+  const STUDIO = !lock && (KIND === 'tenue' || (KIND === 'semaine' && fam === 'medium'));
+  const pick = (l, d) => (STUDIO ? l : Color.dynamic(l, d));
+  const dyn = (l, d, a) => pick(new Color(l, a == null ? 1 : a), new Color(d, a == null ? 1 : a));
   const INK = dyn('#1d1d1f', '#f5f5f7');
   const INK2 = dyn('#86868b', '#98989d');
-  const BG = dyn('#ffffff', '#1c1c1e');
-  const FILL = Color.dynamic(new Color('#000000', 0.07), new Color('#ffffff', 0.12));
-  const FILL_SOFT = Color.dynamic(new Color('#000000', 0.035), new Color('#ffffff', 0.06));
-  const LINE = Color.dynamic(new Color('#000000', 0.12), new Color('#ffffff', 0.16));
+  const BG = STUDIO ? new Color('#efefed') : dyn('#ffffff', '#1c1c1e');
+  const FILL = pick(new Color('#000000', 0.07), new Color('#ffffff', 0.12));
+  const FILL_SOFT = pick(new Color('#000000', 0.035), new Color('#ffffff', 0.06));
+  const LINE = pick(new Color('#000000', 0.12), new Color('#ffffff', 0.16));
   const WHITE = Color.white();
   const TINTS = { tenue: ['#0071e3', '#2997ff'], semaine: ['#248a3d', '#30d158'], chiffres: ['#5856d6', '#7d7aff'], ressortir: ['#c93400', '#ff9f0a'], achat: ['#d30f45', '#ff375f'] };
   const ACCENT = dyn(TINTS[KIND][0], TINTS[KIND][1]);
-  const ACCENT_SOFT = Color.dynamic(new Color(TINTS[KIND][0], 0.12), new Color(TINTS[KIND][1], 0.2));
+  const ACCENT_SOFT = pick(new Color(TINTS[KIND][0], 0.12), new Color(TINTS[KIND][1], 0.2));
   const SYMBOLS = { clear: 'sun.max.fill', partly: 'cloud.sun.fill', cloudy: 'cloud.fill', fog: 'cloud.fog.fill', drizzle: 'cloud.drizzle.fill', rain: 'cloud.rain.fill', storm: 'cloud.bolt.rain.fill', snow: 'snowflake' };
   const fmt = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
   const noteColor = (n) => (n >= 8 ? dyn('#248a3d', '#30d158') : n >= 6 ? dyn('#0071e3', '#2997ff') : n >= 4 ? dyn('#b25000', '#ff9f0a') : dyn('#d70015', '#ff453a'));
@@ -143,6 +159,39 @@ async function scriptMain(NEXT, PARAM, QUERY) {
     } catch (e) {
       return null;
     }
+  }
+
+  // Images rangées à une date qui n'existe pas (voir widgetSlot dans l'app)
+  const slot = (first, k) => first + k.slice(1);
+  const lineup = (k, silhouette) => getImage((silhouette ? '/lock.png' : '/widget.jpg') + '?date=' + slot('1', k));
+  const weekStrip = (k, silhouette) => getImage((silhouette ? '/lock.png' : '/widget.jpg') + '?date=' + slot('3', k));
+  const monday = () => addDays(TODAY, -((parseKey(TODAY).getDay() + 6) % 7));
+
+  // Taille des widgets de cet iPhone : [côté du petit, largeur du moyen, hauteur du grand]
+  const SIZE = (() => {
+    let sw = 390, sh = 844;
+    try {
+      const z = Device.screenSize();
+      sw = Math.min(z.width, z.height);
+      sh = Math.max(z.width, z.height);
+    } catch (e) {
+      /* taille courante */
+    }
+    if (sw >= 428) return [170, 364, 382];
+    if (sw >= 414) return [169, 360, 379];
+    if (sw >= 390) return [158, 338, 354];
+    if (sw >= 375 && sh >= 812) return [155, 329, 345];
+    if (sw >= 360) return [148, 321, 324];
+    return [141, 292, 311];
+  })();
+  // La plus grande taille de proportion `ratio` (largeur / hauteur) qui tient dans maxW × maxH
+  const fitIn = (maxW, maxH, ratio) => (maxW / maxH > ratio ? new Size(Math.floor(maxH * ratio), Math.floor(maxH)) : new Size(Math.floor(maxW), Math.floor(maxW / ratio)));
+  function photo(parent, img, size) {
+    const r = row(parent);
+    r.addSpacer();
+    r.addImage(img).imageSize = size;
+    r.addSpacer();
+    return r;
   }
 
   // Petites briques de mise en page
@@ -251,8 +300,6 @@ async function scriptMain(NEXT, PARAM, QUERY) {
 
   const d = await getJSON();
   const B = d && d.board && d.board.v ? d.board : null;
-  const fam = config.widgetFamily || 'medium';
-  const lock = fam.indexOf('accessory') === 0;
   const w = new ListWidget();
   // Toucher le widget rouvre ce script dans Scriptable, qui montre la tenue en grand. (iOS ne
   // laisse pas un widget ouvrir une app web de l'écran d'accueil : un lien ouvrirait Safari, sans
@@ -281,8 +328,24 @@ async function scriptMain(NEXT, PARAM, QUERY) {
       text(w, ready ? (d.when === 'today' ? 'Aujourd’hui' : 'Demain') + ' · ' + d.title + (d.note != null ? ' · ' + fmt(d.note) : '') : 'Ouvre Dressing', Font.systemFont(12), WHITE);
       return;
     }
+    const temp = d ? (d.max != null ? d.max : d.temp) : null;
+    const line = (d && d.when === 'today' ? 'Aujourd’hui' : 'Demain') + (temp != null ? ' · ' + temp + '°' : '');
     // sur l'écran verrouillé, l'iPhone affiche les widgets sans couleur : la tenue y est une
     // silhouette blanche (préparée par l'app)
+    if (fam === 'accessoryRectangular' && ready && d.lock) {
+      const flat = await lineup(d.date, true);
+      if (flat) {
+        w.setPadding(0, 0, 0, 0);
+        photo(w, flat, fitIn(156, 54, 480 / 168));
+        w.addSpacer(2);
+        const r = row(w);
+        r.setPadding(0, 5, 0, 5);
+        text(r, line, Font.semiboldSystemFont(11), WHITE, 1);
+        r.addSpacer();
+        if (d.note != null) text(r, fmt(d.note), Font.boldSystemFont(11), WHITE, 1);
+        return;
+      }
+    }
     const sil = lock && ready ? await getImage(d.lock) : null;
     if (fam === 'accessoryCircular') {
       if (!sil) return lockCircle(w, ready && d.note != null ? fmt(d.note) : '–', d && d.when === 'today' ? 'auj.' : 'dem.');
@@ -309,77 +372,37 @@ async function scriptMain(NEXT, PARAM, QUERY) {
       return;
     }
     if (!ready) return message(w, when, 'Ouvre Dressing pour préparer ta prochaine tenue');
-    const img = await getImage(d.image);
-    if (fam === 'small') {
-      w.setPadding(12, 12, 12, 12);
-      const top = row(w);
-      text(top, when, Font.semiboldSystemFont(10), ACCENT);
-      top.addSpacer();
-      notePill(top, d.note, 11);
-      w.addSpacer(4);
-      if (img) {
-        const r = row(w);
-        r.addSpacer();
-        const i = r.addImage(img);
-        i.imageSize = new Size(76, 76);
-        i.cornerRadius = 14;
-        r.addSpacer();
-      }
-      w.addSpacer();
-      text(w, d.title, Font.boldSystemFont(12), INK, 2);
-    } else if (fam === 'large') {
-      const top = row(w);
-      text(top, when, Font.semiboldSystemFont(12), ACCENT);
-      top.addSpacer();
-      weatherRow(top, d, 14);
-      w.addSpacer(4);
-      text(w, d.title, Font.boldSystemFont(20), INK, 1);
-      w.addSpacer(8);
-      if (img) {
-        const r = row(w);
-        r.addSpacer();
-        const i = r.addImage(img);
-        i.imageSize = new Size(196, 196);
-        i.cornerRadius = 22;
-        r.addSpacer();
-      }
-      w.addSpacer(8);
-      notePill(w, d.note, 14, d.verdict, true);
-      w.addSpacer(6);
-      for (const tip of (d.tips || []).slice(0, 2)) {
-        const r = w.addStack();
-        r.spacing = 6;
-        symbol(r, 'checkmark.circle.fill', 11, ACCENT);
-        text(r, tip, Font.systemFont(12), INK2, 2);
-        w.addSpacer(3);
-      }
+    // la photo d'abord : pièces côte à côte sur le widget moyen, tenue composée sur les autres ;
+    // une seule petite ligne en dessous
+    const wide = fam === 'medium' && d.image ? await lineup(d.date) : null;
+    const img = wide || (await getImage(d.image));
+    const big = fam === 'large';
+    const side = fam === 'small' ? 12 : 14;
+    const top = big ? 14 : 10;
+    const bottom = big ? 16 : 11;
+    const cap = big ? 15 : fam === 'small' ? 12 : 13;
+    w.setPadding(top, side, bottom, side);
+    if (img) {
+      const h = (big ? SIZE[2] : SIZE[0]) - top - bottom - Math.ceil(cap * 1.25) - 5;
+      photo(w, img, fitIn((fam === 'small' ? SIZE[0] : SIZE[1]) - side * 2, h, wide ? 1320 / 480 : 1));
       w.addSpacer();
     } else {
-      w.setPadding(12, 12, 12, 16);
-      const r = row(w);
-      if (img) {
-        const i = r.addImage(img);
-        i.imageSize = new Size(132, 132);
-        i.cornerRadius = 18;
-        r.addSpacer(14);
-      }
-      const c = col(r);
-      text(c, when, Font.semiboldSystemFont(11), ACCENT);
-      c.addSpacer(2);
-      text(c, d.title, Font.boldSystemFont(16), INK, 2);
-      c.addSpacer(6);
-      weatherRow(c, d, 13);
-      c.addSpacer(6);
-      notePill(c, d.note, 12, d.verdict);
-      c.addSpacer(6);
-      text(c, (d.pieces || []).slice(0, 3).join(' · '), Font.systemFont(11), INK2, 2);
+      w.addSpacer();
+      text(w, d.title, Font.boldSystemFont(big ? 24 : 17), INK, 2);
+      w.addSpacer(4);
+      text(w, (d.pieces || []).join(' · '), Font.systemFont(12), INK2, big ? 5 : 2);
+      w.addSpacer();
     }
+    const r = row(w);
+    text(r, line, Font.semiboldSystemFont(cap), INK, 1);
+    r.addSpacer();
+    if (d.note != null) text(r, fmt(d.note), Font.boldSystemFont(cap), noteColor(d.note), 1);
   }
 
   /* ---------- Ta semaine ---------- */
   function week() {
     const days = B.days || {};
-    const mon = addDays(TODAY, -((parseKey(TODAY).getDay() + 6) % 7));
+    const mon = monday();
     const L = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
     const N = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
     const list = [];
@@ -419,11 +442,55 @@ async function scriptMain(NEXT, PARAM, QUERY) {
     }
     return b;
   }
-  function drawSemaine() {
+  // Une lettre par jour, sous les photos ; aujourd'hui est mis en avant
+  function weekLetters(parent, wk, width, size) {
+    const r = row(parent);
+    r.addSpacer();
+    wk.list.forEach((x) => {
+      const cell = box(r, width, size + 6);
+      cell.layoutHorizontally();
+      cell.centerAlignContent();
+      cell.addSpacer();
+      const b = box(cell, size + 6, size + 6, x.today && !lock ? INK : null, (size + 6) / 2);
+      const t = centered(b, x.letter, x.today ? Font.boldSystemFont(size) : Font.semiboldSystemFont(size), lock ? WHITE : x.today ? BG : INK2);
+      if (lock && !x.today) t.textOpacity = 0.6;
+      cell.addSpacer();
+    });
+    r.addSpacer();
+  }
+  async function drawSemaine() {
     if (!B) return lock ? lockLines(w, 'SEMAINE', 'Ouvre Dressing') : message(w, 'TA SEMAINE', 'Ouvre Dressing pour remplir ce widget', 'Il montre tes tenues de la semaine et leur note.');
     const wk = week();
     if (fam === 'accessoryInline') return text(w, (wk.streak ? 'Série ' + wk.streak + ' j · ' : '') + plural(wk.count, 'tenue', 'tenues') + ' cette semaine', Font.systemFont(12), WHITE);
     if (fam === 'accessoryCircular') return wk.streak ? lockCircle(w, String(wk.streak), wk.streak > 1 ? 'jours' : 'jour') : lockCircle(w, String(wk.count), 'tenues');
+    const strip = fam === 'medium' ? await weekStrip(monday()) : fam === 'accessoryRectangular' ? await weekStrip(monday(), true) : null;
+    if (strip && lock) {
+      w.setPadding(0, 0, 0, 0);
+      const r = row(w);
+      r.setPadding(0, 5, 0, 5);
+      text(r, 'Ta semaine', Font.semiboldSystemFont(11), WHITE, 1);
+      r.addSpacer();
+      if (wk.streak > 1) text(r, 'Série ' + wk.streak + ' j', Font.semiboldSystemFont(11), WHITE, 1);
+      w.addSpacer(1);
+      photo(w, strip, new Size(154, 43));
+      weekLetters(w, wk, 22, 8);
+      return;
+    }
+    if (strip) {
+      const c = Math.floor((SIZE[1] - 22) / 7);
+      w.setPadding(12, 11, 9, 11);
+      const r = row(w);
+      r.setPadding(0, 5, 0, 5);
+      text(r, 'Ta semaine', Font.semiboldSystemFont(13), INK, 1);
+      r.addSpacer();
+      const right = wk.streak > 1 ? 'Série ' + wk.streak + ' j' : wk.avg != null ? fmt(wk.avg) + '/10' : '';
+      if (right) text(r, right, Font.semiboldSystemFont(13), INK2, 1);
+      w.addSpacer();
+      photo(w, strip, new Size(c * 7, Math.round((c * 7 * 356) / 1260)));
+      w.addSpacer(2);
+      weekLetters(w, wk, c, 11);
+      return;
+    }
     if (fam === 'accessoryRectangular') {
       text(w, 'SEMAINE · ' + plural(wk.count, 'tenue', 'tenues'), Font.semiboldSystemFont(11), WHITE, 1);
       w.addSpacer(4);
@@ -774,7 +841,10 @@ async function scriptMain(NEXT, PARAM, QUERY) {
     parts.push('</section>');
     if (B) {
       const wk = week();
-      parts.push('<section id="semaine"><h2>Ta semaine' + (wk.streak ? ' <span class="right">Série ' + wk.streak + ' j</span>' : '') + '</h2><div class="card"><div class="week">');
+      parts.push('<section id="semaine"><h2>Ta semaine' + (wk.streak ? ' <span class="right">Série ' + wk.streak + ' j</span>' : '') + '</h2>');
+      const strip = await dataUri('/widget.jpg?date=' + slot('3', monday()), 'image/jpeg');
+      if (strip) parts.push('<div class="card hero strip"><img src="' + strip + '" alt=""></div>');
+      parts.push('<div class="card"><div class="week">');
       for (const x of wk.list) parts.push('<div class="day' + (x.today ? ' today' : '') + '">' + x.letter + '<span class="dot ' + (x.note != null ? tone(x.note) : x.worn ? 'w' : x.future ? 'f' : '') + '">' + (x.note != null ? fmt(x.note) : x.worn ? '✓' : '') + '</span></div>');
       parts.push('</div><p class="sub">' + esc(wk.sum) + '</p></div></section>');
       const s = B.stats || {};
@@ -795,7 +865,7 @@ async function scriptMain(NEXT, PARAM, QUERY) {
       '*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding:22px 16px 40px}' +
       '.eyebrow{font-size:13px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--accent)}h1{font-size:30px;line-height:1.12;margin:6px 0 10px;letter-spacing:-.02em}' +
       '.meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--ink2);font-size:15px}.pill{font-weight:700;border-radius:999px;padding:2px 10px}' +
-      '.card{background:var(--card);border-radius:22px;padding:14px 16px;margin:12px 0 0;list-style:none}.hero{padding:0;overflow:hidden}.hero img{width:100%;display:block}' +
+      '.card{background:var(--card);border-radius:22px;padding:14px 16px;margin:12px 0 0;list-style:none}.hero{padding:0;overflow:hidden}.hero img{width:100%;display:block}.strip{background:#efefed;padding:12px 6px 6px}' +
       'h2{display:flex;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.02em;color:var(--ink2);margin:26px 4px 0}h2 .right{margin-left:auto;text-transform:none;font-weight:500}' +
       'li{padding:11px 0;border-top:.5px solid var(--sep)}li:first-child{border-top:0;padding-top:2px}li:last-child{padding-bottom:2px}' +
       '.row{display:flex;align-items:center;gap:12px}.grow{flex:1;min-width:0}.sub{font-size:13px;color:var(--ink2);margin:8px 0 0}.block{display:block;margin:2px 0 0}.num{color:var(--ink2);font-size:15px;font-variant-numeric:tabular-nums}.tick{color:var(--accent);font-weight:700}' +
@@ -820,7 +890,7 @@ async function scriptMain(NEXT, PARAM, QUERY) {
     return;
   }
 
-  if (KIND === 'semaine') drawSemaine();
+  if (KIND === 'semaine') await drawSemaine();
   else if (KIND === 'chiffres') drawChiffres();
   else if (KIND === 'ressortir') drawRessortir();
   else if (KIND === 'achat') drawAchat();
