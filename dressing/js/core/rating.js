@@ -124,8 +124,12 @@ export function rateOutfit(ctx, slots) {
     // petite marge : un léger écart de chaleur ne se sent pas vraiment
     // par temps froid, être trop couvert gêne peu (on ouvre son manteau)
     const over = P.t <= 8 ? 0.4 : 0.9;
-    let w = 10 - 1.5 * Math.max(0, -diff - 0.8) - over * Math.max(0, diff - 1.5);
-    if (diff < -2) better.push(`Pas assez chaud pour ${t}° ressentis`);
+    let w = 10 - over * Math.max(0, diff - 1.5);
+    // manque de chaleur, de l'ensemble puis des couches portées sous la veste
+    const chill = 1.5 * Math.max(0, -diff - 0.8);
+    const short = innerTarget(P.t) - innerWarmth(c);
+    const thin = short > 1 ? Math.min(2, short * 0.8) : 0;
+    if (diff < -2 && !c.outer) better.push(`Pas assez chaud pour ${t}° ressentis`);
     else if (diff > (P.t <= 8 ? 4 : 3)) better.push(`Un peu trop chaud pour ${t}°`);
     for (const p of parts) {
       const f = weatherItemFit(p, P);
@@ -137,14 +141,22 @@ export function rateOutfit(ctx, slots) {
     }
     if (c.outer) {
       const ow = wOf(c.outer);
-      if ((P.t <= 3 && ow < 4) || (P.t <= 9 && ow < 3)) { w -= 2; better.push(`${c.outer.name} : un peu léger pour ${t}°`); }
-    } else if (outerDue(P, ctx)) {
-      // par vrai froid c'est une grosse erreur ; un peu sous ton seuil « veste d'office », un oubli
-      w -= P.t <= 9 ? 2.5 + (9 - Math.max(P.t, 0)) * 0.2 : 1.2;
-      better.push(`Sans veste ni manteau par ${t}°`);
+      const light = (P.t <= 3 && ow < 4) || (P.t <= 9 && ow < 3) ? 2 : 0;
+      // veste légère, couches fines, tenue pas assez chaude : c'est le même froid. On compte le plus
+      // gros reproche en entier, les autres un peu, et on n'en dit qu'un : une veste compte vraiment.
+      const worst = Math.max(chill, light, thin);
+      w -= worst + (chill + light + thin - worst) * 0.3;
+      if (light) better.push(`${c.outer.name} : un peu léger pour ${t}°`);
+      else if (thin) better.push('Couches légères sous la veste : tu auras froid en l’enlevant');
+      else if (diff < -2) better.push(`Pas assez chaud pour ${t}° ressentis`);
+    } else {
+      w -= chill + thin;
+      if (outerDue(P, ctx)) {
+        // par vrai froid c'est une grosse erreur ; un peu sous ton seuil « veste d'office », un oubli
+        w -= P.t <= 9 ? 2.5 + (9 - Math.max(P.t, 0)) * 0.2 : 1.2;
+        better.push(`Sans veste ni manteau par ${t}°`);
+      }
     }
-    const short = innerTarget(P.t) - innerWarmth(c);
-    if (short > 1) { w -= Math.min(2, short * 0.8); better.push('Couches légères sous la veste : tu auras froid en l’enlevant'); }
     if (P.rain && P.rainProb >= 60 && !(c.outer && (c.outer.rainOk ?? typeInfo(c.outer.type, 'outer').rain))) {
       w -= 0.8;
       better.push(ctx.future ? 'Pluie prévue : une veste imperméable serait plus utile' : 'Pluie ce jour-là : une veste imperméable aurait été utile');

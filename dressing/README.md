@@ -205,6 +205,8 @@ tes goûts. Elle apprend de chacun de tes choix.
   être mieux, et la pièce de ton dressing qui l'aurait améliorée. La note s'affiche en
   direct quand tu ajoutes un jour passé, et en pastille sur le calendrier (avec ta
   moyenne du mois). La météo d'un jour passé vient d'Open-Meteo (gratuit).
+- **Le froid compté une seule fois** : veste légère, couches fines et tenue pas assez chaude
+  sont le même reproche. La note en retient un, pour qu'une veste portée compte vraiment.
 - **Une note exigeante, avec ses points faibles** : une tenue juste correcte tourne
   autour de 7, une palette sûre autour de 8,5, et il faut un vrai bel accord pour aller
   au-delà. Chaque défaut repéré enlève un peu, et une tenue avec un défaut ne dépasse

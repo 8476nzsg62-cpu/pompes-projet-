@@ -1051,6 +1051,13 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Veste non notée : la note ne baisse pas et rien n’est reproché', unknown.outerMissing && unknown.note >= without.note + 1.5 && !unknown.better.some((b) => /veste|chaud/i.test(b)), `${without.note} → ${unknown.note}`);
   check('Sortie vraiment sans veste par grand froid : toujours pénalisée', !without.outerMissing && without.better.some((b) => /^Sans veste/.test(b)), without.better.join(' | '));
   check('Veste ajoutée : la météo est de nouveau jugée', !withCoat.outerMissing && withCoat.weatherKnown, `${withCoat.note}`);
+  const w4 = { ...manualWeather('cool'), dressTemp: 3, rain: false, rainProb: 0 };
+  const jacket = { ...byId['demo-coat'], id: 'light-jacket', name: 'Blouson léger', type: 'Blouson', warmth: 3 };
+  const tee = { ...look, knit: undefined };
+  const day = (outer) => R.rateOutfit(rctx({ weather: w4 }), { ...S(tee), outer });
+  const [none, light, warm] = [day(null), day(jacket), day(byId['demo-coat'])];
+  check('T-shirt par 3° : une veste légère compte vraiment, un manteau encore plus', light.note >= none.note + 2 && warm.note > light.note, `${none.note} < ${light.note} < ${warm.note}`);
+  check('Veste légère par temps froid : le froid n’est reproché qu’une fois', light.better.filter((b) => /léger|chaud|froid/i.test(b)).length === 1, light.better.join(' | '));
   const P = (w) => EN.weatherPlan(w && manualWeather(w), {});
   check('Veste attendue : par temps froid, pas quand il fait chaud, ni à la maison, ni sans météo', R.outerDue(P('cold'), {}) && !R.outerDue(P('hot'), {}) && !R.outerDue(P('cold'), { occasion: 'home' }) && !R.outerDue(P(null), {}));
   const sw = R.bestSwap({ ...rctx({ outerUnknown: true }), items, history: [] }, S(look), { ...unknown, note: 5 });
