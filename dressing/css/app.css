@@ -633,11 +633,6 @@ ol.steps b { color: var(--ink); font-weight: 600; }
 .cal-dow { font-size: 11px; font-weight: 600; color: var(--ink-3); text-align: center; }
 .cal-day { display: grid; grid-template-columns: 100%; justify-items: center; gap: 3px; font-size: 12px; color: var(--ink-2); padding: 0; }
 .cal-day .bubble { width: 100%; max-width: 42px; aspect-ratio: 1; border-radius: 50%; background: var(--tile); display: grid; place-items: center; overflow: hidden; transition: transform 0.2s var(--spring); }
-.cal-look { position: relative; display: block; width: 100%; max-width: 42px; }
-/* fond clair dans les deux modes : une veste noire reste lisible */
-.cal-outer { position: absolute; left: -4px; bottom: -4px; width: 22px; height: 22px; border-radius: 50%; background: #ececea; box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
-.cal-day .cal-outer .art { position: absolute; inset: 2px; width: auto; height: auto; }
-.cal-day .cal-outer img, .cal-day .cal-outer svg { width: 100%; height: 100%; object-fit: contain; }
 .cal-day:active:not(:disabled) .bubble { transform: scale(0.9); }
 .cal-day.worn .bubble { background: var(--card); box-shadow: inset 0 0 0 0.5px var(--sep), 0 2px 8px rgba(0, 0, 0, 0.06); }
 .cal-day .bubble .art { width: 80%; height: 80%; }
