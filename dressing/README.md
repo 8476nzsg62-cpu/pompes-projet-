@@ -196,8 +196,6 @@ tes goûts. Elle apprend de chacun de tes choix.
 - **Historique** : un calendrier de tes tenues, mois par mois. Touche un jour pour revoir
   la tenue, la modifier, ou noter après coup ce que tu portais (en respectant la règle
   « pas deux jours de suite », avec la veille et le lendemain).
-- **La veste en petit** : dans le calendrier, une pastille en bas à gauche du jour montre la
-  veste notée. Pas de pastille : aucune veste n'est notée ce jour-là.
 - **Vestes à compléter** : s'il faisait froid et qu'aucune veste n'est notée ce jour-là, le
   calendrier te le signale. Touche la veste que tu portais, ou « Sans veste ». En attendant,
   l'oubli ne fait pas baisser la note : la météo n'est simplement pas jugée. Une surchemise
