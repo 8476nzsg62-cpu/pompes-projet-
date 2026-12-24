@@ -77,14 +77,17 @@ export function Calendar({ outfits, items, profile }) {
         if (!d) return html`<span></span>`;
         const o = byDate[d];
         const hero = o ? heroOf(o, itemsById) : null;
+        // la veste en petit, pour voir d'un coup d'œil si elle est notée
+        const outer = o ? recSlots(o, itemsById).outer : null;
+        const jacket = outer && outer !== hero ? outer : null;
         const future = d > today;
         return html`<button
           class=${'cal-day' + (o ? ' worn' : '') + (d === today ? ' today' : '') + (future ? ' future' : '')}
           onClick=${() => !future && openDay(d, outfits)}
           disabled=${future}
-          aria-label=${formatLongDate(parseDayKey(d)) + (o ? ' : tenue portée' + (notes[d] != null ? `, notée ${fmtNote(notes[d])} sur 10` : '') : '')}
+          aria-label=${formatLongDate(parseDayKey(d)) + (o ? ' : tenue portée' + (outer ? ` avec ${outer.name}` : '') + (notes[d] != null ? `, notée ${fmtNote(notes[d])} sur 10` : '') : '')}
         >
-          <span class="bubble">${hero ? html`<${ItemArt} item=${hero} />` : null}</span>
+          <span class="cal-look"><span class="bubble">${hero ? html`<${ItemArt} item=${hero} />` : null}</span>${jacket ? html`<span class="cal-outer"><${ItemArt} item=${jacket} /></span>` : null}</span>
           ${notes[d] != null ? html`<span class="cal-note" style=${`background:${noteColor(notes[d])}`}>${fmtNote(notes[d])}</span>` : null}
           <span class="num">${Number(d.slice(8))}</span>
         </button>`;
