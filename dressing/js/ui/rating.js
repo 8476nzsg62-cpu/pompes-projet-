@@ -1,8 +1,8 @@
 // Affichage de la note d'une tenue (calendrier, fiche d'une tenue portée, ajout d'un jour passé).
 import { html, ScoreRing, Sheet } from './kit.js';
 import { Icon } from './icons.js';
-import { CORE_SLOTS } from '../core/engine.js';
-import { rateOutfit, fmtNote } from '../core/rating.js';
+import { CORE_SLOTS, weatherPlan, isMidOuter, coversMid } from '../core/engine.js';
+import { rateOutfit, outerDue, fmtNote } from '../core/rating.js';
 import { weatherFromRecord, fetchDayWeather, compactWeather } from '../core/weather.js';
 import { slotsFromIds } from './outfit.js';
 import * as store from '../core/store.js';
@@ -37,8 +37,47 @@ export function recSlots(rec, byId) {
   return slotsFromIds(rec.ids, byId).slots;
 }
 
+/** Il faisait assez froid pour une veste, mais aucune n'est notée (et tu n'as pas dit « sans veste »). */
+export function outerMissing(rec, profile, byId) {
+  if (!rec || rec.noOuter || recSlots(rec, byId).outer) return false;
+  return outerDue(weatherPlan(weatherFromRecord(rec.weather), profile), { occasion: rec.occasion || 'casual', prefs: profile });
+}
+
+/** Les jours portés où il manque la veste, du plus récent au plus ancien. */
+export function missingOuters(outfits, profile, byId) {
+  const today = dayKey();
+  return outfits
+    .filter((o) => o.status === 'worn' && o.date && o.date <= today && (o.ids || []).some((id) => byId[id]) && outerMissing(o, profile, byId))
+    .sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+
+/**
+ * Touche une veste : la met ou l'enlève. Une surchemise (ou un blazer) et un vrai manteau peuvent
+ * se porter ensemble : la surchemise passe alors dessous, s'il n'y a pas déjà un pull.
+ */
+export function toggleOuter({ outer, knit }, id, byId) {
+  if (outer === id) return byId[knit]?.category === 'outer' ? { outer: knit, knit: null } : { outer: null, knit };
+  if (knit === id) return { outer, knit: null };
+  const cur = byId[outer];
+  const it = byId[id];
+  if (cur && !knit && isMidOuter(cur) && coversMid(it)) return { outer: id, knit: outer };
+  if (cur && !knit && isMidOuter(it) && coversMid(cur)) return { outer, knit: id };
+  return { outer: id, knit };
+}
+
+/** La même tenue avec d'autres vestes : cases et liste des pièces remises d'accord. */
+export function withOuter(rec, sel, byId, noOuter = false) {
+  const cur = recSlots(rec, byId);
+  const slots = { ...Object.fromEntries(CORE_SLOTS.map((k) => [k, cur[k]?.id || null])), outer: sel.outer || null, knit: sel.knit || null };
+  const gone = new Set([cur.outer?.id, cur.knit?.id, rec.slots?.outer, rec.slots?.knit]);
+  const core = CORE_SLOTS.map((k) => slots[k]).filter(Boolean);
+  const rest = (rec.ids || []).filter((id) => !core.includes(id) && !gone.has(id));
+  return { ...rec, slots, ids: [...core, ...rest], noOuter: !slots.outer && noOuter };
+}
+
 export function rateRecord(rec, profile, byId) {
-  return rateOutfit({ date: rec.date, weather: weatherFromRecord(rec.weather), occasion: rec.occasion || 'casual', prefs: profile }, recSlots(rec, byId));
+  const ctx = { date: rec.date, weather: weatherFromRecord(rec.weather), occasion: rec.occasion || 'casual', prefs: profile, outerUnknown: outerMissing(rec, profile, byId) };
+  return rateOutfit(ctx, recSlots(rec, byId));
 }
 
 /** Météo du jour d'une tenue : celle d'aujourd'hui, ou celle d'un jour passé (Open-Meteo, gratuit). */
@@ -71,7 +110,7 @@ export function RatingCard({ rating, swap }) {
       <${ScoreRing} score=${rating.note} />
       <div class="grow">
         <div class="rating-verdict">${rating.verdict}</div>
-        <div class="footnote">Ma note sur 10${rating.weatherKnown ? (rating.future ? ', avec la météo prévue' : ', avec la météo du jour') : ' (sans la météo de ce jour)'}</div>
+        <div class="footnote">Ma note sur 10${rating.weatherKnown ? (rating.future ? ', avec la météo prévue' : ', avec la météo du jour') : rating.outerMissing ? ', sans la météo : veste non notée' : ' (sans la météo de ce jour)'}</div>
       </div>
     </div>
     <div class="bars rating-bars">
@@ -100,7 +139,7 @@ export function RatingCard({ rating, swap }) {
 /** Version courte, sous le bouton d'enregistrement. */
 export function RatingMini({ rating }) {
   if (!rating) return html`<div class="rating-mini muted">Choisis au moins un haut et un bas pour voir la note.</div>`;
-  const remark = rating.better[0] || rating.good[0] || '';
+  const remark = rating.outerMissing ? 'Veste non notée : ajoute-la pour une note complète' : rating.better[0] || rating.good[0] || '';
   return html`<div class="rating-mini">
     <span class="mini-note" style=${`background:${noteColor(rating.note)}`}>${fmtNote(rating.note)}</span>
     <span class="grow"><b>${rating.verdict}</b>${remark ? html`<small>${remark}</small>` : null}</span>

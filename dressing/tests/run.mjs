@@ -1039,5 +1039,23 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Pack de photos : une sauvegarde n’est pas prise pour un pack', !SH.isPack({ app: 'dressing', items: [] }) && SH.isPack(pack));
 }
 
+// Calendrier : une veste non notée ne fait plus baisser la note
+{
+  const EN = await import(new URL('js/core/engine.js', here));
+  const S = (o) => Object.fromEntries(['top', 'knit', 'bottom', 'dress', 'outer', 'shoes'].map((k) => [k, o[k] ? byId[o[k]] : null]));
+  const look = { knit: 'demo-merino', top: 'demo-tee-white', bottom: 'demo-jean-raw', shoes: 'demo-boots' };
+  const rctx = (extra = {}) => ({ date: '2026-11-26', weather: manualWeather('cold'), occasion: 'casual', prefs: {}, ...extra });
+  const without = R.rateOutfit(rctx(), S(look));
+  const unknown = R.rateOutfit(rctx({ outerUnknown: true }), S(look));
+  const withCoat = R.rateOutfit(rctx({ outerUnknown: true }), S({ ...look, outer: 'demo-coat' }));
+  check('Veste non notée : la note ne baisse pas et rien n’est reproché', unknown.outerMissing && unknown.note >= without.note + 1.5 && !unknown.better.some((b) => /veste|chaud/i.test(b)), `${without.note} → ${unknown.note}`);
+  check('Sortie vraiment sans veste par grand froid : toujours pénalisée', !without.outerMissing && without.better.some((b) => /^Sans veste/.test(b)), without.better.join(' | '));
+  check('Veste ajoutée : la météo est de nouveau jugée', !withCoat.outerMissing && withCoat.weatherKnown, `${withCoat.note}`);
+  const P = (w) => EN.weatherPlan(w && manualWeather(w), {});
+  check('Veste attendue : par temps froid, pas quand il fait chaud, ni à la maison, ni sans météo', R.outerDue(P('cold'), {}) && !R.outerDue(P('hot'), {}) && !R.outerDue(P('cold'), { occasion: 'home' }) && !R.outerDue(P(null), {}));
+  const sw = R.bestSwap({ ...rctx({ outerUnknown: true }), items, history: [] }, S(look), { ...unknown, note: 5 });
+  check('Veste non notée : pas de conseil « en ajoutant une veste »', sw?.slot !== 'outer', sw ? sw.to.name : 'aucun');
+}
+
 console.log(failed ? `\n${failed} échec(s)` : '\nTout est bon.');
 process.exit(failed ? 1 : 0);

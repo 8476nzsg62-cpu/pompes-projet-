@@ -196,6 +196,10 @@ tes goûts. Elle apprend de chacun de tes choix.
 - **Historique** : un calendrier de tes tenues, mois par mois. Touche un jour pour revoir
   la tenue, la modifier, ou noter après coup ce que tu portais (en respectant la règle
   « pas deux jours de suite », avec la veille et le lendemain).
+- **Vestes à compléter** : s'il faisait froid et qu'aucune veste n'est notée ce jour-là, le
+  calendrier te le signale. Touche la veste que tu portais, ou « Sans veste ». En attendant,
+  l'oubli ne fait pas baisser la note : la météo n'est simplement pas jugée. Une surchemise
+  et un manteau peuvent être notés ensemble.
 - **Note de chaque tenue** : chaque tenue du calendrier reçoit une note sur 10, avec le
   détail (couleurs, silhouette, météo du jour, occasion), ce qui marche, ce qui pourrait
   être mieux, et la pièce de ton dressing qui l'aurait améliorée. La note s'affiche en

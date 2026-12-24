@@ -7,7 +7,7 @@ import { heroOf, openDay } from './history.js';
 import { OCCASIONS, OCC, CAT, detectOccasions, dominantOccasion } from '../core/taxonomy.js';
 import { weatherAdvice, manualWeather, searchCity, geolocate, compactWeather, weatherFromRecord } from '../core/weather.js';
 import { bestSwap, rateOutfit } from '../core/rating.js';
-import { rateRecord, recSlots, ensureWeather, RatingCard, NotePill, consFor } from './rating.js';
+import { rateRecord, recSlots, outerMissing, ensureWeather, RatingCard, NotePill, consFor } from './rating.js';
 import * as store from '../core/store.js';
 import { listen, voiceSupport } from '../core/voice.js';
 import { dayKey, addDays, formatLongDate, greeting, seasonOf, agoLabel, parseDayKey, debounce } from '../core/util.js';
@@ -119,7 +119,7 @@ export function Today() {
   // Sa note, avec ses points faibles pour contrebalancer ce qui marche
   const rating = useMemo(() => {
     try {
-      return main ? rateOutfit({ ...ctx, future: !!weather?.forTomorrow, outfitId: worn?.id }, main.slots) : null;
+      return main ? rateOutfit({ ...ctx, future: !!weather?.forTomorrow, outfitId: worn?.id, outerUnknown: !!worn && outerMissing(worn, profile, itemsById) }, main.slots) : null;
     } catch (_) {
       return null;
     }
@@ -171,6 +171,7 @@ export function Today() {
       ...toRecord(main),
       date: day.date,
       status: 'worn',
+      noOuter: !main.slots.outer,
       occasion,
       title: main.title || localTitle(main, ctx),
       weather: weather && !weather.forTomorrow ? compactWeather(weather) : null,
@@ -619,7 +620,7 @@ export function OutfitSheet({ id, closing, outfitId }) {
     if (!rec) return null;
     try {
       const rating = rateRecord(rec, st.profile, itemsById);
-      const rctx = { date: rec.date, weather: weatherFromRecord(rec.weather), occasion: rec.occasion || 'casual', prefs: st.profile, items: st.items, history: st.outfits, outfitId: rec.id };
+      const rctx = { date: rec.date, weather: weatherFromRecord(rec.weather), occasion: rec.occasion || 'casual', prefs: st.profile, items: st.items, history: st.outfits, outfitId: rec.id, outerUnknown: outerMissing(rec, st.profile, itemsById) };
       return { rating, swap: rating.note < 9.5 ? bestSwap(rctx, recSlots(rec, itemsById), rating) : null };
     } catch {
       return null;
@@ -634,6 +635,9 @@ export function OutfitSheet({ id, closing, outfitId }) {
     <h3 class="outfit-title">${rec.title || 'Tenue portée'}</h3>
     <p class="footnote" style="margin:0 4px 12px">${OCC[rec.occasion]?.label || ''}${rec.weather ? ` · ${rec.weather.t}° · ${rec.weather.label}` : ''}</p>
     ${rated ? html`<${RatingCard} rating=${rated.rating} swap=${rated.swap} />` : null}
+    ${rated?.rating?.outerMissing && st.items.some((i) => i.category === 'outer')
+      ? html`<button class="cal-fix" onClick=${() => openSheet('jackets', { outfitId: rec.id })}><span class="cal-fix-ic"><${Icon} name="hanger" /></span><span class="grow"><b>Quelle veste portais-tu ?</b><small>Aucune n’est notée. Ajoute-la pour une note complète.</small></span><${Icon} name="chevronRight" class="chev" /></button>`
+      : null}
     <div class="group">
       ${items.map((it) => html`<button class="cell" onClick=${() => openSheet('item', { itemId: it.id })}><${Thumb} item=${it} /><span class="label">${it.name}</span><${Icon} name="chevronRight" class="chev" /></button>`)}
     </div>

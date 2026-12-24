@@ -55,11 +55,16 @@ export const VERDICTS = [
 ];
 export const verdictOf = (note) => VERDICTS.find(([min]) => note >= min)[1];
 
+/** Fallait-il une veste ce jour-là ? (froid, ou sous ton seuil « veste d'office » ; jamais pour une journée à la maison) */
+export const outerDue = (P, ctx = {}) => !!P?.known && ctx.occasion !== 'home' && (P.t <= 9 || needsOuter(P, ctx.prefs));
+
 /** Écrit une note à la française : 7,5. */
 export const fmtNote = (n) => String(n).replace('.', ',');
 
 /**
  * ctx : { date, weather, occasion, prefs } — weather peut être null (jour sans météo connue).
+ * outerUnknown : il faisait froid mais aucune veste n'a été notée. On ne sait pas si elle a été oubliée :
+ * la météo n'est pas jugée, plutôt que de compter une sortie sans veste.
  * Renvoie { note, verdict, parts: [{ key, label, note }], good: [], better: [] } ou null.
  */
 export function rateOutfit(ctx, slots) {
@@ -112,7 +117,8 @@ export function rateOutfit(ctx, slots) {
   // Météo du jour (si connue)
   let weather = null;
   const before = better.length;
-  if (P.known) {
+  const unsure = !!ctx.outerUnknown && !c.outer;
+  if (P.known && !unsure) {
     const t = Math.round(P.realT ?? P.t);
     const diff = comboWarmth(c) - P.target;
     // petite marge : un léger écart de chaleur ne se sent pas vraiment
@@ -132,7 +138,7 @@ export function rateOutfit(ctx, slots) {
     if (c.outer) {
       const ow = wOf(c.outer);
       if ((P.t <= 3 && ow < 4) || (P.t <= 9 && ow < 3)) { w -= 2; better.push(`${c.outer.name} : un peu léger pour ${t}°`); }
-    } else if (P.t <= 9 || needsOuter(P, ctx.prefs)) {
+    } else if (outerDue(P, ctx)) {
       // par vrai froid c'est une grosse erreur ; un peu sous ton seuil « veste d'office », un oubli
       w -= P.t <= 9 ? 2.5 + (9 - Math.max(P.t, 0)) * 0.2 : 1.2;
       better.push(`Sans veste ni manteau par ${t}°`);
@@ -209,6 +215,7 @@ export function rateOutfit(ctx, slots) {
     good: [...new Set(good)].slice(0, 3),
     better: cons.slice(0, 4),
     weatherKnown: weather != null,
+    outerMissing: unsure,
     future: !!ctx.future,
   };
 }
@@ -226,6 +233,7 @@ export function bestSwap(ctx, slots, base) {
   const pool = (ctx.items || []).filter((i) => (i.status || 'active') !== 'archived' && !used.has(i.id) && !blocks.has(i.id));
   let best = null;
   for (const slot of ['top', 'knit', 'bottom', 'outer', 'shoes']) {
+    if (slot === 'outer' && ctx.outerUnknown && !slots.outer) continue; // une veste non notée n'est pas une veste à ajouter
     if (slot === 'top' && slots.dress) continue;
     if (slot === 'bottom' && slots.dress) continue;
     const cands = slot === 'knit' ? pool.filter(isMidLayer) : pool.filter((i) => i.category === slot);
