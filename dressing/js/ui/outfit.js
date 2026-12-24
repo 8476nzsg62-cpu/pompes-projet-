@@ -35,7 +35,9 @@ export function OutfitBoard({ outfit, mini = false, onPiece }) {
     };
   }, [missingKey]);
   if (!outfit) return null;
-  const cls = 'board' + (mini ? ' mini' : '');
+  // photos studio : fond gris très clair dans tous les thèmes (une pièce noire reste visible la nuit)
+  const studio = items.some((it) => srcs.get(it.id).kind === 'shot');
+  const cls = 'board' + (mini ? ' mini' : '') + (studio ? ' studio' : '');
   if (!items.length) return html`<div class=${cls}><div class="empty-note">Aucune pièce</div></div>`;
   if (missing.length && !late) return html`<div class=${cls} aria-busy="true"></div>`;
   const comp = composeOutfit(outfit, (it) => metricsFor(it, srcs.get(it.id), { guess: true }), shapeOf);

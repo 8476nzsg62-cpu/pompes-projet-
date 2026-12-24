@@ -18,6 +18,7 @@ import { KnowYou } from './questions.js';
 import { Calendar } from './history.js';
 import { MorphoColorCard } from './morpho.js';
 import { THEMES, GLASS, themeById } from '../core/themes.js';
+import { isPack, packPlan } from '../core/shots.js';
 
 export function Profile() {
   const st = useStore();
@@ -429,6 +430,7 @@ export function CutoutSheet({ id, closing }) {
   const st = useStore();
   const [prog, setProg] = useState(null);
   const todo = st.items.filter((i) => i.cutout && !i.studio);
+  const shots = st.items.filter((i) => i.shot).length;
   const todo3d = st.items.filter((i) => !i.iso && isoSpecFor(i));
   const [prog3d, setProg3d] = useState(null);
   const run3d = async () => {
@@ -474,11 +476,19 @@ export function CutoutSheet({ id, closing }) {
       ${st.settings.cutout === o.value ? html`<${Icon} name="check" style="width:20px;height:20px;color:var(--accent)" />` : null}
     </button>`)}</div>
     <p class="group-foot">Sur iPhone, le meilleur détourage reste celui de Photos : appui long sur le vêtement › Partager › enregistrer, puis importer l'image ici. Il est conservé tel quel.</p>
+    <h3 class="group-title" style="margin-top:22px">Visuel des pièces</h3>
+    <div class="card">
+      <${Segmented} options=${[{ value: 'shot', label: 'Studio' }, { value: '3d', label: 'Modèle 3D' }, { value: 'photo', label: 'Mes photos' }]} value=${st.settings.visual || 'shot'} onChange=${(v) => store.updateSettings({ visual: v })} />
+      <p class="footnote" style="margin:12px 0 0">${shots && shots === st.items.length
+        ? 'Toutes tes pièces ont leur photo studio.'
+        : shots
+        ? `${shots > 1 ? `${shots} pièces ont` : 'Une pièce a'} une photo studio. Les autres gardent leur modèle 3D.`
+        : 'Aucune photo studio pour l’instant : tes pièces gardent leur modèle 3D.'}</p>
+    </div>
     <h3 class="group-title" style="margin-top:22px">Modèles 3D</h3>
     <div class="card">
       <p style="margin:0 0 12px;line-height:1.45">Chaque vêtement est reconstruit en 3D, déplié, avec ses couleurs et ses détails (col, fermeture, poches). Les chaussures, accessoires et bijoux pour homme ont un vrai modèle 3D.</p>
-      <${Segmented} options=${[{ value: '3d', label: 'Modèle 3D' }, { value: 'photo', label: 'Photo' }]} value=${st.settings.visual || '3d'} onChange=${(v) => store.updateSettings({ visual: v })} />
-      <div style="margin-top:12px">
+      <div>
         ${prog3d
           ? html`<div class="row" style="gap:8px"><${Spinner} />Création ${prog3d.done} / ${prog3d.total}…</div>`
           : todo3d.length
@@ -526,12 +536,49 @@ export function DataSheet({ id, closing }) {
       setBusy('');
     }
   };
+  // pack de photos studio : ajoute des images, sans rien remplacer d'autre
+  const addShots = async (data) => {
+    const plan = packPlan(store.getState().items, data);
+    const n = plan.update.length, extra = plan.add.map((m) => m.shot.add.name);
+    if (!n && !extra.length) {
+      store.toast('Aucune pièce ne correspond à ces photos', { tone: 'bad', icon: 'info' });
+      return;
+    }
+    const message = [
+      n ? (n > 1 ? `${n} pièces reçoivent leur photo.` : 'Une pièce reçoit sa photo.') : '',
+      extra.length ? `${extra.length > 1 ? 'Nouvelles pièces' : 'Nouvelle pièce'} : ${extra.join(', ')}.` : '',
+      'Le reste de ton dressing ne change pas.',
+    ].filter(Boolean).join(' ');
+    if (!(await askConfirm({ title: 'Ajouter les photos studio ?', message, confirm: 'Ajouter' }))) return;
+    setBusy('shots');
+    try {
+      const res = await store.importShots(data);
+      const total = res.updated + res.added.length;
+      store.toast(`${total} photo${total > 1 ? 's' : ''} ajoutée${total > 1 ? 's' : ''}`, { icon: 'photo' });
+      closeSheet(id);
+    } catch (e) {
+      store.toast(e.message || 'Ajout impossible', { tone: 'bad', icon: 'info' });
+    } finally {
+      setBusy('');
+    }
+  };
   const doImport = async (file) => {
     if (!file) return;
+    let data = null;
+    try {
+      data = JSON.parse(await file.text());
+    } catch (_) {
+      store.toast('Fichier illisible', { tone: 'bad', icon: 'info' });
+      return;
+    }
+    if (isPack(data)) {
+      await addShots(data);
+      return;
+    }
     if (!(await askConfirm({ title: 'Remplacer tes données ?', message: 'La sauvegarde remplacera tout le contenu actuel de l’app.', confirm: 'Importer', destructive: true }))) return;
     setBusy('import');
     try {
-      await store.importAll(JSON.parse(await file.text()));
+      await store.importAll(data);
       store.toast('Sauvegarde restaurée');
       closeSheet(id);
     } catch (e) {
@@ -554,6 +601,8 @@ export function DataSheet({ id, closing }) {
       <button class="cell" onClick=${doExport} disabled=${!!busy}><span class="ic" style="background:#0a84ff"><${Icon} name="upload" /></span><span class="label">Exporter une sauvegarde</span>${busy === 'export' ? html`<${Spinner} />` : null}</button>
       <label class="cell" style="position:relative"><span class="ic" style="background:#34c759"><${Icon} name="download" /></span><span class="label">Restaurer une sauvegarde</span>
         <input type="file" accept="application/json,.json" style="position:absolute;inset:0;opacity:0" onChange=${(e) => { doImport(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label>
+      <label class="cell" style="position:relative"><span class="ic" style="background:#ff2d55"><${Icon} name="photo" /></span><span class="label">Ajouter un pack de photos</span>${busy === 'shots' ? html`<${Spinner} />` : null}
+        <input type="file" accept="application/json,.json" aria-label="Ajouter un pack de photos" style="position:absolute;inset:0;opacity:0" onChange=${(e) => { doImport(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label>
     </div>
     <p class="group-foot" style=${preview ? 'display:none' : ''}>Pense à exporter de temps en temps (vers Fichiers ou iCloud Drive) : tout est stocké uniquement sur ce téléphone.${est?.usage ? ` Espace utilisé : ${(est.usage / 1048576).toFixed(1).replace('.', ',')} Mo.` : ''}</p>
     <div class="group" style="margin-top:18px">

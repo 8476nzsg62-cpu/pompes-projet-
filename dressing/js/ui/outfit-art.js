@@ -4,15 +4,18 @@ import { getState, imageURL, cachedImageURL } from '../core/store.js';
 import * as idb from '../core/idb.js';
 import { typeInfo } from '../core/taxonomy.js';
 import { isoFrame } from '../core/iso.js';
+import { visualOf } from '../core/shots.js';
 import { composeOutfit, fitComposition, guessBox } from '../core/compose.js';
 import { garmentSVG } from './garments.js';
 
 export const shapeOf = (item) => typeInfo(item?.type, item?.category).shape;
 
-/** Même choix que ItemArt : modèle 3D, photo détourée, photo, ou illustration. */
+/** Même choix que ItemArt : photo studio détourée, modèle 3D, photo détourée, photo, ou illustration. */
 export function artSource(item, { full = false } = {}) {
-  const iso = !!item?.iso && getState().settings.visual !== 'photo';
-  if (iso) return { kind: frameFor(item) ? 'iso' : 'mesh', id: full ? item.iso : item.isoThumb || item.iso };
+  const v = visualOf(item, getState().settings.visual);
+  if (v === 'shot' && item.shotCut) return { kind: 'shot', id: full ? item.shotCut : item.shotMini || item.shotCut };
+  if (v === 'shot') return { kind: 'photo', id: full ? item.shot : item.shotThumb || item.shot };
+  if (v === 'iso') return { kind: frameFor(item) ? 'iso' : 'mesh', id: full ? item.iso : item.isoThumb || item.iso };
   const id = full ? item?.cutout || item?.thumb : item?.thumb || item?.cutout;
   if (id) return { kind: item.isCutout || id === item.cutout ? 'cutout' : 'photo', id };
   const shape = shapeOf(item);
@@ -189,6 +192,8 @@ export function metricsFor(item, src, { guess = false } = {}) {
     const f = frameFor(item);
     if (f) return { ar: 1, box, unit: f.unit / f.size, anchor: [f.anchor[0] / f.size, f.anchor[1] / f.size] };
   }
+  // photo studio : hauteur réelle de la pièce donnée par le pack (sinon celle de son type)
+  if (src.kind === 'shot' && item.shotH) return { ar, box, unit: ((box[3] - box[1]) * ar) / item.shotH };
   return { ar, box };
 }
 
@@ -200,13 +205,35 @@ export function outfitItems(o) {
 
 /* ---------------- Image de la tenue (notification) ---------------- */
 
+/** Pièce presque unie (clarté moyenne + un peu de détail) : les reflets d'un cuir ne brouillent pas le widget. */
+function flatten(img, keep = 0.25) {
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth || img.width;
+  c.height = img.naturalHeight || img.height;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0);
+  const im = g.getImageData(0, 0, c.width, c.height);
+  const d = im.data;
+  const lum = (i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+  let sum = 0, n = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 128) continue;
+    sum += lum(i);
+    n++;
+  }
+  const mean = n ? sum / n : 128;
+  for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = mean + (lum(i) - mean) * keep;
+  g.putImageData(im, 0, 0);
+  return c;
+}
+
 const fmtDay = (d) => d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
 /**
  * Dessine la tenue dans une image (par défaut 1080 × 1350, format portrait des notifications).
  * opts = { date: Date, weather: { temp, label } | null, title }
  */
-export async function renderOutfitImage(o, { width = 1080, height = 1350, date = new Date(), weather = null, title = '', header = true, bg: bgColors = ['#fbfbfd', '#eeeef2'], shadow = true } = {}) {
+export async function renderOutfitImage(o, { width = 1080, height = 1350, date = new Date(), weather = null, title = '', header = true, bg: bgColors = ['#fbfbfd', '#eeeef2'], shadow = true, flat = false } = {}) {
   const items = outfitItems(o);
   const srcs = new Map(items.map((it) => [it.id, artSource(it, { full: true })]));
   await Promise.all([...srcs.values()].map(measureSource));
@@ -214,7 +241,8 @@ export async function renderOutfitImage(o, { width = 1080, height = 1350, date =
   await Promise.all(
     items.map(async (it) => {
       const url = await cleanURL(srcs.get(it.id));
-      if (url) imgs.set(it.id, await loadImage(url).catch(() => null));
+      const img = url ? await loadImage(url).catch(() => null) : null;
+      if (img) imgs.set(it.id, flat && srcs.get(it.id).kind === 'shot' ? flatten(img) : img);
     }),
   );
   const comp = composeOutfit(o, (it) => metricsFor(it, srcs.get(it.id), { guess: true }), shapeOf);
@@ -308,7 +336,7 @@ export const canvasToJpeg = (c, q = 0.86) => new Promise((r) => c.toBlob(r, 'ima
 export async function renderLockImage(o, size = 240) {
   // dessinée en double taille puis réduite : des bords nets et doux
   const big = size * 2;
-  const c = await renderOutfitImage(o, { width: big, height: big, header: false, bg: null, shadow: false });
+  const c = await renderOutfitImage(o, { width: big, height: big, header: false, bg: null, shadow: false, flat: true });
   const g = c.getContext('2d');
   const im = g.getImageData(0, 0, big, big);
   const d = im.data;

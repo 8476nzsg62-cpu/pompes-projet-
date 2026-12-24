@@ -6,6 +6,7 @@ import { uid, dayKey } from './util.js';
 import { demoItems } from './demo.js';
 import { fetchWeather } from './weather.js';
 import { withOccasions, OCC_V } from './taxonomy.js';
+import { isPack, packPlan, SHOT_KEYS } from './shots.js';
 
 export const DEFAULT_SETTINGS = {
   location: null, // { name, region, lat, lon, auto }
@@ -13,7 +14,7 @@ export const DEFAULT_SETTINGS = {
   notifier: { url: '', ownerKey: '', enabled: false, ical: '', useAlarm: false, imageMode: false, widget: false },
   voice: { speak: true, voiceURI: '', rate: 1 },
   cutout: 'local', // 'local' (gratuit, hors ligne) | 'ai' (modèle de détourage téléchargé) | 'none'
-  visual: '3d', // affichage des pièces : '3d' (modèle 3D quand il existe) | 'photo'
+  visual: 'shot', // affichage des pièces : 'shot' (photo studio, sinon modèle 3D) | '3d' | 'photo' (voir shots.js)
   theme: 'classique', // thème de l'app (themes.js) : 'classique', 'liquid-glass' ou une palette
 };
 
@@ -201,7 +202,7 @@ export async function saveItem(item) {
 export async function deleteItem(id) {
   const it = state.items.find((i) => i.id === id);
   await safe(() => idb.del('items', id));
-  if (it) for (const img of new Set([it.photo, it.cutout, it.thumb, it.iso, it.isoThumb, it.label, ...(it.labels || [])])) if (img) await safe(() => idb.deleteImage(img));
+  if (it) for (const img of new Set([it.photo, it.cutout, it.thumb, it.iso, it.isoThumb, ...SHOT_KEYS.map((k) => it[k]), it.label, ...(it.labels || [])])) if (img) await safe(() => idb.deleteImage(img));
   state.items = state.items.filter((i) => i.id !== id);
   emit();
 }
@@ -428,6 +429,37 @@ export async function importAll(data) {
   await idb.put('kv', 'memory', data.memory || emptyMemory());
   urlCache.clear();
   await init();
+}
+
+/**
+ * Ajoute un pack de photos studio (voir shots.js) sans rien effacer : chaque photo va sur sa pièce,
+ * et les pièces du pack absentes du dressing sont créées. Renvoie { updated, added, lost }.
+ */
+export async function importShots(data) {
+  if (!isPack(data)) throw new Error("Ce fichier n'est pas un pack de photos Dressing.");
+  const plan = packPlan(state.items, data);
+  // tout est écrit d'un coup : rapide, et jamais une pièce qui pointe vers une image absente
+  const images = [];
+  const recs = [];
+  const old = [];
+  for (const { shot, item } of [...plan.update, ...plan.add]) {
+    const patch = {};
+    for (const k of SHOT_KEYS) {
+      const im = shot.images?.[k];
+      if (!im) continue;
+      patch[k] = uid();
+      images.push([patch[k], { type: im.type, data: b64ToBuf(im.data) }]);
+      if (item?.[k]) old.push(item[k]);
+    }
+    recs.push({ ...withOccasions(item || newItem(shot.add)), ...patch, shotH: shot.h || null, updatedAt: Date.now() });
+  }
+  await idb.putMany('images', images);
+  await idb.putMany('items', recs.map((r) => [r.id, r]));
+  const ids = new Set(recs.map((r) => r.id));
+  state.items = [...recs, ...state.items.filter((i) => !ids.has(i.id))].sort(byCreated);
+  for (const id of old) await deleteImage(id);
+  if (plan.update.length + plan.add.length) await updateSettings({ visual: 'shot' });
+  return { updated: plan.update.length, added: plan.add.map((m) => m.shot.add.name), lost: plan.lost.map((m) => m.shot.label || m.shot.match?.name || 'Photo') };
 }
 
 export async function resetAll() {
