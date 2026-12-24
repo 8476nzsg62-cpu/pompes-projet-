@@ -3,6 +3,7 @@ import { html, useState, useEffect, useRef, useMemo } from '../vendor/preact-htm
 import { subscribe, getState, getVersion, imageURL, cachedImageURL } from '../core/store.js';
 import { typeInfo } from '../core/taxonomy.js';
 import { PALETTE } from '../core/colors.js';
+import { visualOf } from '../core/shots.js';
 import { uid } from '../core/util.js';
 import { garmentSVG } from './garments.js';
 import { Icon } from './icons.js';
@@ -167,14 +168,34 @@ export function useImage(id) {
   return url;
 }
 
-/** La pièce s'affiche-t-elle en modèle 3D ? (mode : '3d' | 'photo' pour forcer) */
-export const show3d = (item, mode) => !!item?.iso && (mode ? mode === '3d' : getState().settings.visual !== 'photo');
-export const isPhoto = (item, mode) => !!(item && (item.thumb || item.cutout) && !item.isCutout) && !show3d(item, mode);
+/** Visuel affiché pour une pièce : 'shot' | 'iso' | 'own' (mode : 'shot' | '3d' | 'photo' pour forcer). */
+export const visual = (item, mode) => visualOf(item, mode || getState().settings.visual);
+/** Une image qui remplit toute la vignette (avec son propre fond) : photo studio ou photo non détourée. */
+export const isPhoto = (item, mode) => {
+  const v = visual(item, mode);
+  return v === 'shot' || (v === 'own' && !!(item && (item.thumb || item.cutout) && !item.isCutout));
+};
 
-/** Visuel d'une pièce : modèle 3D, photo détourée, photo, ou illustration teintée. */
-export function ItemArt({ item, full = false, mode }) {
-  const iso = show3d(item, mode);
-  const imgId = iso ? (full ? item.iso : item.isoThumb || item.iso) : full ? item?.cutout || item?.thumb : item?.thumb || item?.cutout;
+/**
+ * Visuel d'une pièce : photo studio, modèle 3D, photo détourée, photo, ou illustration teintée.
+ * fill : l'image remplit la vignette, la photo studio garde son fond (sinon la pièce est détourée).
+ */
+export function ItemArt({ item, full = false, mode, fill = false }) {
+  const v = visual(item, mode);
+  const imgId =
+    v === 'shot'
+      ? fill
+        ? full
+          ? item.shot
+          : item.shotThumb || item.shot
+        : (full ? item.shotCut : item.shotMini || item.shotCut) || item.shot
+      : v === 'iso'
+        ? full
+          ? item.iso
+          : item.isoThumb || item.iso
+        : full
+          ? item?.cutout || item?.thumb
+          : item?.thumb || item?.cutout;
   const url = useImage(imgId);
   const shape = typeInfo(item?.type, item?.category).shape;
   const hex = item?.colors?.[0]?.hex;
@@ -187,8 +208,8 @@ export function Thumb({ item, onClick }) {
   if (!item) return null;
   const cls = 'thumb' + (isPhoto(item) ? ' photo' : '');
   return onClick
-    ? html`<button class=${cls} onClick=${onClick} aria-label=${item.name}><${ItemArt} item=${item} /></button>`
-    : html`<div class=${cls} title=${item.name}><${ItemArt} item=${item} /></div>`;
+    ? html`<button class=${cls} onClick=${onClick} aria-label=${item.name}><${ItemArt} item=${item} fill /></button>`
+    : html`<div class=${cls} title=${item.name}><${ItemArt} item=${item} fill /></div>`;
 }
 
 /* ---------------- Contrôles ---------------- */

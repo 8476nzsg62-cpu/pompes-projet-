@@ -110,8 +110,11 @@ tes goûts. Elle apprend de chacun de tes choix.
 - **Questionnaire vocal** pour chaque pièce : l'app pose ses questions à voix haute et
   comprend tes réponses.
 - **Étiquette** : photographie-la (toutes les pages), les photos sont jointes à la fiche.
-- **Modèle 3D** épuré de chaque pièce, créé automatiquement sur ton téléphone (bouton
-  *Photo / 3D* sur chaque fiche), et effet « relief » (incline le téléphone).
+- **Photo studio** de chaque pièce, comme sur un site de boutique : fond gris très clair, vêtement
+  neuf et bien tombé. Elle remplace le modèle 3D partout (dressing, fiches, tenues, notification,
+  widgets). Voir *Les photos studio*.
+- **Modèle 3D** épuré de chaque pièce, créé automatiquement sur ton téléphone, tant qu'elle n'a pas
+  de photo studio (bouton *Studio / 3D / Ma photo* sur chaque fiche), et effet « relief ».
 
 **Shopping**
 - **Le podium des pièces qui manquent** : les trois pièces qui apporteraient le plus à ton
@@ -334,12 +337,24 @@ préparées quand tu ouvres Dressing (sans photo ni mesure). Tu avais déjà le 
 prochaine tenue ? Recopie le script une fois et remplace l'ancien dans Scriptable. Garde le
 script pour toi : il contient ta clé.
 
+## Les photos studio
+
+Les photos studio arrivent dans un **pack** (un fichier `.json`), jamais dans ce dépôt public :
+*Profil* › *Sauvegarde et données* › *Ajouter un pack de photos*. L'import n'efface rien : chaque
+photo va sur sa pièce (retrouvée par identifiant, puis par nom, puis par mots clés), une pièce du
+pack qui n'est pas dans ton dressing est ajoutée, et le reste ne bouge pas. Remettre le même pack
+ne crée pas de doublon. Les photos sont ensuite incluses dans tes sauvegardes.
+
+Chaque pièce a la photo entière (fiche et dressing) et une version détourée (tenues, notification,
+widgets). Une pièce sans photo studio garde son modèle 3D. Pour revenir à la 3D ou à tes propres
+photos : *Profil* › *Photos* › *Visuel des pièces*.
+
 ## Les modèles 3D
 
 Chaque pièce reçoit automatiquement une illustration 3D épurée (vue de trois quarts, volumes
 doux, ombre légère), calculée sur ton téléphone à partir du type, de la couleur, du motif et
 de la matière. Elle est refaite si tu changes ces informations. Les chaussures (en paire),
-accessoires et bijoux pour homme ont un vrai modèle 3D (three.js, calculé sur le téléphone). Pour tout afficher en photo : *Profil* › *Photos*.
+accessoires et bijoux pour homme ont un vrai modèle 3D (three.js, calculé sur le téléphone). Pour les afficher à la place des photos studio : *Profil* › *Photos* › *Visuel des pièces*.
 
 - **Chaussures** (refaites entièrement) : une vraie forme de pied, des semelles qui
   changent selon le modèle (cupsole surpiquée, semelle de running avec ses inserts,
@@ -384,6 +399,7 @@ dressing/
 ├── css/app.css                                le design (verre, bulles, feuilles, mode sombre)
 ├── js/core/                                   la logique
 │   ├── engine.js     moteur de tenues : météo, occasion, couleurs, goûts, apprentissage
+│   ├── shots.js      photos studio : quel visuel montrer, pack de photos
 │   ├── iso.js        modèles 3D des vêtements (dessinés sur l'appareil)
 │   ├── shoes3d.js    modèles 3D des chaussures (forme, semelle, coutures, laçage)
 │   ├── wear.js       conseils pour porter la tenue · podium.js  pièces qui manquent

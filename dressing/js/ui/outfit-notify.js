@@ -10,7 +10,7 @@ import { computeProfile } from '../core/profile.js';
 import { missingPodium } from '../core/podium.js';
 import { seasonOf } from '../core/util.js';
 import { rateRecord } from './rating.js';
-import { renderOutfitImage, renderLockImage, canvasToJpeg, canvasToPng } from './outfit-art.js';
+import { artSource, renderOutfitImage, renderLockImage, canvasToJpeg, canvasToPng } from './outfit-art.js';
 import { toRecord, localTitle, hydrate } from './outfit.js';
 import { autoOccasion } from './today.js';
 import { rateOutfit } from '../core/rating.js';
@@ -210,7 +210,8 @@ export async function syncOutfitImages({ ctx, main, worn, weather, force = false
     writeSig('fallback', 'v1');
   }
   const w2 = supportsWidget(n) ? (supportsLock(n) ? 'w3' : 'w2') : '';
-  const sigOf = (o, w, extra = '') => [o.ids.join(','), o.title || '', w ? Math.round(w.temp ?? w.max ?? 0) : '', w?.label || '', w2, extra].join('|');
+  // les visuels comptent aussi : une nouvelle photo studio refait l'image
+  const sigOf = (o, w, extra = '') => [o.items.map((i) => i.id + ':' + artSource(i, { full: true }).id).join(','), o.title || '', w ? Math.round(w.temp ?? w.max ?? 0) : '', w?.label || '', w2, extra].join('|');
   // Aujourd'hui (inutile le soir : la notification du jour est passée)
   if (!weather?.forTomorrow) {
     const sig = sigOf(main, weather, worn ? 'worn' : '');

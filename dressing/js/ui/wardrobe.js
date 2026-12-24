@@ -1,5 +1,5 @@
 // Onglet « Dressing », fiche d'une pièce et formulaire d'édition.
-import { html, useState, useEffect, useMemo, useRef, useStore, openSheet, closeSheet, Sheet, Chips, ItemArt, isPhoto, show3d, Spinner, Empty, Scale, Stars, Swatches, Field, Switch, Meter, askConfirm } from './kit.js';
+import { html, useState, useEffect, useMemo, useRef, useStore, openSheet, closeSheet, Sheet, Chips, ItemArt, isPhoto, visual, Spinner, Empty, Scale, Stars, Swatches, Field, Switch, Meter, askConfirm } from './kit.js';
 import { Icon } from './icons.js';
 import { OutfitBoard, toRecord, localTitle } from './outfit.js';
 import { useTodayContext } from './today.js';
@@ -12,6 +12,7 @@ import { rotateBlob, studioBlob, processPhoto } from '../core/image.js';
 import { isoBlobs, isoSpecFor, isoOutdated, ISO_VERSION } from '../core/iso.js';
 import { refMeshUpdate } from '../core/refs.js';
 import { hemLong, lowShoe } from '../core/hem.js';
+import { visualsOf } from '../core/shots.js';
 import { OnYouCard } from './morpho.js';
 
 /** Ce que changent les étoiles d'une pièce sur la fréquence à laquelle elle t'est proposée. */
@@ -98,8 +99,8 @@ function hueKey(i) {
 
 function ItemCard({ item, index, count }) {
   return html`<button class="item-card" style=${`animation-delay:${Math.min(index, 14) * 25}ms`} onClick=${() => openSheet('item', { itemId: item.id })}>
-    <div class=${'item-tile' + (isPhoto(item) ? ' photo' : '')}>
-      <${ItemArt} item=${item} />
+    <div class=${'item-tile' + (isPhoto(item) ? ' photo' : '') + (visual(item) === 'shot' ? ' shot' : '')}>
+      <${ItemArt} item=${item} fill />
       ${item.status === 'laundry' ? html`<span class="badge tag warn"><${Icon} name="washer" />Lavage</span>` : null}
       <span class=${'rate-pill' + ((item.rating || 3) >= 5 ? ' top' : '')} aria-label=${`${item.rating || 3} étoiles sur 5`}><${Icon} name="starFill" />${item.rating || 3}</span>
     </div>
@@ -113,6 +114,9 @@ function ItemCard({ item, index, count }) {
 /* ---------------- Effet relief ---------------- */
 
 let orientationGranted = false;
+
+/** Nom des visuels sur le bouton de la fiche. */
+const VIEW_LABEL = { shot: 'Studio', '3d': '3D', photo: 'Ma photo' };
 
 function Relief({ item, mode, onMode }) {
   const ref = useRef(null);
@@ -157,15 +161,17 @@ function Relief({ item, mode, onMode }) {
       setNeedPerm(false);
     }
   };
+  const shown = visual(item, mode);
+  const views = visualsOf(item);
+  const at = views.indexOf({ shot: 'shot', iso: '3d', own: 'photo' }[shown]);
+  const next = views.length > 1 ? views[(at + 1) % views.length] : null;
   return html`<div class="relief">
-    <div ref=${ref} class=${'relief-card' + (isPhoto(item, mode) ? ' photo' : '') + (live ? ' live' : '')} onPointerMove=${onMove} onPointerLeave=${onLeave}>
-      <${ItemArt} item=${item} full mode=${mode} />
+    <div ref=${ref} class=${'relief-card' + (shown === 'shot' ? ' shot' : '') + (isPhoto(item, mode) ? ' photo' : '') + (live ? ' live' : '')} onPointerMove=${onMove} onPointerLeave=${onLeave}>
+      <${ItemArt} item=${item} full fill mode=${mode} />
       <div class="sheen"></div>
     </div>
-    ${!show3d(item, mode) ? html`<${RotateButton} item=${item} />` : null}
-    ${item.iso && (item.cutout || item.thumb)
-      ? html`<button class="view-btn chip glass small" onClick=${() => onMode(show3d(item, mode) ? 'photo' : '3d')}>${show3d(item, mode) ? 'Photo' : '3D'}</button>`
-      : null}
+    ${shown === 'own' ? html`<${RotateButton} item=${item} />` : null}
+    ${next ? html`<button class="view-btn chip glass small" onClick=${() => onMode(next)} aria-label=${`Voir : ${VIEW_LABEL[next]}`}>${VIEW_LABEL[next]}</button>` : null}
     ${needPerm ? html`<div class="relief-hint"><button class="btn small soft" onClick=${ask}><${Icon} name="cube" />Activer le relief (inclinaison)</button></div>` : null}
   </div>`;
 }

@@ -89,7 +89,13 @@ export function composeOutfit(o, metricsOf, shapeOf = (it) => it.shape) {
 
   const wMain = main ? widthOf(main) : 560;
   if (main) pieces.push(Object.assign(place(main, 0, 0), { z: 4 }));
-  if (inner) pieces.push(Object.assign(place(inner, wMain * 0.44, -28), { z: 3 }));
+  if (inner) {
+    place(inner, wMain * 0.44, -28);
+    // photos (sans point d'accroche) : le bas du haut du dessous ne dépasse pas sous le pull
+    const over = inner.m.anchor || main.m.anchor ? 0 : inner.content.y1 - (main.content.y1 - 50);
+    if (over > 0) place(inner, wMain * 0.44, -28 - Math.min(over, 90));
+    pieces.push(Object.assign(inner, { z: 3 }));
+  }
   if (outer) pieces.push(Object.assign(place(outer, -wMain * 0.56, -14), { z: 1 }));
   if (bottom) pieces.push(Object.assign(place(bottom, 0, BODY.waist), { z: 2 }));
   if (shoes) {

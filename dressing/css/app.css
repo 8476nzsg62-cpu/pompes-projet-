@@ -374,6 +374,7 @@ a { color: var(--accent); text-decoration: none; }
 /* Tenue « mannequin invisible » */
 .board { position: relative; width: 100%; aspect-ratio: 1 / 1.08; border-radius: 24px; background: radial-gradient(120% 90% at 30% 10%, var(--card-2), var(--tile) 70%); overflow: hidden; }
 .board.mini { border-radius: 18px; }
+.board.studio { background: radial-gradient(120% 90% at 30% 10%, #f3f3f1, #e9e9e7 75%); --piece-shadow-soft: drop-shadow(0 6px 10px rgba(30, 30, 50, 0.12)) drop-shadow(0 1px 2px rgba(30, 30, 50, 0.1)); }
 .piece { position: absolute; display: block; padding: 0; transition: transform 0.35s var(--spring); animation: drop 0.55s var(--spring) both; animation-delay: var(--d, 0s); }
 .piece:active { transform: scale(0.96); }
 @keyframes drop { from { opacity: 0; transform: translateY(-10px) scale(0.97); } to { opacity: 1; transform: none; } }
@@ -409,6 +410,9 @@ a { color: var(--accent); text-decoration: none; }
 .item-tile .art img, .item-tile .art svg { width: 100%; height: 100%; object-fit: contain; }
 .item-tile.photo .art { width: 100%; height: 100%; filter: none; }
 .item-tile.photo .art img { object-fit: cover; }
+/* photo studio : elle garde son fond gris très clair, dans tous les thèmes */
+.item-tile.shot, .relief-card.shot { background: #ececea; }
+.relief-card.shot { box-shadow: var(--shadow); }
 .item-tile .badge { position: absolute; left: 8px; top: 8px; }
 .item-tile .fav { position: absolute; right: 9px; top: 9px; width: 18px; height: 18px; color: #ff375f; }
 /* Note en étoiles : sur chaque vignette et en haut de la fiche */

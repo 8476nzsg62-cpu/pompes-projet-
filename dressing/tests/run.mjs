@@ -22,6 +22,7 @@ const B = await import(new URL('js/core/brands.js', here));
 const L = await import(new URL('js/core/links.js', here));
 const WG = await import(new URL('js/core/widget.js', here));
 const WEAR = await import(new URL('js/core/wear.js', here));
+const SH = await import(new URL('js/core/shots.js', here));
 const PAL = new Set((await import(new URL('js/core/colors.js', here))).PALETTE.map((c) => c.name));
 
 let failed = 0;
@@ -978,6 +979,39 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Confidentialité : pas de référent envoyé aux boutiques', /<meta name="referrer" content="no-referrer">/.test(page));
   const notif = fs.readFileSync(new URL('js/core/notify.js', here), 'utf8');
   check('Confidentialité : l’abonnement ne transmet aucun réglage avant que le service l’accepte', /'\/subscribe', \{ method: 'POST', body: \{ subscription: sub\.toJSON\(\) \} \}\);\s*await call\(withKey, '\/settings'/.test(notif));
+}
+
+// Photos studio (shots.js)
+{
+  const it = (o) => ({ id: o.name, category: 'bottom', brand: '', type: '', ...o });
+  const full = { shot: 's', iso: 'i', cutout: 'c' };
+  check('Visuel : la photo studio passe avant le modèle 3D et ta photo', SH.visualOf(full) === 'shot' && SH.visualOf(full, 'shot') === 'shot');
+  check('Visuel : le réglage 3D ou photo est respecté', SH.visualOf(full, '3d') === 'iso' && SH.visualOf(full, 'photo') === 'own');
+  check('Visuel : sans photo studio, le modèle 3D reste', SH.visualOf({ iso: 'i', cutout: 'c' }, 'shot') === 'iso' && SH.visualOf({ cutout: 'c' }, 'shot') === 'own' && SH.visualOf({}, 'shot') === 'own');
+  check('Visuel : sans modèle 3D ni photo à toi, la photo studio sert quand même', SH.visualOf({ shot: 's' }, '3d') === 'shot' && SH.visualOf({ shot: 's' }, 'photo') === 'shot');
+  check('Visuel : la fiche ne propose que ce qui existe', SH.visualsOf(full).join() === 'shot,3d,photo' && SH.visualsOf({ iso: 'i' }).join() === '3d');
+  const mine = [
+    it({ id: 'a', name: 'Jean bleu', brand: 'Marque A' }), it({ id: 'b', name: 'Jean bleu clair', brand: 'Marque A' }),
+    it({ id: 'c', name: 'Mon pull', category: 'knit', type: 'Pull' }), it({ id: 'd', name: 'Pantalon gris', brand: 'Marque B' }),
+  ];
+  const pack = { app: 'dressing', kind: 'photos', version: 1, shots: [
+    { match: { words: ['jean', 'clair'], category: 'bottom' } }, { match: { words: ['jean', 'bleu'], category: 'bottom' } },
+    { match: { id: 'c', name: 'Ancien nom' } }, { match: { name: 'PANTALON  gris' } },
+    { match: { name: 'Nouveau', words: ['jean'] }, add: { name: 'Nouveau' } }, { match: { name: 'Inconnu' } },
+  ] };
+  const plan = SH.packPlan(mine, pack);
+  check('Pack de photos : chaque photo va sur la bonne pièce', plan.update.map((m) => m.item.id).join() === 'b,a,c,d', plan.update.map((m) => m.item.id).join());
+  check('Pack de photos : une pièce absente est ajoutée, une photo sans pièce est ignorée', plan.add.length === 1 && plan.lost.length === 1);
+  const again = SH.packPlan([...mine, it({ id: 'e', name: 'Nouveau' })], pack);
+  check('Pack de photos : le remettre ne crée pas de doublon', again.add.length === 0 && again.update.some((m) => m.item.id === 'e'));
+  const mk = (id, shape) => ({ id, shape });
+  const photo = () => ({ ar: 1, box: [0.02, 0.02, 0.98, 0.98] });
+  for (const shape of ['tshirt', 'polo', 'shirt']) {
+    const c = C.composeOutfit({ slots: { knit: mk('k', 'sweater'), top: mk('t', shape), bottom: mk('b', 'jeans') } }, photo);
+    const y1 = (id) => c.pieces.find((p) => p.item.id === id).content.y1;
+    check(`Photos dans une tenue : le bas du dessous (${shape}) ne dépasse pas du pull`, y1('t') <= y1('k') - 45, `${y1('t')} / ${y1('k')}`);
+  }
+  check('Pack de photos : une sauvegarde n’est pas prise pour un pack', !SH.isPack({ app: 'dressing', items: [] }) && SH.isPack(pack));
 }
 
 console.log(failed ? `\n${failed} échec(s)` : '\nTout est bon.');
