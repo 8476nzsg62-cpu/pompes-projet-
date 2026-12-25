@@ -2,7 +2,7 @@
 // tendances de la saison. Sources : guides MR PORTER, Fashionbeans, Man of Many, M&S, et
 // tendances automne-hiver 2026 relevées chez H&M, Mango et La Redoute.
 
-import { colorInfo } from './colors.js';
+import { colorInfo, deltaE, rgbToLab, hexToRgb } from './colors.js';
 import { typeInfo } from './taxonomy.js';
 import { dragsOnFloor, bottomWord } from './hem.js';
 
@@ -39,6 +39,53 @@ const FAMILY = {
   blue: ['Marine', 'Denim', 'Bleu clair', 'Bleu', 'Bleu roi'],
 };
 const familyOf = (n) => Object.keys(FAMILY).find((k) => FAMILY[k].includes(n)) || null;
+
+/* ---------------- Deux couches qui se touchent ---------------- */
+
+const LAB = new WeakMap();
+function labOf(color) {
+  const key = typeof color === 'object' ? color : { name: color };
+  let v = LAB.get(key);
+  if (!v) {
+    const ci = colorInfo(key);
+    v = { ...rgbToLab(hexToRgb(ci.hex)), name: ci.name, fam: familyOf(ci.name) };
+    LAB.set(key, v);
+  }
+  return v;
+}
+
+/**
+ * Le haut porté sous un pull (ou une veste ouverte) : le clair dessous, le foncé dessus. Un t-shirt
+ * clair détache le col ; deux foncés presque pareils (anthracite et marine) ont l'air d'une erreur.
+ * Même couleur exactement : ton sur ton, ni mieux ni moins bien. Renvoie { v, kind }.
+ */
+export function layerMatch(under, over) {
+  if (!under || !over) return { v: 0, kind: '' };
+  const a = labOf(under), b = labOf(over);
+  const dE = deltaE(a, b), gap = a.L - b.L;
+  if (dE < 8) return { v: 0, kind: 'twin' };
+  if (a.L >= 70 && b.L >= 70) return { v: 0.12, kind: 'pale' };
+  if (gap >= 28 && a.L >= 55) return { v: 0.3, kind: 'light' };
+  if (a.L < 45 && b.L < 45 && dE < 30) {
+    if (a.fam === b.fam) return a.fam === 'blue' ? { v: 0, kind: 'twin' } : { v: -0.6, kind: 'blur' };
+    return { v: -1.1, kind: 'blur' };
+  }
+  if (gap <= -20 && a.L < 62) return { v: -0.55, kind: 'dark' };
+  return { v: 0, kind: '' };
+}
+
+/** Le t-shirt (ou la chemise) d'une tenue face à ce qui le recouvre. */
+export function collarMatch(c) {
+  const top = c?.top?.colors?.[0];
+  const over = c?.knit || c?.outer;
+  if (!top || !over?.colors?.[0]) return { v: 0, kind: '' };
+  const m = layerMatch(top, over.colors[0]);
+  if (c.knit) return m;
+  // sous une veste ouverte on voit tout le t-shirt : seul le presque pareil (anthracite et marine) gêne
+  return m.kind === 'blur' && familyOf(colorInfo(top).name) !== familyOf(colorInfo(over.colors[0]).name) ? { v: -0.6, kind: 'blur' } : { v: 0, kind: '' };
+}
+/** Couleurs qui se confondent ou foncé sous clair : une tenue préparée comme ça laisse sa place. */
+export const collarClash = (c) => ['blur', 'dark'].includes(collarMatch(c).kind);
 
 // Phrases pour les grands classiques
 const CLASSIC = {
@@ -172,6 +219,20 @@ export function styleAnalysis(c, ctx = {}) {
     if (f === 'earth') { score += 0.2; color = 'Camaïeu de tons chauds : très tendance'; }
     if (f === 'blue' && !names.includes('Noir')) { score += 0.12; color = color || 'Camaïeu de bleus maîtrisé'; }
   }
+  // Au col : ce qui dépasse du pull. Sous un pull, un haut clair passe devant un ton sur ton (ce petit
+  // écart oriente le choix sans toucher la note, et sans pousser à mettre un pull quand il fait doux).
+  const col = collarMatch(c);
+  const bonus = c.knit && c.top && col.v === 0 ? -0.2 : 0;
+  if (col.v < 0) {
+    score += col.v;
+    const over = c.knit || c.outer;
+    const tn = nmc(M.get(c.top).color), on = nmc(M.get(over).color);
+    const what = { shirt: 'une chemise', polo: 'un polo' }[M.get(c.top).shape] || 'un t-shirt';
+    const e = what === 'une chemise' ? 'e' : '';
+    const best = labOf(over.colors[0]).L >= 70 ? `blanc${e ? 'he' : ''} ou bleu clair` : e ? 'blanche ou bleu clair' : 'blanc ou gris clair';
+    const pre = col.kind === 'dark' ? `${capFirst(tn)} sous du ${on} : le foncé dessous alourdit le col` : `${capFirst(tn)} et ${on} se confondent au col`;
+    issues.push(`${pre}, mets plutôt ${what} ${best}`);
+  }
   // Contraste haut / bas : structure la silhouette
   if (upperOut && c.bottom) {
     const d = Math.abs(M.get(upperOut).l - M.get(c.bottom).l);
@@ -262,7 +323,7 @@ export function styleAnalysis(c, ctx = {}) {
   }
 
   const breakdown = { color: colorPart + denimPart, cut: cutPart, shoes: shoesPart, trend: score - colorPart - cutPart - denimPart - shoesPart };
-  return { score, color, silhouette, trend: trendNote, tip: stylingTip(c, M, A), parts: breakdown, issues };
+  return { score: score + bonus, collar: col, color, silhouette, trend: trendNote, tip: stylingTip(c, M, A), parts: breakdown, issues };
 }
 
 /** Un conseil pour porter la tenue. */

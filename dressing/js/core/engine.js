@@ -784,6 +784,8 @@ function evaluate(c, ctx, P, scores, have, recentSets) {
   // Règles de mode : accords classiques, proportions, chaussures, denim, tendances
   const st = styleAnalysis(c, ctx);
   s += st.score;
+  // un col mal assorti ne passe que s'il n'y a rien de mieux (clearCollar : on veut vraiment l'éviter)
+  if (st.collar?.v < 0) s -= ctx.clearCollar ? 5 : 0.5;
   // Tes réponses : couleurs, superpositions
   const A = answersOf(ctx.prefs);
   if (A.colors) {

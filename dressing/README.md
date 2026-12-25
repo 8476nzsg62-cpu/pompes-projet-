@@ -70,6 +70,11 @@ tes goûts. Elle apprend de chacun de tes choix.
     l'occasion : une pièce trop portée laisse sa place, pour plus de variété.
 - **Toujours un haut** : un t-shirt, un polo ou une chemise dans chaque tenue proposée, en toute
   saison, même sous un pull ou un sweat.
+- **La bonne couleur au col** : le clair dessous, le foncé dessus. Un t-shirt noir ou anthracite ne va
+  plus sous un pull marine, gris ou écru s'il y a mieux, et la note le dit. S'il te manque des
+  t-shirts clairs, la bonne couleur monte dans les achats.
+- **Doublons** : un t-shirt peut être conseillé dans une couleur que tu as déjà (jusqu'à trois) ; un
+  bas seulement dans une autre coupe ; un pull, une veste ou une paire du même genre, jamais.
 - **Pull ou sweat d'office** : à 12° ressentis ou moins, et jusqu'à 15° en hiver, chaque tenue
   proposée a un vrai pull ou un sweat. Une surchemise ne le remplace pas : une fois la veste
   enlevée, il ne resterait que la chemise. Les autres idées changent aussi de pull. (Exceptions :

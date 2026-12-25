@@ -7,6 +7,7 @@ import { heroOf, openDay } from './history.js';
 import { OCCASIONS, OCC, CAT, detectOccasions, dominantOccasion } from '../core/taxonomy.js';
 import { weatherAdvice, manualWeather, searchCity, geolocate, compactWeather, weatherFromRecord } from '../core/weather.js';
 import { bestSwap, rateOutfit } from '../core/rating.js';
+import { collarClash } from '../core/style.js';
 import { rateRecord, recSlots, outerMissing, ensureWeather, RatingCard, NotePill, consFor } from './rating.js';
 import * as store from '../core/store.js';
 import { listen, voiceSupport } from '../core/voice.js';
@@ -45,7 +46,11 @@ export function pickMain({ worn, day, recs, ctx, itemsById, blocks }) {
   // une tenue préparée sans t-shirt, ou sans pull alors qu'il fait froid, laisse sa place (sauf si tu l'as gardée ou composée)
   const noTop = cur?.slots && !cur.slots.top && !cur.slots.dress && recs[0]?.slots.top;
   const noKnit = cur?.slots && !cur.slots.knit && recs[0]?.slots.knit && needsKnit(weatherPlan(ctx.weather, ctx.prefs), ctx);
-  const bare = cur?.source === 'engine' && !cur.chosen && (noTop || noKnit);
+  // pareil si le t-shirt et le pull se confondent au col, alors qu'il y a mieux
+  // (les cases enregistrées ne gardent que les identifiants : il faut les pièces pour lire les couleurs)
+  const mine = cur?.source === 'engine' && !cur.chosen ? hydrate(cur, ctx, itemsById) : null;
+  const blur = mine && collarClash(mine.slots) && recs[0] && !collarClash(recs[0].slots);
+  const bare = cur?.source === 'engine' && !cur.chosen && (noTop || noKnit || blur);
   if (cur && !clash && !bare) return hydrate(day.current, ctx, itemsById);
   return recs[0] || null;
 }

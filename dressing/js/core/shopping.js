@@ -3,6 +3,7 @@
 import { typeInfo, TYPES } from './taxonomy.js';
 import { colorInfo, colorByName, harmony, deltaE, rgbToLab, hexToRgb, normalizeColor } from './colors.js';
 import { recommend, emptyMemory, outerCap } from './engine.js';
+import { layerMatch } from './style.js';
 import { manualWeather } from './weather.js';
 import { seasonOf, paletteFit } from './colorimetry.js';
 
@@ -99,6 +100,33 @@ export function applyHidden(gaps, prefs = {}, now = new Date()) {
 }
 
 /** Liste des manques, du plus important au moins important (sans les conseils que tu as supprimés). */
+/**
+ * Les t-shirts clairs, ceux qui vont sous les pulls : il en faut trois pour tenir la semaine (un
+ * t-shirt se lave après l'avoir porté). La couleur qui manque passe d'abord, puis les doublons.
+ */
+const UNDER_COLORS = ['Blanc', 'Gris clair', 'Écru', 'Bleu clair'];
+const UNDER_NEED = 3;
+function teeGap(tops, knits) {
+  const layers = knits.filter((k) => k.colors?.[0]);
+  if (layers.length < 3) return null;
+  const works = (color) => layers.filter((k) => layerMatch(color, k.colors[0]).v > 0).length;
+  const half = layers.length / 2;
+  const mine = tops.filter((t) => t.colors?.[0] && ['T-shirt', 'T-shirt manches longues'].includes(t.type) && (!t.pattern || t.pattern === 'Uni') && works(t.colors[0]) >= half);
+  if (mine.length >= UNDER_NEED) return null;
+  const list = UNDER_COLORS.map((name) => ({ name, n: works(colorByName(name)), have: mine.filter((t) => colorInfo(t.colors[0]).name === name).length })).filter((x) => x.n >= half);
+  if (!list.length) return null;
+  const [first] = [...list].sort((a, b) => a.have - b.have || b.n - a.n);
+  const twice = list.find((x) => x.have && x.name === 'Blanc');
+  const colors = [...new Set([first.name, twice?.name, ...list.map((x) => x.name)].filter(Boolean))].slice(0, 3);
+  const own = mine.length ? `tu n'en as qu${mine.length > 1 ? 'e ' + mine.length : "'un"}` : "tu n'en as aucun";
+  return {
+    id: 'Un t-shirt clair', kind: 'tee', pick: true, title: `Un t-shirt ${first.name.toLowerCase()}`,
+    short: `${first.n} de tes ${layers.length} pulls et sweats demandent un t-shirt clair dessous, et ${own}.`,
+    why: `Le clair dessous, le foncé dessus : ${first.n} de tes ${layers.length} pulls et sweats demandent un t-shirt clair, et ${own}.${twice && first !== twice ? ' Un deuxième blanc marche aussi.' : ''}`,
+    category: 'top', type: 'T-shirt', colors, priority: 2, query: `t-shirt épais ${first.name === 'Gris clair' ? 'gris chiné clair' : first.name.toLowerCase()} homme`,
+  };
+}
+
 export function wardrobeGaps(items, prefs = {}) {
   const active = (items || []).filter((i) => (i.status || 'active') !== 'archived');
   const by = (cat) => active.filter((i) => i.category === cat);
@@ -122,6 +150,8 @@ export function wardrobeGaps(items, prefs = {}) {
   if (!shoes.length) add({ title: 'Des sneakers blanches', why: 'Aucune paire de chaussures pour l’instant : les sneakers blanches vont avec presque tout.', category: 'shoes', type: 'Sneakers blanches', colors: ['Blanc'], priority: 1, query: 'sneakers blanches cuir' });
   if (!bottoms.length && !dresses.length) add({ title: 'Un jean brut', why: 'Il te faut au moins un bas polyvalent pour composer des tenues.', category: 'bottom', type: 'Jean', colors: ['Denim'], priority: 1, query: 'jean brut coupe droite' });
   if (!tops.length && !dresses.length) add({ title: 'Des t-shirts basiques', why: 'Blanc, gris ou marine : la base de beaucoup de tenues.', category: 'top', type: 'T-shirt', colors: ['Blanc', 'Gris', 'Marine'], priority: 1, query: 't-shirt coton épais uni' });
+  const tee = teeGap(tops, knits);
+  if (tee) add(tee);
   if (!outers.length) add({ title: 'Une veste polyvalente', why: 'Pour les jours frais : une veste neutre se porte avec tout.', category: 'outer', type: 'Blouson', colors: ['Marine', 'Beige'], priority: 1, query: 'veste mi-saison neutre' });
   // Manteau chaud : un vrai manteau (pas une surchemise ni un coupe-vent), qui aille avec tes pulls.
   // Avec un seul, il ne sort que 2 fois par semaine : un deuxième, dans une couleur qui va avec

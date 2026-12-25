@@ -14,6 +14,8 @@ import { artSource, renderOutfitImage, renderLockImage, renderWeekImage, canvasT
 import { toRecord, localTitle, hydrate } from './outfit.js';
 import { autoOccasion } from './today.js';
 import { rateOutfit } from '../core/rating.js';
+import { collarClash } from '../core/style.js';
+import { colorInfo } from '../core/colors.js';
 import { OCC } from '../core/taxonomy.js';
 
 const SIG_KEY = 'dressing-outfit-img';
@@ -72,7 +74,7 @@ const sameWx = (a, w) => !!a && Math.abs(a.t - wxOf(w).t) <= 4 && a.rain === !!w
 
 /**
  * Pour une semaine variée : un haut ou un pull sorti dans les 3 jours qui précèdent (ou prévu le jour
- * d'après) se repose, tant qu'il en reste d'autres qui vont avec la météo (au moins un pull, deux hauts).
+ * d'après) se repose, tant qu'il en reste d'autres qui vont avec la météo (au moins un pull, deux hauts, deux hauts clairs pour aller sous les pulls).
  */
 const REST_GAP = 3;
 function restingFor(date, weather, history, items, profile) {
@@ -89,9 +91,16 @@ function restingFor(date, weather, history, items, profile) {
     const ok = items.filter((i) => i.category === cat && (i.status || 'active') === 'active' && !wash.has(i.id) && weatherItemFit(i, P) > -0.7);
     const min = cat === 'knit' ? 1 : 2;
     let left = ok.length;
+    const light = (i) => cat === 'top' && i.colors?.[0] && colorInfo(i.colors[0]).l >= 0.6;
+    // ce qui est porté la veille ou le lendemain ne compte pas : on ne peut pas le remettre
+    let clear = ok.filter((i) => light(i) && last[i.id] !== 1).length;
     // les plus récents d'abord
     for (const it of ok.filter((i) => last[i.id]).sort((a, b) => last[a.id] - last[b.id])) {
       if (left <= min) break;
+      if (light(it) && last[it.id] !== 1) {
+        if (clear <= 2) continue;
+        clear--;
+      }
       out.push(it.id);
       left--;
     }
@@ -117,11 +126,13 @@ function planDay({ ctx, date, weather, history, profile, items, plans }) {
     const blocks = repeatBlocks(hist, date, items);
     const wash = laundryBlocks(hist, date, items, profile);
     const topped = o?.slots.top || o?.slots.dress || !items.some((i) => i.category === 'top' && (i.status || 'active') === 'active');
-    if (whole && topped && sameWx(saved.wx, weather) && !o.ids.some((id) => blocks.has(id) || wash.has(id)) && (o.slots.knit || !needsKnit(weatherPlan(weather, profile), dctx))) {
+    if (whole && topped && !(o && collarClash(o.slots)) && sameWx(saved.wx, weather) && !o.ids.some((id) => blocks.has(id) || wash.has(id)) && (o.slots.knit || !needsKnit(weatherPlan(weather, profile), dctx))) {
       return { date, outfit: o, ctx: dctx, week: true, saved: true, shown };
     }
   }
-  const [rec] = recommend({ ...dctx, exclude: restingFor(date, weather, hist, items, profile), avoidKeys: shown }, { count: 1 });
+  let [rec] = recommend({ ...dctx, exclude: restingFor(date, weather, hist, items, profile), avoidKeys: shown }, { count: 1 });
+  // hauts clairs au sale ou au repos : plutôt reprendre une pièce un peu plus tôt que mal assortir le col
+  if (rec && collarClash(rec.slots)) rec = recommend({ ...dctx, avoidKeys: shown, clearCollar: true }, { count: 1 })[0] || rec;
   return rec ? { date, outfit: rec, ctx: dctx, week: !!saved?.week, shown } : null;
 }
 
