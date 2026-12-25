@@ -288,12 +288,18 @@ export async function deleteOutfit(id) {
 }
 
 /** Garde la tenue préparée pour un autre jour (et oublie celles des jours passés). */
-export async function setPlan(date, rec) {
+export const setPlan = (date, rec, opts) => setPlans({ [date]: rec }, opts);
+
+/** Plusieurs jours d'un coup (`quiet` : enregistre sans redessiner l'écran). */
+export async function setPlans(map, { quiet = false } = {}) {
   const today = dayKey();
   const plans = Object.fromEntries(Object.entries(state.plans).filter(([d]) => d >= today));
-  if (rec) plans[date] = rec;
-  else delete plans[date];
+  for (const [date, rec] of Object.entries(map)) {
+    if (rec) plans[date] = rec;
+    else delete plans[date];
+  }
   state.plans = plans;
+  if (!quiet) emit();
   await safe(() => idb.put('kv', 'plans', plans));
 }
 
@@ -350,8 +356,8 @@ export async function refreshWeather({ force = false } = {}) {
   const loc = state.settings.location;
   const w = state.weather;
   if (!loc) return w;
-  // (une météo enregistrée avant l'ajout de « demain » est reprise pour préparer la tenue de demain)
-  const fresh = w && !w.manual && 'tomorrow' in w && w.loc === locKey(loc) && Date.now() - w.at < 30 * 60 * 1000;
+  // (une météo enregistrée avant l'ajout de la semaine est reprise, pour préparer les prochains jours)
+  const fresh = w && !w.manual && 'days' in w && w.loc === locKey(loc) && Date.now() - w.at < 30 * 60 * 1000;
   if (fresh && !force) return w;
   const nw = await fetchWeather(loc.lat, loc.lon);
   nw.loc = locKey(loc);

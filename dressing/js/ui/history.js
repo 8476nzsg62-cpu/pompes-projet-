@@ -90,7 +90,7 @@ export function Calendar({ outfits, items, profile }) {
         </button>`;
       })}
     </div>
-    <p class="footnote cal-foot">${count ? `${count} tenue${count > 1 ? 's' : ''} ce mois-ci${avg != null ? `, note moyenne ${fmtNote(avg)}/10` : ''}. ` : ''}Touche un jour passé pour ajouter ce que tu portais : je le note sur 10.</p>
+    <p class="footnote cal-foot">${count ? `${count} tenue${count > 1 ? 's' : ''} ce mois-ci${avg != null ? `, note moyenne ${fmtNote(avg)}/10` : ''}. ` : ''}Touche un jour pour voir ou modifier ta tenue, ou pour ajouter ce que tu portais.</p>
   </div>`;
 }
 
@@ -202,7 +202,9 @@ export function LogDaySheet({ id, closing, date, outfitId }) {
   const due = outerDue(P, { occasion: occ, prefs: st.profile });
   const cold = due ? `${Math.round(P.realT ?? P.t)}° ressentis` : '';
   const chosen = [...CORE_SLOTS.map((k) => sel[k]), ...sel.acc].filter(Boolean);
-  const conflicts = chosen.filter((x) => blocks.has(x)).map((x) => byId[x]).filter(Boolean);
+  // une pièce déjà enregistrée ce jour-là ne bloque jamais la modification
+  const already = useMemo(() => new Set(existing?.ids || []), []);
+  const conflicts = chosen.filter((x) => blocks.has(x) && !already.has(x)).map((x) => byId[x]).filter(Boolean);
   const complete = (sel.top || sel.knit || sel.dress) && (sel.bottom || sel.dress);
   const rating = useMemo(() => {
     if (!complete) return null;
@@ -215,13 +217,14 @@ export function LogDaySheet({ id, closing, date, outfitId }) {
   }, [sel, occ, wx, st.profile, byId, date, complete, due, noOuter]);
 
   const toggle = (sec, it) => {
-    if (blocks.has(it.id)) {
+    if (blocks.has(it.id) && !already.has(it.id)) {
       store.toast(`${blockLabel(blocks.get(it.id), isToday)} : pas deux jours de suite`, { icon: 'clock', tone: 'bad' });
       return;
     }
     if (sec.slot === 'outer') {
-      setSel({ ...sel, ...toggleOuter(sel, it.id, byId) });
-      setNoOuter(false);
+      const next = toggleOuter(sel, it.id, byId);
+      setSel({ ...sel, ...next });
+      setNoOuter(!!sel.outer && !next.outer); // enlever sa veste, c'est dire qu'on n'en portait pas
       return;
     }
     if (sec.multi) {
@@ -257,22 +260,24 @@ export function LogDaySheet({ id, closing, date, outfitId }) {
     store.toast(existing ? 'Tenue modifiée' : 'Tenue ajoutée à ton historique', { icon: 'checkCircle' });
   };
 
-  return html`<${Sheet} id=${id} closing=${closing} title=${formatLongDate(parseDayKey(date))} full
+  return html`<${Sheet} id=${id} closing=${closing} title=${existing ? 'Modifier la tenue' : formatLongDate(parseDayKey(date))} full
     footer=${html`<${RatingMini} rating=${rating} /><button class="btn primary block" onClick=${save} disabled=${!complete || conflicts.length > 0}>${existing ? 'Enregistrer' : 'Ajouter à mon historique'}</button>`}>
-    <p class="muted" style="margin:2px 4px 6px;font-size:15px;line-height:1.45">${existing ? 'Corrige la tenue de ce jour.' : 'Qu’est-ce que tu portais ce jour-là ? Touche les pièces.'}</p>
+    <p class="muted" style="margin:2px 4px 6px;font-size:15px;line-height:1.45">${existing ? 'Touche une pièce pour l’ajouter, la remplacer ou l’enlever.' : 'Qu’est-ce que tu portais ce jour-là ? Touche les pièces.'}</p>
     ${conflicts.length
       ? html`<div class="hint"><${Icon} name="info" /><span>${conflicts.map((c) => c.name).join(', ')} : ${blockLabel(blocks.get(conflicts[0].id), isToday).toLowerCase()}. Choisis une autre pièce : pas deux jours de suite.</span></div>`
       : null}
     ${SECTIONS.map((sec) => {
       const list = active.filter((i) => i.category === sec.cat);
       if (!list.length) return null;
-      list.sort((a, b) => !!blocks.has(a.id) - !!blocks.has(b.id));
+      // d'abord ce qui est déjà enregistré, à la fin ce qui a été porté la veille ou le lendemain
+      const rank = (i) => (already.has(i.id) ? 0 : blocks.has(i.id) ? 2 : 1);
+      list.sort((a, b) => rank(a) - rank(b));
       return html`<div class="log-sec">
         <div class="group-title" style="margin-left:4px">${sec.label}${sec.slot === 'outer' && cold ? html` <span class="opt">${isToday ? 'il fait' : 'il faisait'} ${cold}</span>` : sec.optional ? html` <span class="opt">facultatif</span>` : null}</div>
         <div class="pick-row">
           ${list.map((it) => {
             const on = sec.multi ? sel.acc.includes(it.id) : sel[sec.slot] === it.id || (sec.slot === 'outer' && sel.knit === it.id);
-            const bl = blocks.get(it.id);
+            const bl = already.has(it.id) ? null : blocks.get(it.id);
             return html`<button type="button" class=${'pick' + (on ? ' on' : '') + (bl ? ' blocked' : '')} onClick=${() => toggle(sec, it)} aria-pressed=${on} aria-label=${it.name}>
               <span class="pick-art"><${ItemArt} item=${it} />${on ? html`<i class="pick-check"><${Icon} name="check" /></i>` : null}</span>
               <span class="pick-name">${it.name}</span>

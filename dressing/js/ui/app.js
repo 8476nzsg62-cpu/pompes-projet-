@@ -4,6 +4,7 @@ import { useState, useEffect, useStore, useUI, closeSheet, topSheet, Toast, Conf
 import { Icon } from './icons.js';
 import { Today, SwapSheet, DaySheet, WeatherSheet, LocationSheet, OutfitSheet } from './today.js';
 import { TomorrowSheet } from './tomorrow.js';
+import { WeekSheet } from './week.js';
 import { Wardrobe, ItemSheet, EditItemSheet } from './wardrobe.js';
 import { AddItemSheet, LabelSheet, ItemRefSheet } from './add.js';
 import { QuizSheet } from './quiz.js';
@@ -25,7 +26,7 @@ const SHEETS = {
   voice: VoiceSheet, cutout: CutoutSheet, data: DataSheet, confirm: ConfirmSheet, theme: ThemeSheet,
   questions: QuestionsSheet, answers: AnswersSheet, history: HistorySheet, logday: LogDaySheet, jackets: JacketsSheet,
   hidegap: HideGapSheet, hiddengaps: HiddenGapsSheet, wishlink: WishLinkSheet,
-  tomorrow: TomorrowSheet, podium: PodiumSheet, rating: RatingSheet,
+  tomorrow: TomorrowSheet, week: WeekSheet, podium: PodiumSheet, rating: RatingSheet,
   bigquiz: BigQuizSheet, morpho: MorphoSheet, colorimetry: ColorSheet, measures: MeasureSheet,
 };
 

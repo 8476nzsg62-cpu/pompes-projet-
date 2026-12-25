@@ -68,6 +68,12 @@ tes goûts. Elle apprend de chacun de tes choix.
   - Une pièce à 1 étoile sort nettement moins.
   - Sur 30 jours, chaque pièce est ramenée vers sa juste part, parmi celles qui vont avec
     l'occasion : une pièce trop portée laisse sa place, pour plus de variété.
+- **Toujours un haut** : un t-shirt, un polo ou une chemise dans chaque tenue proposée, en toute
+  saison, même sous un pull ou un sweat.
+- **Pull ou sweat d'office** : à 12° ressentis ou moins, et jusqu'à 15° en hiver, chaque tenue
+  proposée a un vrai pull ou un sweat. Une surchemise ne le remplace pas : une fois la veste
+  enlevée, il ne resterait que la chemise. Les autres idées changent aussi de pull. (Exceptions :
+  sport et cérémonie.)
 - **Veste ou manteau d'office** : quand le ressenti est à 15° ou moins, la tenue proposée a
   toujours une veste ou un manteau (si tu en as une de disponible). Le seuil se règle dans
   Profil › Profil et goûts (10°, 12°, 15° ou 18°). Si tu l'enlèves à la main, la note le
@@ -88,6 +94,11 @@ tes goûts. Elle apprend de chacun de tes choix.
   la météo de demain, sa note sur 10 et ses points forts. Touche-la pour le détail (pourquoi
   elle marche, comment la porter), une autre idée, ou « Je la garde pour demain » pour la retrouver telle
   quelle le lendemain.
+- **Ta semaine à l'avance** (« Ma semaine à l'avance », sous la tenue de demain) : une tenue pour
+  chacun des 7 prochains jours, selon la météo, avec des hauts et des pulls qui tournent. Touche un
+  jour pour changer une pièce, voir une autre idée ou garder la tenue ; « Échanger 2 jours » permute
+  deux tenues. Chaque matin, la tenue prévue t'attend dans « Aujourd'hui ». Si la météo change
+  nettement, elle est adaptée, sauf si tu l'as gardée.
 - **Ta semaine** : touche un jour passé pour noter ce que tu portais, ou « Historique »
   pour le calendrier complet.
 
@@ -117,6 +128,9 @@ tes goûts. Elle apprend de chacun de tes choix.
   de photo studio (bouton *Studio / 3D / Ma photo* sur chaque fiche), et effet « relief ».
 
 **Shopping**
+- **Ce que tu as déjà ne revient plus** : un pull écru, quel que soit son nom, écarte tous les pulls
+  écrus des conseils, et plus tu as de pièces d'un genre, moins la suivante « manque ». Si aucune de
+  tes paires ne tient la pluie, des boots en cuir remontent en tête.
 - **Le podium des pièces qui manquent** : les trois pièces qui apporteraient le plus à ton
   dressing, d'après les règles de la mode (les basiques d'une garde-robe d'homme, les
   accords de couleurs, l'équilibre des coupes, la saison, tes occasions, ta colorimétrie et
@@ -196,6 +210,8 @@ tes goûts. Elle apprend de chacun de tes choix.
 - **Historique** : un calendrier de tes tenues, mois par mois. Touche un jour pour revoir
   la tenue, la modifier, ou noter après coup ce que tu portais (en respectant la règle
   « pas deux jours de suite », avec la veille et le lendemain).
+- **Modifier une tenue du calendrier** : touche le jour, puis « Modifier la tenue » sous la
+  photo. Ajoute, remplace ou enlève n'importe quelle pièce : la note se met à jour en direct.
 - **Vestes à compléter** : s'il faisait froid et qu'aucune veste n'est notée ce jour-là, le
   calendrier te le signale. Touche la veste que tu portais, ou « Sans veste ». En attendant,
   l'oubli ne fait pas baisser la note : la météo n'est simplement pas jugée. Une surchemise
@@ -205,6 +221,8 @@ tes goûts. Elle apprend de chacun de tes choix.
   être mieux, et la pièce de ton dressing qui l'aurait améliorée. La note s'affiche en
   direct quand tu ajoutes un jour passé, et en pastille sur le calendrier (avec ta
   moyenne du mois). La météo d'un jour passé vient d'Open-Meteo (gratuit).
+- **Le froid compté une seule fois** : veste légère, couches fines et tenue pas assez chaude
+  sont le même reproche. La note en retient un, pour qu'une veste portée compte vraiment.
 - **Une note exigeante, avec ses points faibles** : une tenue juste correcte tourne
   autour de 7, une palette sûre autour de 8,5, et il faut un vrai bel accord pour aller
   au-delà. Chaque défaut repéré enlève un peu, et une tenue avec un défaut ne dépasse

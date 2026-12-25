@@ -6,7 +6,7 @@ import { rateOutfit, fmtNote } from '../core/rating.js';
 import { OCC } from '../core/taxonomy.js';
 import { formatLongDate, parseDayKey } from '../core/util.js';
 import { RatingCard, consFor, noteColor, noteSoft } from './rating.js';
-import { planTomorrow, planRecord } from './outfit-notify.js';
+import { planTomorrow, planRecord, weekPlans } from './outfit-notify.js';
 import { currentOutfit, WearTips } from './today.js';
 import * as store from '../core/store.js';
 
@@ -15,9 +15,20 @@ export function tomorrowPlan(st, { ctx, main, worn, weather }) {
   // le soir, la tenue principale est déjà celle de demain (sauf si celle du jour est portée)
   if (!main || !weather?.tomorrow || (weather.forTomorrow && !worn)) return null;
   const plan = planTomorrow({ ctx, main, worn, weather, profile: st.profile, outfits: st.outfits, items: st.items, plans: st.plans });
-  if (!plan) return null;
-  const rating = rateOutfit({ ...plan.ctx, future: true }, plan.outfit.slots);
-  return { ...plan, rating, title: plan.outfit.title || localTitle(plan.outfit, plan.ctx) };
+  return plan ? finishPlan(plan) : null;
+}
+
+/** Ajoute la note et le titre à une tenue prévue. */
+export const finishPlan = (plan) => ({
+  ...plan,
+  rating: rateOutfit({ ...plan.ctx, future: true, proposal: true }, plan.outfit.slots),
+  title: plan.outfit.title || localTitle(plan.outfit, plan.ctx),
+});
+
+/** Tenue prévue un autre jour de la semaine. */
+function dayPlan(st, cur, date) {
+  for (const p of weekPlans({ ...cur, profile: st.profile, outfits: st.outfits, items: st.items, plans: st.plans })) if (p.date === date) return finishPlan(p);
+  return null;
 }
 
 const dayName = (date) => {
@@ -32,8 +43,10 @@ function WeatherLine({ w, full = false }) {
 }
 
 /** Carte compacte « Demain », sous la tenue du jour. */
-export function TomorrowCard({ plan }) {
-  if (!plan) return null;
+export function TomorrowCard({ plan, week = false }) {
+  const more = week ? html`<button class="btn block soft tm-week" onClick=${() => openSheet('week')}><${Icon} name="calendar" />Ma semaine à l'avance</button>` : null;
+  // le soir, la tenue affichée est déjà celle de demain : il reste l'accès à la semaine
+  if (!plan) return more && html`<section class="section">${more}</section>`;
   const { outfit, rating, ctx } = plan;
   // un point fort, et un point faible s'il y en a un
   const con = consFor(rating, null, 1)[0]; // la carte ne montre pas les conseils météo : rien à dédoublonner
@@ -55,28 +68,30 @@ export function TomorrowCard({ plan }) {
       </div>
       <${Icon} name="chevronRight" class="tm-chev" />
     </button>
+    ${more}
   </section>`;
 }
 
 /** Détail de la tenue de demain : note, raisons, conseils de port, autre idée, la garder. */
-export function TomorrowSheet({ id, closing }) {
+export function TomorrowSheet({ id, closing, date }) {
   const st = useStore();
   const plan = useMemo(() => {
     const cur = currentOutfit(st);
-    return tomorrowPlan(st, cur);
-  }, [st.items, st.outfits, st.weather, st.day, st.plans, st.profile, st.memory]);
+    return date && date !== st.weather?.tomorrow?.date ? dayPlan(st, cur, date) : tomorrowPlan(st, cur);
+  }, [date, st.items, st.outfits, st.weather, st.day, st.plans, st.profile, st.memory]);
   if (!plan) {
     return html`<${Sheet} id=${id} closing=${closing} title="Demain"><p class="muted">La météo de demain n'est pas encore disponible : ajoute ta ville dans la météo.</p><//>`;
   }
   const { outfit, rating, ctx } = plan;
+  const isTomorrow = plan.date === st.weather?.tomorrow?.date;
   const another = async () => {
     const shown = [...new Set([...(plan.shown || []), outfit.key])];
     // on retient seulement les tenues déjà vues : la suivante est recalculée
-    await store.setPlan(plan.date, { occasion: plan.ctx.occasion, planned: true, shown });
+    await store.setPlan(plan.date, { occasion: plan.ctx.occasion, planned: true, week: !!plan.week, shown });
   };
   const keep = async () => {
     await store.setPlan(plan.date, planRecord(plan, { chosen: !plan.chosen }));
-    store.toast(plan.chosen ? 'Je te proposerai autre chose' : 'Gardée pour demain', { icon: plan.chosen ? 'refresh' : 'checkCircle' });
+    store.toast(plan.chosen ? 'Je te proposerai autre chose' : isTomorrow ? 'Gardée pour demain' : 'Tenue gardée', { icon: plan.chosen ? 'refresh' : 'checkCircle' });
   };
   const onPiece = (p) => openSheet('swap', {
     slot: p.role === 'accessory' ? 'accessory' : p.role,
@@ -95,10 +110,10 @@ export function TomorrowSheet({ id, closing }) {
         if (p.role === 'dress' && picked) { slots.top = null; slots.bottom = null; }
       }
       const o = describeOutfit(plan.ctx, slots, accessories);
-      await store.setPlan(plan.date, { ...toRecord(o), title: '', occasion: plan.ctx.occasion, planned: true, chosen: true, shown: plan.shown || [] });
+      await store.setPlan(plan.date, { ...toRecord(o), title: '', occasion: plan.ctx.occasion, planned: true, chosen: true, week: !!plan.week, shown: plan.shown || [] });
     },
   });
-  return html`<${Sheet} id=${id} closing=${closing} title="Demain">
+  return html`<${Sheet} id=${id} closing=${closing} title=${isTomorrow ? 'Demain' : dayName(plan.date).replace(/ \d.*/, '')}>
     <div class="tm-head">
       <div class="footnote">${dayName(plan.date)}</div>
       <h3 class="outfit-title">${plan.title}</h3>
@@ -107,8 +122,8 @@ export function TomorrowSheet({ id, closing }) {
     <${OutfitBoard} outfit=${outfit} onPiece=${onPiece} />
     <p class="caption center" style="margin:8px 0 12px"><${Icon} name="shuffle" style="width:13px;height:13px;vertical-align:-2px" /> Touche une pièce pour l'échanger</p>
     <div class="outfit-actions two outfit-actions-top" style="margin-top:0">
-      <button class="btn icon" onClick=${another} aria-label="Autre idée pour demain"><${Icon} name="shuffle" /></button>
-      <button class=${'btn ' + (plan.chosen ? 'soft' : 'primary')} onClick=${keep}><${Icon} name=${plan.chosen ? 'checkCircle' : 'check'} />${plan.chosen ? 'Gardée pour demain' : 'Je la garde pour demain'}</button>
+      <button class="btn icon" onClick=${another} aria-label="Autre idée pour ce jour"><${Icon} name="shuffle" /></button>
+      <button class=${'btn ' + (plan.chosen ? 'soft' : 'primary')} onClick=${keep}><${Icon} name=${plan.chosen ? 'checkCircle' : 'check'} />${plan.chosen ? (isTomorrow ? 'Gardée pour demain' : 'Gardée') : isTomorrow ? 'Je la garde pour demain' : 'Je la garde'}</button>
     </div>
     ${rating ? html`<${RatingCard} rating=${rating} />` : null}
     <ul class="reasons" style="margin-top:14px">

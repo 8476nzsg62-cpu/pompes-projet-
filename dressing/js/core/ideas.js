@@ -208,6 +208,30 @@ export function tasteFactor(taste, kind) {
   return Math.max(0.7, Math.min(1.25, 1 + 0.18 * (taste.cat[CATS[kind]] || 0) + 0.2 * st));
 }
 
+/*
+ * Pièces qui font le même travail : un pull écru, qu'il soit en mérinos, en grosse maille ou à demi-zip,
+ * reste un pull écru. `color` = groupes où avoir déjà la couleur suffit à écarter l'idée ;
+ * `kin` = groupes où chaque pièce déjà là rend la suivante moins utile, même dans une autre couleur.
+ */
+const ALIKE = {
+  color: [
+    ['Pull', 'Pull col V', 'Pull col roulé', 'Sweat', 'Hoodie', 'Cardigan', 'Polaire', 'Gilet sans manches'],
+    ['T-shirt', 'T-shirt manches longues'],
+    ['Chemise', 'Chemise en lin'],
+    ['Pantalon', 'Pantalon large', 'Pantalon de costume', 'Chino', 'Cargo'],
+    ['Baskets', 'Sneakers blanches', 'Running'],
+    ['Boots', 'Chelsea boots', 'Bottines'],
+  ],
+  kin: [
+    ['Pull', 'Pull col V'],
+    ['Pantalon', 'Pantalon large', 'Pantalon de costume', 'Chino'],
+    ['Chemise', 'Chemise en lin'],
+    ['Baskets', 'Sneakers blanches', 'Running'],
+  ],
+};
+const groupOf = (kind, type) => ALIKE[kind].find((g) => g.includes(type)) || [type];
+const plain = (p) => !p || p === 'Uni';
+
 /** Une pièce de cette sorte et de cette couleur est-elle déjà dans ton dressing ? */
 function ownership(ctx, e, color, cat) {
   const shape = TYPES[e.type]?.shape;
@@ -217,8 +241,12 @@ function ownership(ctx, e, color, cat) {
     if (e.match) return e.match.test(i.name || '') || (!BROAD.includes(shape) && typeInfo(i.type, i.category).shape === shape && i.type === e.type);
     return i.type === e.type || (!BROAD.includes(shape) && typeInfo(i.type, i.category).shape === shape);
   });
-  const close = same.some((i) => i.colors?.[0] && deltaE(lab, rgbToLab(hexToRgb(i.colors[0].hex))) < 15);
-  return { same: same.length, close };
+  const near = (i) => i.colors?.[0] && (i.colors[0].name === color.name || deltaE(lab, rgbToLab(hexToRgb(i.colors[0].hex))) < 15);
+  // la même couleur dans une pièce qui fait le même travail : tu l'as déjà (un haut à motif ne remplace pas un uni)
+  const alike = groupOf('color', e.type);
+  const close = same.some(near) || ctx.active.some((i) => i.category === cat && alike.includes(i.type) && plain(i.pattern) === plain(e.pattern) && near(i));
+  const kinds = groupOf('kin', e.type);
+  return { same: same.length, close, kin: ctx.active.filter((i) => i.category === cat && kinds.includes(i.type)).length };
 }
 
 /** Note d'une pièce envisagée (0 à ~1,2) et les raisons qui la justifient pour toi. */
@@ -265,7 +293,7 @@ function scoreIdea(ctx, e, colorName, cat) {
   const bests = fits.slice(0, 4).map((x) => x.p);
   const complement = partners.length ? Math.min(1, good / Math.max(4, partners.length * 0.5)) : 0.5;
   // Nouveauté : une sorte de pièce ou une couleur qui manque
-  const typeNovelty = own.same === 0 ? 1 : own.same === 1 ? 0.5 : 0.25;
+  const typeNovelty = own.same === 0 ? (own.kin >= 3 ? 0.6 : own.kin ? 0.8 : 1) : own.same === 1 ? 0.5 : 0.25;
   const n = ctx.colorCount[colorName] || 0;
   let colorNovelty = n === 0 ? 0.85 : n === 1 ? 0.7 : n === 2 ? 0.45 : 0.2;
   const brightens = ctx.darkShare >= 0.5 && ci.l >= 0.7 && cat !== 'accessory';
@@ -302,7 +330,7 @@ function scoreIdea(ctx, e, colorName, cat) {
   if (cat === 'accessory') score *= 0.85;
   // Tes notes du podium orientent aussi les idées
   score *= 0.75 + 0.25 * taste;
-  return { score, same: own.same, color, good, bests, brightens, styleHit, liked: ctx.likedColors.has(colorName) || memC >= 3, f, seasonHit, season: ctx.palette?.name, morphWhy: morph.bonus > 0 ? morph.why : '' };
+  return { score, same: own.same, kin: own.kin, color, good, bests, brightens, styleHit, liked: ctx.likedColors.has(colorName) || memC >= 3, f, seasonHit, season: ctx.palette?.name, morphWhy: morph.bonus > 0 ? morph.why : '' };
 }
 
 /** Les raisons propres à toi, sans répéter la même phrase ni la même pièce d'une carte à l'autre (used). */
