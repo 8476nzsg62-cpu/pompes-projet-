@@ -760,7 +760,9 @@ function evaluate(c, ctx, P, scores, have, recentSets) {
   for (const p of parts) s += weekPull(p, ctx);
   // Le caractère de l'occasion (pièce par pièce, puis l'ensemble)
   const occId = occOf(ctx).id;
-  for (const p of parts) s += occAffinity(p, occId) * 0.3;
+  // un t-shirt sous un pull fermé se voit à peine : il ne change ni le caractère ni l'élégance de la tenue
+  const under = c.top && c.knit?.category === 'knit' && shapeOf(c.top) === 'tshirt' && !NEEDS_TOP_UNDER.includes(shapeOf(c.knit)) ? c.top : null;
+  for (const p of parts) if (p !== under) s += occAffinity(p, occId) * 0.3;
   s += occCombo(c, occId);
   const inner = innerWarmth(c);
   const innerNeed = P.known ? innerTarget(P.t) : 0;
@@ -795,7 +797,7 @@ function evaluate(c, ctx, P, scores, have, recentSets) {
     if (A.layers === 'love' && P.t <= 18) s += 0.12;
   }
   // Cohérence d'élégance
-  s -= std(parts.map(fOf)) * 0.35;
+  s -= std(parts.filter((p) => p !== under).map(fOf)) * 0.35;
   // Cohérence de style
   const tags = parts.map((p) => p.styles || []);
   let shared = 0, pairsN = 0;
@@ -1024,7 +1026,8 @@ export function recommend(ctx, { count = 3 } = {}) {
   let pool = available.filter((i) => !blocks.has(i.id) && !wash.has(i.id));
   const forced = [];
   const hasCat = (list, cs) => list.some((i) => cs.includes(i.category));
-  for (const cs of [['bottom', 'dress'], ['top', 'knit', 'dress']]) {
+  // (un haut est toujours là, même sous un pull : s'ils sont tous au repos, un blanc revient d'abord)
+  for (const cs of [['bottom', 'dress'], ['top', 'dress'], ['top', 'knit', 'dress']]) {
     if (hasCat(available, cs) && !hasCat(pool, cs)) pool = [...pool, ...available.filter((i) => cs.includes(i.category) && wash.has(i.id) && !blocks.has(i.id) && !pool.includes(i))];
     if (hasCat(available, cs) && !hasCat(pool, cs)) {
       const back = available.filter((i) => cs.includes(i.category) && blocks.has(i.id) && !pool.includes(i));
@@ -1077,7 +1080,8 @@ export function recommend(ctx, { count = 3 } = {}) {
   const knits = 'knit' in lock ? [lockedItem('knit') || null] : warmKnits.length ? warmKnits : [null, ...topK(midPool, rank, 5)];
   const shoes = cand('shoes', 5, false);
   if (wantA) {
-    const tops = have.top || lock.top ? cand('top', 7, have.knit) : [null];
+    // un t-shirt, un polo ou une chemise dans chaque tenue, en toute saison : jamais un pull seul
+    const tops = have.top || lock.top ? cand('top', 7, false) : [null];
     const bottoms = cand('bottom', 6, false);
     for (const top of tops)
       for (const knit of knits)

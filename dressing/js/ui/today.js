@@ -42,8 +42,10 @@ export function pickMain({ worn, day, recs, ctx, itemsById, blocks }) {
   if (worn) return hydrate(worn, ctx, itemsById);
   const cur = day.current;
   const clash = (cur?.ids || []).some((id) => blocks.has(id) && !recs.some((r) => r.ids.includes(id)));
-  // une tenue préparée sans pull alors qu'il fait froid laisse sa place (sauf si tu l'as gardée ou composée)
-  const bare = cur?.source === 'engine' && !cur.chosen && cur.slots && !cur.slots.knit && recs[0]?.slots.knit && needsKnit(weatherPlan(ctx.weather, ctx.prefs), ctx);
+  // une tenue préparée sans t-shirt, ou sans pull alors qu'il fait froid, laisse sa place (sauf si tu l'as gardée ou composée)
+  const noTop = cur?.slots && !cur.slots.top && !cur.slots.dress && recs[0]?.slots.top;
+  const noKnit = cur?.slots && !cur.slots.knit && recs[0]?.slots.knit && needsKnit(weatherPlan(ctx.weather, ctx.prefs), ctx);
+  const bare = cur?.source === 'engine' && !cur.chosen && (noTop || noKnit);
   if (cur && !clash && !bare) return hydrate(day.current, ctx, itemsById);
   return recs[0] || null;
 }

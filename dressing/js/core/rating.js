@@ -103,6 +103,8 @@ export function rateOutfit(ctx, slots) {
   if (c.knit) {
     const ks = shapeOf(c.knit);
     const ts = c.top ? shapeOf(c.top) : null;
+    // (une tenue déjà portée n'est pas rejugée là-dessus : le t-shirt a pu être oublié dans le calendrier)
+    if (ctx.proposal && !c.top && !c.dress && !NEEDS_TOP_UNDER.includes(ks)) { cutRaw -= 0.4; better.push(`Il manque un t-shirt sous ${c.knit.name}`); }
     if (NEEDS_TOP_UNDER.includes(ks) && !c.top && !c.dress) { cutRaw -= 0.8; better.push(`${c.knit.name} se porte sur un haut`); }
     if (ks === 'turtleneck' && ['shirt', 'polo', 'turtleneck'].includes(ts)) { cutRaw -= 0.7; better.push('Col roulé sur un col de chemise ou de polo : à éviter'); }
     if (c.knit.category === 'outer' && !coversMid(c.outer)) {

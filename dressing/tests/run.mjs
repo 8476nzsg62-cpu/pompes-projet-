@@ -92,8 +92,17 @@ const warmAvg = (prefs) => {
 };
 check('Réponses : frileux → tenues plus chaudes', warmAvg(frileux) > warmAvg({}) + 0.3, `${warmAvg(frileux).toFixed(2)} vs ${warmAvg({}).toFixed(2)}`);
 const wide = { id: 'wide', name: 'Pantalon large gris', type: 'Pantalon', category: 'bottom', colors: [{ name: 'Gris' }], fit: 'Ample', warmth: 3, formality: 2, rating: 3, seasons: [], occasions: ['casual', 'work'], styles: [], status: 'active' };
-const wideCount = (prefs) => [0, 1, 2, 3, 4, 5].flatMap((variant) => recommend({ ...base, items: [...items, wide], weather: manualWeather('cool'), occasion: 'casual', variant, prefs }, { count: 3 })).filter((o) => o.slots.bottom?.id === 'wide').length;
-check('Réponses : pantalons larges préférés → proposés plus souvent', wideCount({ answers: { fitBottom: 'wide' } }) > wideCount({ answers: { fitBottom: 'slim' } }));
+// mesuré sur le score de la pièce à tenue égale : au tirage, ce pantalon ne sort presque jamais, quelle que soit la réponse
+const { alternativesFor } = await import(new URL('js/core/engine.js', here));
+const wideRank = (fitBottom) => {
+  const ctx = { ...base, items: [...items, wide], weather: manualWeather('cool'), occasion: 'casual', prefs: { answers: { fitBottom } } };
+  const outfit = { slots: { outer: items.find((i) => i.id === 'demo-coat'), knit: items.find((i) => i.id === 'demo-merino'), top: items.find((i) => i.id === 'demo-tee-white'), bottom: items.find((i) => i.id === 'demo-jean-raw'), shoes: items.find((i) => i.id === 'demo-boots') } };
+  const list = alternativesFor(ctx, outfit, 'bottom');
+  const mine = list.find((a) => a.item.id === 'wide').score;
+  return { edge: mine - Math.max(...list.filter((a) => a.item.id !== 'wide').map((a) => a.score)), rank: list.findIndex((a) => a.item.id === 'wide') };
+};
+const wr = [wideRank('wide'), wideRank('slim')];
+check('Réponses : pantalons larges préférés → mieux classés face aux autres', wr[0].edge > wr[1].edge + 0.05 && wr[0].rank <= wr[1].rank, JSON.stringify(wr));
 const fAvg = (prefs) => {
   const os = [0, 1, 2, 3].flatMap((variant) => recommend({ ...base, weather: manualWeather('cool'), occasion: 'work', variant, prefs }, { count: 3 }));
   const fs = os.flatMap((o) => o.items.filter((i) => i.category !== 'accessory').map((i) => i.formality));
@@ -896,6 +905,24 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Référence : les virgules et « Killshot blanche et bleu marine » ne sont pas coupés', splitRefs('New Balance 2002R grise, Nike Killshot 2 blanche et bleu marine').length === 2);
   check('Référence : accord au féminin', parseRef('chemise blanche').item.name === 'Chemise blanche');
   check('Ourlet : la Gazelle a une semelle basse', H.lowShoe({ category: 'shoes', type: 'Baskets', ref: 'adidas gazelle grise avec lacet blanc' }));
+}
+
+// Toujours un haut, même sous un pull
+{
+  const at = (t) => ({ ...manualWeather('cool'), dressTemp: t });
+  const S = [['2026-12-25', 'hiver'], ['2027-04-10', 'printemps'], ['2026-07-15', 'été'], ['2026-10-15', 'automne']];
+  const all = S.flatMap(([date, season]) => [-3, 6, 14, 22, 30].flatMap((t) => ['casual', 'work', 'home', 'evening'].flatMap((occasion) => recommend({ ...base, date, season, weather: at(t), occasion }, { count: 3 }))));
+  const bare = all.filter((o) => !o.slots.top && !o.slots.dress);
+  check('Haut : un t-shirt, un polo ou une chemise dans chaque tenue, en toute saison', all.length > 150 && !bare.length, `${bare.length} sur ${all.length}`);
+  const oneTee = items.filter((i) => i.category !== 'top' || i.id === 'demo-tee-white').filter((i) => i.category !== 'dress');
+  const worn = [{ id: 'h', date: '2026-12-24', status: 'worn', ids: ['demo-tee-white'] }];
+  const again = recommend({ ...base, date: '2026-12-25', season: 'hiver', items: oneTee, history: worn, weather: at(6), occasion: 'casual' }, { count: 1 })[0];
+  check('Haut : un seul t-shirt dans le dressing, il revient plutôt que de laisser le pull seul', again?.slots.top?.id === 'demo-tee-white');
+  const none = recommend({ ...base, date: '2026-12-25', season: 'hiver', items: oneTee.filter((i) => i.category !== 'top'), weather: at(6), occasion: 'casual' }, { count: 1 });
+  check('Haut : sans aucun haut dans le dressing, une tenue est quand même proposée', none.length === 1);
+  const sl = { ...again.slots, top: null };
+  const rate = (x) => R.rateOutfit({ date: '2026-12-25', season: 'hiver', weather: at(6), occasion: 'casual', prefs: {}, ...x }, sl);
+  check('Haut : un pull seul est signalé dans une tenue proposée, pas dans une tenue déjà portée', rate({ proposal: true }).better.some((b) => b.startsWith('Il manque un t-shirt')) && !rate({}).better.some((b) => b.startsWith('Il manque un t-shirt')));
 }
 
 // Pull ou sweat d'office par temps froid

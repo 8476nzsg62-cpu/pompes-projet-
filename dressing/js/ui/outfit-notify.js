@@ -116,7 +116,8 @@ function planDay({ ctx, date, weather, history, profile, items, plans }) {
     if (whole && saved.chosen) return { date, outfit: o, ctx: dctx, chosen: true, week: !!saved.week, saved: true, shown };
     const blocks = repeatBlocks(hist, date, items);
     const wash = laundryBlocks(hist, date, items, profile);
-    if (whole && sameWx(saved.wx, weather) && !o.ids.some((id) => blocks.has(id) || wash.has(id)) && (o.slots.knit || !needsKnit(weatherPlan(weather, profile), dctx))) {
+    const topped = o?.slots.top || o?.slots.dress || !items.some((i) => i.category === 'top' && (i.status || 'active') === 'active');
+    if (whole && topped && sameWx(saved.wx, weather) && !o.ids.some((id) => blocks.has(id) || wash.has(id)) && (o.slots.knit || !needsKnit(weatherPlan(weather, profile), dctx))) {
       return { date, outfit: o, ctx: dctx, week: true, saved: true, shown };
     }
   }

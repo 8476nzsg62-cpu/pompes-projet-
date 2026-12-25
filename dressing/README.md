@@ -68,6 +68,8 @@ tes goûts. Elle apprend de chacun de tes choix.
   - Une pièce à 1 étoile sort nettement moins.
   - Sur 30 jours, chaque pièce est ramenée vers sa juste part, parmi celles qui vont avec
     l'occasion : une pièce trop portée laisse sa place, pour plus de variété.
+- **Toujours un haut** : un t-shirt, un polo ou une chemise dans chaque tenue proposée, en toute
+  saison, même sous un pull ou un sweat.
 - **Pull ou sweat d'office** : à 12° ressentis ou moins, et jusqu'à 15° en hiver, chaque tenue
   proposée a un vrai pull ou un sweat. Une surchemise ne le remplace pas : une fois la veste
   enlevée, il ne resterait que la chemise. Les autres idées changent aussi de pull. (Exceptions :
