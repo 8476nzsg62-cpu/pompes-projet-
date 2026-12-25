@@ -61,7 +61,7 @@ export async function fetchWeather(lat, lon) {
     daily:
       'weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_probability_max,precipitation_sum,uv_index_max,wind_speed_10m_max,sunrise,sunset',
     timezone: 'auto',
-    forecast_days: '2',
+    forecast_days: '8',
   });
   const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`);
   if (!res.ok) throw new Error(`Météo indisponible (${res.status})`);
@@ -82,6 +82,11 @@ export function summarize(data, now = new Date()) {
     const t = summarizeDay(data, 1);
     delete t.hours;
     main.tomorrow = { ...t, date: d.time[1] };
+    // les 7 prochains jours : pour préparer la semaine
+    main.days = d.time.slice(1, 8).map((date, i) => {
+      const { hours, ...day } = summarizeDay(data, i + 1);
+      return { ...day, date };
+    }).filter((x) => Number.isFinite(x.dressTemp) && Number.isFinite(x.max));
   }
   return main;
 }
@@ -122,7 +127,7 @@ function summarizeDay(data, dayIndex) {
   const daySky = describeCode(dayCode).sky;
   const rainy = ['rain', 'drizzle', 'storm'].includes(daySky) || rainProb >= 50 || rainSum >= 2;
   const snowy = daySky === 'snow';
-  const wind = Math.max(cur.wind_speed_10m ?? 0, d.wind_speed_10m_max?.[dayIndex] ?? 0);
+  const wind = Math.max(dayIndex > 1 ? 0 : cur.wind_speed_10m ?? 0, d.wind_speed_10m_max?.[dayIndex] ?? 0);
   return {
     at: Date.now(),
     forTomorrow: dayIndex === 1,

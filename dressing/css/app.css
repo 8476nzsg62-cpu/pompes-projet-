@@ -1004,3 +1004,25 @@ ol.steps b { color: var(--ink); font-weight: 600; }
 :root[data-theme='liquid-glass'] .toast { background: var(--glass-strong); }
 :root[data-theme='liquid-glass'] .today-hero { background: linear-gradient(180deg, var(--sky-a) 0%, var(--sky-b) 62%, transparent 100%); }
 :root[data-theme='liquid-glass'] .score-ring::before { background: var(--lg-solid); }
+
+/* ---------- Ta semaine à l'avance ---------- */
+.tm-week { margin-top: 10px; }
+.wk-intro { margin: 2px 4px 12px; font-size: 15px; line-height: 1.4; }
+.wk-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 14px; }
+.wk-list { display: grid; gap: 10px; }
+.wk-list .wk-day { margin: 0; }
+.wk-day { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; padding: 8px 12px 8px 8px; text-align: left; }
+.wk-art .board { aspect-ratio: 1 / 1.08; }
+.wk-info { display: grid; gap: 4px; min-width: 0; }
+.wk-top { display: flex; align-items: center; gap: 6px; font-size: 16px; letter-spacing: -0.01em; }
+.wk-kept { width: 16px; height: 16px; color: var(--accent); }
+.wk-title { font-size: 14px; line-height: 1.3; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wk-info .tm-wx span { overflow: hidden; text-overflow: ellipsis; }
+.wk-actions .btn { padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+.wk-warn { display: flex; gap: 5px; align-items: flex-start; font-size: 12.5px; line-height: 1.3; color: var(--warn); }
+.wk-warn svg { width: 14px; height: 14px; flex: none; margin-top: 1px; }
+.wk-day.picking { box-shadow: inset 0 0 0 1.5px rgba(127, 127, 127, 0.35); }
+.wk-day.on { box-shadow: inset 0 0 0 2.5px var(--accent); }
+.wk-wait { display: grid; place-items: center; padding: 18px; }
+.wk-foot { margin: 14px 4px 0; line-height: 1.45; }
+.wk-foot svg { width: 13px; height: 13px; vertical-align: -2px; color: var(--accent); }

@@ -112,6 +112,20 @@ export const OUTER_BELOW = 15;
 export const outerBelow = (prefs) => (Number.isFinite(prefs?.outerBelow) ? prefs.outerBelow : OUTER_BELOW);
 export const needsOuter = (P, prefs) => !!P?.known && Math.round(P.realT ?? P.t) <= outerBelow(prefs);
 
+/**
+ * Pull ou sweat d'office : à 12° ressentis ou moins, et jusqu'à 15° en hiver. Une surchemise épaisse
+ * ne le remplace pas : une fois la veste enlevée, il ne reste que la chemise.
+ * Jamais pour le sport ni une cérémonie ; plus bas (8°) si tu préfères peu de couches.
+ */
+export const KNIT_BELOW = { all: 12, winter: 15, min: 8 };
+export function needsKnit(P, ctx = {}) {
+  if (!P?.known || ['sport', 'event'].includes(ctx.occasion)) return false;
+  const month = Number(String(ctx.date || '').slice(5, 7));
+  const winter = ctx.season ? ctx.season === 'hiver' : [12, 1, 2].includes(month);
+  const max = answersOf(ctx.prefs).layers === 'min' ? KNIT_BELOW.min : winter ? KNIT_BELOW.winter : KNIT_BELOW.all;
+  return Math.round(P.realT ?? P.t) <= max;
+}
+
 /** Pièces qu'on peut remettre le lendemain : vestes et manteaux, chaussures, accessoires. */
 export const REPEAT_OK = ['outer', 'shoes', 'accessory'];
 export const canRepeat = (it) => !it || REPEAT_OK.includes(it.category);
@@ -731,7 +745,9 @@ function evaluate(c, ctx, P, scores, have, recentSets) {
   // Chaleur
   const warm = comboWarmth(c);
   const diff = warm - P.target;
-  const warmthScore = P.known ? clamp(1 - 0.42 * Math.max(0, -diff) - 0.3 * Math.max(0, diff), -2.5, 1) : 0.5;
+  // par temps froid, un pull chaud sous la veste n'est pas « trop » : on peut toujours ouvrir ou enlever la veste
+  const soft = c.knit?.category === 'knit' && needsKnit(P, ctx) ? 0.15 : 0.3;
+  const warmthScore = P.known ? clamp(1 - 0.42 * Math.max(0, -diff) - soft * Math.max(0, diff), -2.5, 1) : 0.5;
   s += warmthScore * 1.3;
   // Sous la veste : on l'enlève à l'intérieur, les couches du dessous doivent suffire seules
   // Une seule pièce inadaptée au temps (lin en hiver, sweat très fin par grand froid) gâche la
@@ -914,7 +930,7 @@ function explain(o, ctx, P, lastWorn) {
       const coat = out && COVER_SHAPES.includes(shapeOf(out)) && !NO_COVER.test(out.type || '');
       txt = `${t}° ressentis : couche chaude${out ? (coat ? ' et manteau' : ' et veste chaude') : ''}`;
     }
-    else if (P.t <= 12) txt = `${t}° ressentis : une veste pour rester au chaud`;
+    else if (P.t <= 12) txt = `${t}° ressentis : ${o.slots.knit?.category === 'knit' ? `un ${/hoodie|sweat/i.test(o.slots.knit.type) ? 'sweat' : 'pull'} et une veste` : 'une veste'} pour rester au chaud`;
     else if (P.t <= 17) txt = `${t}° ressentis : une couche légère suffit`;
     else if (P.t <= 23) txt = `${t}° : une tenue légère`;
     else txt = `${t}° : matières légères et respirantes`;
@@ -1056,7 +1072,9 @@ export function recommend(ctx, { count = 3 } = {}) {
   // en dessous du seuil de ressenti, une veste ou un manteau d'office (si tu en as une de disponible)
   const outers = cand('outer', 5, !needsOuter(P, ctx.prefs));
   const midPool = pool.filter(isMidLayer);
-  const knits = 'knit' in lock ? [lockedItem('knit') || null] : [null, ...topK(midPool, rank, 5)];
+  // par temps froid, un vrai pull ou sweat d'office (s'il t'en reste un de disponible)
+  const warmKnits = needsKnit(P, ctx) ? topK(cats.knit, rank, 6) : [];
+  const knits = 'knit' in lock ? [lockedItem('knit') || null] : warmKnits.length ? warmKnits : [null, ...topK(midPool, rank, 5)];
   const shoes = cand('shoes', 5, false);
   if (wantA) {
     const tops = have.top || lock.top ? cand('top', 7, have.knit) : [null];
@@ -1111,6 +1129,12 @@ export function recommend(ctx, { count = 3 } = {}) {
     for (; idx < weights.length - 1; idx++) {
       pickAt -= weights[idx];
       if (pickAt <= 0) break;
+    }
+    // les idées suivantes changent aussi de pull, quand un autre va presque aussi bien
+    const usedKnits = new Set(out.map((x) => x.c.knit?.id).filter(Boolean));
+    if (usedKnits.has(left[idx].c.knit?.id)) {
+      const other = left.findIndex((x) => x.c.knit && !usedKnits.has(x.c.knit.id));
+      if (other >= 0 && left[other].ev.score >= left[idx].ev.score - 0.9) idx = other;
     }
     out.push(left.splice(idx, 1)[0]);
   }

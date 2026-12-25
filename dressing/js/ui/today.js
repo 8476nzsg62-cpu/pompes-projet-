@@ -2,7 +2,7 @@
 import { html, useState, useEffect, useMemo, useRef, useStore, openSheet, closeSheet, Sheet, Chips, ItemArt, Thumb, Empty, Spinner, isPhoto } from './kit.js';
 import { Icon, WeatherIcon } from './icons.js';
 import { OutfitBoard, hydrate, toRecord, localTitle } from './outfit.js';
-import { recommend, alternativesFor, describeOutfit, lastWornMap, repeatBlocks, blockLabel } from '../core/engine.js';
+import { recommend, alternativesFor, describeOutfit, lastWornMap, repeatBlocks, blockLabel, needsKnit, weatherPlan } from '../core/engine.js';
 import { heroOf, openDay } from './history.js';
 import { OCCASIONS, OCC, CAT, detectOccasions, dominantOccasion } from '../core/taxonomy.js';
 import { weatherAdvice, manualWeather, searchCity, geolocate, compactWeather, weatherFromRecord } from '../core/weather.js';
@@ -40,8 +40,11 @@ export function autoOccasion(day, profile) {
 /** Tenue principale du jour : celle portée, sinon celle choisie (si elle ne reprend pas hier), sinon la 1re idée. */
 export function pickMain({ worn, day, recs, ctx, itemsById, blocks }) {
   if (worn) return hydrate(worn, ctx, itemsById);
-  const clash = (day.current?.ids || []).some((id) => blocks.has(id) && !recs.some((r) => r.ids.includes(id)));
-  if (day.current && !clash) return hydrate(day.current, ctx, itemsById);
+  const cur = day.current;
+  const clash = (cur?.ids || []).some((id) => blocks.has(id) && !recs.some((r) => r.ids.includes(id)));
+  // une tenue préparée sans pull alors qu'il fait froid laisse sa place (sauf si tu l'as gardée ou composée)
+  const bare = cur?.source === 'engine' && !cur.chosen && cur.slots && !cur.slots.knit && recs[0]?.slots.knit && needsKnit(weatherPlan(ctx.weather, ctx.prefs), ctx);
+  if (cur && !clash && !bare) return hydrate(day.current, ctx, itemsById);
   return recs[0] || null;
 }
 
@@ -119,7 +122,7 @@ export function Today() {
   // Sa note, avec ses points faibles pour contrebalancer ce qui marche
   const rating = useMemo(() => {
     try {
-      return main ? rateOutfit({ ...ctx, future: !!weather?.forTomorrow, outfitId: worn?.id, outerUnknown: !!worn && outerMissing(worn, profile, itemsById) }, main.slots) : null;
+      return main ? rateOutfit({ ...ctx, future: !!weather?.forTomorrow, outfitId: worn?.id, proposal: !worn, outerUnknown: !!worn && outerMissing(worn, profile, itemsById) }, main.slots) : null;
     } catch (_) {
       return null;
     }
@@ -289,7 +292,7 @@ export function Today() {
               onDislike=${() => another(true)}
             />`}
 
-      <${TomorrowCard} plan=${tomorrow} />
+      <${TomorrowCard} plan=${tomorrow} week=${!!(main && weather?.days?.length)} />
 
       ${main && ideas.length && !worn
         ? html`<section class="section">
@@ -327,7 +330,7 @@ function OutfitCard({ main, ctx, rating, worn, liked, onPiece, onWear, onUnwear,
   const onRating = () => {
     let swap = null;
     try {
-      const rctx = { ...ctx, future: !!ctx.weather?.forTomorrow, outfitId: worn?.id };
+      const rctx = { ...ctx, future: !!ctx.weather?.forTomorrow, outfitId: worn?.id, proposal: !worn };
       swap = rating.note < 9.5 ? bestSwap(rctx, main.slots, rating) : null;
     } catch (_) {}
     openSheet('rating', { rating, swap });

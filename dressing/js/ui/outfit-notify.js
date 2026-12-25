@@ -2,8 +2,8 @@
 // L'app dessine la tenue du jour et celle de demain, et les dépose sur ton service de
 // notifications ; Raccourcis récupère l'image du jour et l'affiche dans une notification.
 import * as store from '../core/store.js';
-import { recommend } from '../core/engine.js';
-import { dayKey, addDays } from '../core/util.js';
+import { recommend, needsKnit, repeatBlocks, laundryBlocks, weatherPlan, weatherItemFit } from '../core/engine.js';
+import { dayKey, addDays, daysBetween } from '../core/util.js';
 import { uploadOutfitImage, supportsImages, supportsWidget, supportsBoard, supportsLock, uploadBoard, NotifierOutdated } from '../core/notify.js';
 import { widgetBoard, widgetSlot, mondayOf } from '../core/widget.js';
 import { computeProfile } from '../core/profile.js';
@@ -59,27 +59,92 @@ export function planTomorrow({ ctx, main, worn, weather, profile, outfits, items
   if (!t) return null;
   const date = t.date || addDays(ctx.date, 1);
   if (weather.forTomorrow && !worn && main) return { date, outfit: main, ctx: { ...ctx, date, weather: t }, same: true };
-  const today = ctx.date;
-  const history = worn || !main ? outfits : [...outfits.filter((o) => !(o.date === today && o.status === 'worn')), { ...toRecord(main), date: today, status: 'worn' }];
-  const saved = plans[date];
-  const tctx = { ...ctx, date, weather: t, occasion: saved?.occasion || autoOccasion({ date, note: '', events: [] }, profile), history, exclude: [], items };
-  if (saved?.chosen) {
-    const byId = Object.fromEntries(items.map((i) => [i.id, i]));
-    const o = hydrate(saved, tctx, byId);
-    if (o && o.items.every((i) => (i.status || 'active') === 'active')) return { date, outfit: o, ctx: tctx, chosen: true, shown: saved.shown || [] };
+  return planDay({ ctx, date, weather: t, history: withToday({ ctx, main, worn, outfits }), profile, items, plans });
+}
+
+/** L'historique, avec la tenue d'aujourd'hui même si elle n'est pas encore marquée portée. */
+const withToday = ({ ctx, main, worn, outfits }) =>
+  worn || !main ? outfits : [...outfits.filter((o) => !(o.date === ctx.date && o.status === 'worn')), { ...toRecord(main), date: ctx.date, status: 'worn' }];
+
+/** La météo a-t-elle nettement changé depuis que la tenue a été préparée ? */
+const wxOf = (w) => ({ t: Math.round((w?.dressTemp ?? 0) * 10) / 10, rain: !!w?.rain });
+const sameWx = (a, w) => !!a && Math.abs(a.t - wxOf(w).t) <= 4 && a.rain === !!w?.rain;
+
+/**
+ * Pour une semaine variée : un haut ou un pull sorti dans les 3 jours qui précèdent (ou prévu le jour
+ * d'après) se repose, tant qu'il en reste d'autres qui vont avec la météo (au moins un pull, deux hauts).
+ */
+const REST_GAP = 3;
+function restingFor(date, weather, history, items, profile) {
+  const P = weatherPlan(weather, profile);
+  const wash = laundryBlocks(history, date, items, profile);
+  const last = {};
+  for (const o of history) {
+    if (o.status !== 'worn' || !o.date) continue;
+    const n = Math.abs(daysBetween(o.date, date));
+    if (n >= 1 && n <= REST_GAP) for (const id of o.ids || []) last[id] = Math.min(last[id] ?? 9, n);
   }
-  const [rec] = recommend({ ...tctx, avoidKeys: saved?.shown || [] }, { count: 1 });
-  return rec ? { date, outfit: rec, ctx: tctx, shown: saved?.shown || [] } : null;
+  const out = [];
+  for (const cat of ['top', 'knit']) {
+    const ok = items.filter((i) => i.category === cat && (i.status || 'active') === 'active' && !wash.has(i.id) && weatherItemFit(i, P) > -0.7);
+    const min = cat === 'knit' ? 1 : 2;
+    let left = ok.length;
+    // les plus récents d'abord
+    for (const it of ok.filter((i) => last[i.id]).sort((a, b) => last[a.id] - last[b.id])) {
+      if (left <= min) break;
+      out.push(it.id);
+      left--;
+    }
+  }
+  return out;
+}
+
+/**
+ * Tenue d'un jour à venir : celle que tu as gardée, sinon celle de ta semaine préparée si elle tient
+ * toujours (même météo, rien de porté la veille), sinon une nouvelle.
+ */
+function planDay({ ctx, date, weather, history, profile, items, plans }) {
+  const saved = plans[date];
+  const next = plans[addDays(date, 1)];
+  // une tenue gardée pour le lendemain compte aussi : on ne prend pas ses pièces la veille
+  const hist = next?.chosen && next.ids?.length ? [...history, { ...next, date: addDays(date, 1), status: 'worn' }] : history;
+  const dctx = { ...ctx, date, weather, occasion: saved?.occasion || autoOccasion({ date, note: '', events: [] }, profile), history: hist, exclude: [], items };
+  const shown = saved?.shown || [];
+  if (saved?.ids?.length && (saved.chosen || saved.week)) {
+    const o = hydrate(saved, dctx, Object.fromEntries(items.map((i) => [i.id, i])));
+    const whole = o && o.ids.length === saved.ids.length && o.items.every((i) => (i.status || 'active') === 'active');
+    if (whole && saved.chosen) return { date, outfit: o, ctx: dctx, chosen: true, week: !!saved.week, saved: true, shown };
+    const blocks = repeatBlocks(hist, date, items);
+    const wash = laundryBlocks(hist, date, items, profile);
+    if (whole && sameWx(saved.wx, weather) && !o.ids.some((id) => blocks.has(id) || wash.has(id)) && (o.slots.knit || !needsKnit(weatherPlan(weather, profile), dctx))) {
+      return { date, outfit: o, ctx: dctx, week: true, saved: true, shown };
+    }
+  }
+  const [rec] = recommend({ ...dctx, exclude: restingFor(date, weather, hist, items, profile), avoidKeys: shown }, { count: 1 });
+  return rec ? { date, outfit: rec, ctx: dctx, week: !!saved?.week, shown } : null;
+}
+
+/** Les tenues des 7 prochains jours, une par une : chacune tient compte des précédentes. */
+export function* weekPlans(args) {
+  const { ctx, weather, profile, items, plans = {} } = args;
+  let history = withToday(weather?.forTomorrow && !args.worn ? { ...args, main: null } : args);
+  for (const w of weather?.days || []) {
+    if (w.date <= ctx.date) continue;
+    const plan = w.date === weather.tomorrow?.date ? planTomorrow(args) : planDay({ ctx, date: w.date, weather: w, history, profile, items, plans });
+    if (!plan) continue;
+    history = [...history, { ...toRecord(plan.outfit), date: plan.date, status: 'worn' }];
+    yield plan;
+  }
 }
 
 /** Tenue de demain telle qu'on la garde (elle s'affichera demain matin). */
 export function planRecord(plan, extra = {}) {
-  return { ...toRecord(plan.outfit), title: plan.outfit.title || localTitle(plan.outfit, plan.ctx), occasion: plan.ctx.occasion, planned: true, shown: plan.shown || [], ...extra };
+  return { ...toRecord(plan.outfit), title: plan.outfit.title || localTitle(plan.outfit, plan.ctx), occasion: plan.ctx.occasion, planned: true, week: !!plan.week, wx: wxOf(plan.ctx.weather), shown: plan.shown || [], ...extra };
 }
 
 /** Résumé d'une tenue pour le widget : titre, note, météo, pièces, conseils de port. */
 export function outfitMeta(o, octx, w, { worn = false } = {}) {
-  const r = rateOutfit({ ...octx, future: true }, o.slots);
+  const r = rateOutfit({ ...octx, future: true, proposal: !worn }, o.slots);
   return {
     title: o.title || localTitle(o, octx),
     note: r?.note ?? null,
@@ -264,7 +329,7 @@ export async function syncOutfitImages({ ctx, main, worn, weather, force = false
   if (plan) {
     const sig = sigOf(plan.outfit, plan.ctx.weather);
     if (sigs[plan.date] !== sig) {
-      if (!plan.chosen) await store.setPlan(plan.date, planRecord(plan));
+      if (!plan.chosen) await store.setPlan(plan.date, planRecord(plan), { quiet: true });
       done.tomorrow = await push(n, plan.date, plan.outfit, plan.ctx, plan.ctx.weather);
       writeSig(plan.date, sig);
     }

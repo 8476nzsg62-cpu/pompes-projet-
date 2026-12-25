@@ -898,6 +898,59 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Ourlet : la Gazelle a une semelle basse', H.lowShoe({ category: 'shoes', type: 'Baskets', ref: 'adidas gazelle grise avec lacet blanc' }));
 }
 
+// Pull ou sweat d'office par temps froid
+{
+  const EN = await import(new URL('js/core/engine.js', here));
+  const at = (t) => ({ ...manualWeather('cool'), dressTemp: t });
+  const need = (t, x = {}) => EN.needsKnit(EN.weatherPlan(at(t), {}), { date: '2026-12-25', season: 'hiver', ...x });
+  check('Pull d’office : jusqu’à 15° en hiver, 12° le reste de l’année', need(15) && !need(16) && need(12, { season: 'automne' }) && !need(13, { season: 'automne' }));
+  check('Pull d’office : jamais pour le sport ni une cérémonie', !need(5, { occasion: 'sport' }) && !need(5, { occasion: 'event' }));
+  check('Pull d’office : seuil plus bas si tu préfères peu de couches', !EN.needsKnit(EN.weatherPlan(at(11), {}), { season: 'hiver', prefs: { answers: { layers: 'min' } } }));
+  const winter = { ...base, date: '2026-12-25', season: 'hiver' };
+  const all = ['casual', 'work', 'date', 'school'].flatMap((occasion) => [3, 8, 11, 14].flatMap((t) => recommend({ ...winter, weather: at(t), occasion }, { count: 3 })));
+  check('Pull d’office : toutes les tenues d’hiver proposées ont un pull ou un sweat', all.length > 20 && all.every((o) => o.slots.knit?.category === 'knit'), all.filter((o) => o.slots.knit?.category !== 'knit').length + ' sans');
+  const three = recommend({ ...winter, weather: at(8), occasion: 'casual' }, { count: 3 });
+  check('Pull d’office : les autres idées changent de pull', new Set(three.map((o) => o.slots.knit.id)).size >= 2, three.map((o) => o.slots.knit.name).join(', '));
+  const bare = recommend({ ...winter, items: items.filter((i) => i.category !== 'knit'), weather: at(8), occasion: 'casual' }, { count: 1 });
+  check('Pull d’office : sans aucun pull, une tenue est quand même proposée', bare.length === 1);
+  const o = three[0];
+  const rate = (slots, x = {}) => R.rateOutfit({ ...winter, weather: at(11), occasion: 'casual', prefs: {}, ...x }, slots);
+  const shirt = { ...o.slots, knit: null, top: items.find((i) => i.category === 'top' && i.type === 'Chemise') || o.slots.top, outer: items.find((i) => i.id === 'demo-coat') };
+  check('Pull d’office : une tenue proposée sans pull est moins bien notée, pas une tenue déjà portée', rate(shirt, { proposal: true }).note < rate(shirt).note && rate(shirt, { proposal: true }).better.some((x) => x.startsWith('Sans pull')) && !rate(shirt).better.some((x) => x.startsWith('Sans pull')), `${rate(shirt, { proposal: true }).note} ${rate(shirt).note}`);
+}
+
+// Achats : ce que tu as déjà ne revient plus, et une paire pour la pluie
+{
+  const PD = await import(new URL('js/core/podium.js', here));
+  const now = new Date('2026-12-25');
+  const mine = items.filter((i) => i.category !== 'knit' && i.category !== 'shoes');
+  const piece = (name, type, category, color, hex, x = {}) => ({ id: name, name, type, category, colors: [{ name: color, hex }], pattern: 'Uni', status: 'active', ...x });
+  const sneak = [piece('Baskets grises', 'Baskets', 'shoes', 'Gris', '#8a8a8a'), piece('Baskets blanches', 'Baskets', 'shoes', 'Blanc', '#ffffff')];
+  const ecru = piece('Pull écru Uniqlo', 'Pull', 'knit', 'Écru', '#ece6d5');
+  const colorsOf = (list, k) => I.ideaCandidates(list, {}, { now }).find((c) => c.kind === k)?.scored.map((s) => s.c) || [];
+  check('Achats : sans pull écru, un pull écru reste possible', colorsOf([...mine, ...sneak], 'merino').includes('Écru'));
+  check('Achats : avec un pull écru, plus aucun pull ni sweat écru proposé', ['merino', 'chunky', 'halfzip', 'sweat', 'cardigan', 'hoodie'].every((k) => !colorsOf([...mine, ...sneak, ecru], k).includes('Écru')));
+  check('Achats : plus aucune tendance en pull écru non plus', !I.trendIdeas([...mine, ...sneak, ecru], {}, { now, count: 20 }).some((t) => t.category === 'knit' && t.colors.includes('Écru')));
+  const pulls = ['Marine', 'Noir', 'Bordeaux'].map((c, n) => piece('Pull ' + c, 'Pull', 'knit', c, ['#1f2a44', '#111111', '#6d1f2f'][n]));
+  const noteOf = (list, k) => PD.missingPodium(list, {}, { now, count: 60 }).find((e) => e.kind === k)?.note ?? 0;
+  check('Achats : plus tu as de pulls, moins un nouveau manque', noteOf([...mine, ...sneak, ecru, ...pulls], 'merino') < noteOf([...mine, ...sneak], 'merino'));
+  const wet = PD.missingPodium([...mine, ...sneak, ecru, ...pulls], {}, { now });
+  check('Achats : aucune paire pour la pluie → des boots sur le podium', wet.slice(0, 3).some((e) => e.kind === 'workboots' && /pluie/.test(e.why)), wet.slice(0, 3).map((e) => e.title).join(', '));
+  const dry = PD.missingPodium([...mine, ...sneak, piece('Boots en cuir', 'Boots', 'shoes', 'Marron', '#6b4a2f')], {}, { now });
+  check('Achats : avec des boots en cuir, plus d’alerte pluie', !dry.some((e) => /ne tient pas? la pluie|ne tient la pluie/.test(e.why)));
+}
+
+// Météo des prochains jours
+{
+  const D = ['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01'];
+  const a = (v) => D.map(() => v);
+  const raw = { current: { temperature_2m: 9, weather_code: 3, wind_speed_10m: 60 }, hourly: {}, daily: { time: D, weather_code: a(3), temperature_2m_max: a(8), temperature_2m_min: a(2), apparent_temperature_max: a(6), apparent_temperature_min: a(-1), precipitation_probability_max: a(10), precipitation_sum: a(0), wind_speed_10m_max: a(12) } };
+  const w = summarize(raw, new Date('2026-12-25T09:00:00'));
+  check('Semaine : météo des 7 prochains jours, sans aujourd’hui', w.days.length === 7 && w.days[0].date === '2026-12-26' && w.days[6].date === '2027-01-01' && w.days.every((x) => Number.isFinite(x.dressTemp)));
+  check('Semaine : le vent du moment ne compte pas pour les jours suivants', w.days[2].wind === 12, w.days[2].wind);
+  check('Semaine : un seul jour de météo (jour passé) reste accepté', !summarize({ daily: { time: ['2026-12-20'], weather_code: [3], temperature_2m_max: [8], temperature_2m_min: [2] } }, new Date('2026-12-20T12:00:00')).days);
+}
+
 // Podium des pièces qui manquent
 {
   const PD = await import(new URL('js/core/podium.js', here));

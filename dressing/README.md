@@ -68,6 +68,10 @@ tes goûts. Elle apprend de chacun de tes choix.
   - Une pièce à 1 étoile sort nettement moins.
   - Sur 30 jours, chaque pièce est ramenée vers sa juste part, parmi celles qui vont avec
     l'occasion : une pièce trop portée laisse sa place, pour plus de variété.
+- **Pull ou sweat d'office** : à 12° ressentis ou moins, et jusqu'à 15° en hiver, chaque tenue
+  proposée a un vrai pull ou un sweat. Une surchemise ne le remplace pas : une fois la veste
+  enlevée, il ne resterait que la chemise. Les autres idées changent aussi de pull. (Exceptions :
+  sport et cérémonie.)
 - **Veste ou manteau d'office** : quand le ressenti est à 15° ou moins, la tenue proposée a
   toujours une veste ou un manteau (si tu en as une de disponible). Le seuil se règle dans
   Profil › Profil et goûts (10°, 12°, 15° ou 18°). Si tu l'enlèves à la main, la note le
@@ -88,6 +92,11 @@ tes goûts. Elle apprend de chacun de tes choix.
   la météo de demain, sa note sur 10 et ses points forts. Touche-la pour le détail (pourquoi
   elle marche, comment la porter), une autre idée, ou « Je la garde pour demain » pour la retrouver telle
   quelle le lendemain.
+- **Ta semaine à l'avance** (« Ma semaine à l'avance », sous la tenue de demain) : une tenue pour
+  chacun des 7 prochains jours, selon la météo, avec des hauts et des pulls qui tournent. Touche un
+  jour pour changer une pièce, voir une autre idée ou garder la tenue ; « Échanger 2 jours » permute
+  deux tenues. Chaque matin, la tenue prévue t'attend dans « Aujourd'hui ». Si la météo change
+  nettement, elle est adaptée, sauf si tu l'as gardée.
 - **Ta semaine** : touche un jour passé pour noter ce que tu portais, ou « Historique »
   pour le calendrier complet.
 
@@ -117,6 +126,9 @@ tes goûts. Elle apprend de chacun de tes choix.
   de photo studio (bouton *Studio / 3D / Ma photo* sur chaque fiche), et effet « relief ».
 
 **Shopping**
+- **Ce que tu as déjà ne revient plus** : un pull écru, quel que soit son nom, écarte tous les pulls
+  écrus des conseils, et plus tu as de pièces d'un genre, moins la suivante « manque ». Si aucune de
+  tes paires ne tient la pluie, des boots en cuir remontent en tête.
 - **Le podium des pièces qui manquent** : les trois pièces qui apporteraient le plus à ton
   dressing, d'après les règles de la mode (les basiques d'une garde-robe d'homme, les
   accords de couleurs, l'équilibre des coupes, la saison, tes occasions, ta colorimétrie et

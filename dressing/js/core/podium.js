@@ -6,6 +6,7 @@
 import { CATALOG, CATS, ideaCandidates, podiumTaste, tasteFactor, colorAdj } from './ideas.js';
 import { wardrobeGaps } from './shopping.js';
 import { fmtNote } from './rating.js';
+import { typeInfo } from './taxonomy.js';
 
 /*
  * Importance de chaque pièce dans une garde-robe masculine (0 à 1) et sa raison « mode ».
@@ -65,8 +66,15 @@ const ESSENTIAL = {
   cap: [0.25, 'Une casquette pour le week-end.'],
 };
 
+/** Une paire qui tient la pluie et le froid : boots ou bottes, sauf en daim. */
+const dryShoes = (i) => i.rainOk === true || (['boot', 'tallboot'].includes(typeInfo(i.type, 'shoes').shape) && !/daim|su[eè]de|nubuck|toile/i.test(`${i.name || ''} ${i.material || ''}`));
+/** Nom d'une famille de pièces, pour dire ce que tu as déjà. */
+const KIN = { Pull: 'pulls', Chino: 'pantalons', Pantalon: 'pantalons', 'Pantalon large': 'pantalons', Chemise: 'chemises', 'Chemise en lin': 'chemises', Baskets: 'paires de baskets', 'Sneakers blanches': 'paires de baskets', Running: 'paires de baskets' };
+
 /** Combien de pièces de cette sorte il faut avant de ne plus « manquer ». */
 const NEED = { tee: 2 };
+/** Plus tu as de pièces du même genre (0, 1, 2, 3 et plus), moins la suivante « manque ». */
+const KIN_LEFT = [1, 0.9, 0.75, 0.55];
 
 const half = (x) => Math.round(x * 2) / 2;
 
@@ -83,20 +91,24 @@ export function missingPodium(items, prefs = {}, opts = {}) {
   for (const g of gaps) gapBoost[g.type] = Math.max(gapBoost[g.type] || 0, g.priority <= 1 ? 1 : g.priority === 2 ? 0.85 : 0.7);
   // un manque précis (« un deuxième manteau chaud ») compte comme une pièce absente, même si tu en as une
   const gapKinds = new Set(gaps.filter((g) => g.priority <= 2 && g.kind).map((g) => g.kind));
+  // aucune paire pour la pluie : des boots en cuir passent pour un vrai manque, pas pour une envie
+  const shoes = (items || []).filter((i) => (i.status || 'active') === 'active' && i.category === 'shoes');
+  const wetFeet = shoes.length > 0 && !shoes.some(dryShoes);
   const cands = ideaCandidates(items, prefs, { ...opts, gaps: [], now }).filter((c) => !c.e.fav && ESSENTIAL[c.kind]);
   const out = [];
   for (const c of cands) {
     const best = c.scored[0];
     const [imp, fashion] = ESSENTIAL[c.kind];
-    const essential = Math.max(imp, gapBoost[c.e.type] || 0);
+    const urgent = wetFeet && c.kind === 'workboots';
+    const essential = Math.max(imp, gapBoost[c.e.type] || 0, urgent ? 0.95 : 0);
     const need = NEED[c.kind] || 1;
     const same = best.s.same || 0;
-    const missing = gapKinds.has(c.kind) ? 1 : same >= need ? (same >= need + 1 ? 0.12 : 0.3) : same > 0 ? 0.6 : 1;
+    const missing = gapKinds.has(c.kind) ? 1 : same >= need ? (same >= need + 1 ? 0.12 : 0.3) : same > 0 ? 0.6 : KIN_LEFT[Math.min(3, best.s.kin || 0)];
     const fit = Math.max(0, Math.min(1.15, best.s.score));
     const factor = tasteFactor(taste, c.kind);
     if (factor === 0) continue;
     const raw = (0.5 * essential + 0.5 * fit) * (0.3 + 0.7 * missing) * factor;
-    out.push({ c, best, raw, essential, fashion, missing, same, factor });
+    out.push({ c, best, raw, essential, fashion, missing, same, factor, urgent });
   }
   // Variété : pas trois pantalons sur le podium. Chaque pièce déjà retenue dans la même
   // catégorie fait un peu reculer les suivantes.
@@ -123,6 +135,8 @@ export function missingPodium(items, prefs = {}, opts = {}) {
     const why = [];
     const gap = gaps.find((g) => g.kind === c.kind && g.priority <= 2);
     if (gap) why.push(gap.short || gap.why);
+    else if (x.urgent) why.push(shoes.length > 1 ? `Aucune de tes ${shoes.length} paires ne tient la pluie et le froid.` : 'Ta seule paire ne tient pas la pluie et le froid.');
+    else if (x.same === 0 && best.s.kin > 1 && KIN[e.type]) why.push(`Tu as déjà ${best.s.kin} ${KIN[e.type]}, mais aucun${/^(ch|pai)/.test(KIN[e.type]) ? 'e' : ''} comme ça.`);
     else if (x.same === 0) why.push('Rien de tel dans ton dressing.');
     else if (x.missing >= 0.6) why.push('Tu en as une seule, dans une autre couleur.');
     if (best.s.good >= 2) why.push(`Irait avec ${best.s.good} de tes pièces${best.s.bests[0] ? `, comme « ${best.s.bests[0].name} »` : ''}.`);

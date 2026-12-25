@@ -7,7 +7,7 @@
 
 import {
   CORE_SLOTS, weatherPlan, occOf, occasionFit, weatherItemFit, comboWarmth, innerWarmth, innerTarget,
-  wOf, fOf, shapeOf, isMidLayer, coversMid, NEEDS_TOP_UNDER, repeatBlocks, paletteOf, needsOuter,
+  wOf, fOf, shapeOf, isMidLayer, coversMid, NEEDS_TOP_UNDER, repeatBlocks, paletteOf, needsOuter, needsKnit,
 } from './engine.js';
 import { styleAnalysis } from './style.js';
 import { harmonyFromInfos, colorInfo } from './colors.js';
@@ -156,6 +156,12 @@ export function rateOutfit(ctx, slots) {
         w -= P.t <= 9 ? 2.5 + (9 - Math.max(P.t, 0)) * 0.2 : 1.2;
         better.push(`Sans veste ni manteau par ${t}°`);
       }
+    }
+    // tenue proposée ou que tu composes : sans pull par temps froid, elle ne mérite pas une excellente note
+    // (une tenue déjà portée n'est pas rejugée là-dessus)
+    if (ctx.proposal && !c.knit && !c.dress && chill + thin < 1 && needsKnit(P, ctx)) {
+      w -= 2;
+      better.push(`Sans pull ni sweat par ${t}° : tu auras froid en enlevant la veste`);
     }
     if (P.rain && P.rainProb >= 60 && !(c.outer && (c.outer.rainOk ?? typeInfo(c.outer.type, 'outer').rain))) {
       w -= 0.8;
