@@ -2,7 +2,7 @@
 import { html, useState, useEffect, useMemo, useStore, openSheet, closeSheet, Sheet, Chips, ItemArt } from './kit.js';
 import { Icon } from './icons.js';
 import * as store from '../core/store.js';
-import { repeatBlocks, blockLabel, weatherPlan, CORE_SLOTS } from '../core/engine.js';
+import { repeatBlocks, blockLabel, weatherPlan, CORE_SLOTS, beltFor, isBelt } from '../core/engine.js';
 import { OCCASIONS } from '../core/taxonomy.js';
 import { dayKey, parseDayKey, formatLongDate, capitalize } from '../core/util.js';
 import { rateOutfit, outerDue, fmtNote } from '../core/rating.js';
@@ -235,6 +235,10 @@ export function LogDaySheet({ id, closing, date, outfitId }) {
     const next = { ...sel, [sec.slot]: sel[sec.slot] === it.id ? null : it.id };
     if (sec.slot === 'dress' && next.dress) { next.top = null; next.bottom = null; }
     if ((sec.slot === 'top' || sec.slot === 'bottom') && next[sec.slot]) next.dress = null;
+    if (sec.slot === 'bottom' && next.bottom && !sel.acc.some((x) => isBelt(byId[x]))) {
+      const belt = beltFor({ bottom: it, shoes: byId[sel.shoes] }, active); // un pantalon se porte avec la ceinture
+      if (belt) next.acc = [belt.id, ...sel.acc.slice(0, 2)];
+    }
     setSel(next);
   };
 

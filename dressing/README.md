@@ -50,6 +50,10 @@ tes goûts. Elle apprend de chacun de tes choix.
   Seules tes vestes et manteaux, tes chaussures et tes accessoires peuvent revenir le
   lendemain. Exception : si c'est ta seule pièce possible (un seul pantalon), l'app la
   reprend et te le dit.
+- **Toujours la ceinture** : dès que tu as une ceinture dans ton dressing, elle accompagne
+  chaque pantalon, en plus de tes autres accessoires (pas avec un jogging). Si tu en as
+  plusieurs, l'app prend celle qui s'accorde à tes chaussures. Pour t'en passer un jour,
+  touche-la sur l'image de la tenue puis choisis « Sans accessoire ».
 - **Le temps de la lessive des blancs** : chaque vêtement blanc (t-shirt, chemise, polo,
   pull, pantalon) revient au plus une fois par semaine, le temps d'une machine de blanc.
   Rien ne s'affiche : la pièce n'est simplement pas proposée, et une autre pièce blanche
