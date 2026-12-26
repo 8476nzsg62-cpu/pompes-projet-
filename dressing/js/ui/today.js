@@ -16,19 +16,6 @@ import { fetchTodayEvents } from '../core/notify.js';
 import { syncOutfitImages } from './outfit-notify.js';
 import { TomorrowCard, tomorrowPlan } from './tomorrow.js';
 
-const SKIES = {
-  clear: { a: '#4b9cf0', b: '#a7d3f8', ink: '#ffffff', sun: 'rgba(255, 233, 160, 0.85)' },
-  partly: { a: '#6f9fd6', b: '#bcd5ee', ink: '#ffffff', sun: 'rgba(255, 236, 175, 0.55)' },
-  cloudy: { a: '#7f8c9d', b: '#c5cdd8', ink: '#ffffff', sun: 'rgba(255, 255, 255, 0.25)' },
-  fog: { a: '#9aa3ad', b: '#d3d7dc', ink: '#ffffff', sun: 'rgba(255, 255, 255, 0.3)' },
-  drizzle: { a: '#5f7189', b: '#a8b5c6', ink: '#ffffff', sun: 'rgba(200, 220, 255, 0.25)' },
-  rain: { a: '#4f6079', b: '#9aa9bd', ink: '#ffffff', sun: 'rgba(190, 210, 255, 0.2)' },
-  storm: { a: '#38404f', b: '#7c8798', ink: '#ffffff', sun: 'rgba(255, 220, 120, 0.25)' },
-  snow: { a: '#9fb8d6', b: '#dfe8f3', ink: '#1d1d1f', sun: 'rgba(255, 255, 255, 0.7)' },
-  night: { a: '#1d2747', b: '#4c5c8c', ink: '#ffffff', sun: 'rgba(160, 180, 255, 0.35)' },
-  none: { a: '#a9b4c2', b: '#d7dde5', ink: '#ffffff', sun: 'rgba(255, 255, 255, 0.4)' },
-};
-
 export function autoOccasion(day, profile) {
   const ids = [...detectOccasions(day.note), ...(day.events || []).flatMap((e) => detectOccasions(e.title))];
   if (ids.length) return dominantOccasion(ids);
@@ -161,17 +148,7 @@ export function Today() {
     return list.slice(0, 3);
   }, [recs, main, ctx, itemsById]);
 
-  const sky = !weather ? 'none' : !weather.isDay && ['clear', 'partly'].includes(weather.sky) ? 'night' : weather.sky || 'cloudy';
-  const S = SKIES[sky] || SKIES.none;
   const name = profile.name ? ` ${profile.name}` : '';
-
-  // La barre d'état de l'iPhone prend la couleur du ciel
-  useEffect(() => {
-    const metas = [...document.querySelectorAll('meta[name="theme-color"]')];
-    const prev = metas.map((m) => m.getAttribute('content'));
-    metas.forEach((m) => m.setAttribute('content', S.a));
-    return () => metas.forEach((m, i) => m.setAttribute('content', prev[i]));
-  }, [S.a]);
 
   const setOccasion = (id) => store.updateDay({ occasion: id, variant: 0, shown: [], current: null });
 
@@ -244,8 +221,7 @@ export function Today() {
   }
 
   return html`<main class="view">
-    <header class="today-hero" style=${`--sky-a:${S.a};--sky-b:${S.b};--sky-ink:${S.ink};--sun:${S.sun}`}>
-      <div class="glow"></div>
+    <header class="today-hero">
       <div class="date">${formatLongDate(new Date())}</div>
       <h1>${greeting()}${name}</h1>
       <button class="wx glass" onClick=${() => openSheet('weather')} aria-label="Détails météo">
@@ -291,6 +267,7 @@ export function Today() {
               rating=${rating}
               worn=${worn}
               liked=${day.liked === main.key}
+              hint=${!outfits.length}
               onPiece=${onPiece}
               onWear=${wear}
               onUnwear=${unwear}
@@ -332,7 +309,7 @@ export function WearTips({ tips, title = 'Comment la porter' }) {
 
 // « Autre tenue » est en haut de la carte, bien visible dès l'ouverture : plus besoin de descendre.
 // (L'occasion se lit déjà sur les bulles juste au-dessus.)
-function OutfitCard({ main, ctx, rating, worn, liked, onPiece, onWear, onUnwear, onLike, onAnother, onDislike }) {
+function OutfitCard({ main, ctx, rating, worn, liked, hint, onPiece, onWear, onUnwear, onLike, onAnother, onDislike }) {
   // le détail de la note, avec la pièce qui l'aurait fait monter
   const onRating = () => {
     let swap = null;
@@ -344,13 +321,19 @@ function OutfitCard({ main, ctx, rating, worn, liked, onPiece, onWear, onUnwear,
   };
   const title = main.title || localTitle(main, ctx);
   const cons = consFor(rating, main);
+  // l'essentiel d'abord : une raison, ce qui cloche, deux conseils ; le reste derrière « Voir plus »
+  const [more, setMore] = useState(false);
+  useEffect(() => setMore(false), [main.key]);
+  const reasons = main.reasons || [];
+  const wear = main.wear || [];
+  const rest = reasons.slice(1, cons.length ? 4 : 5);
   return html`<article class="card outfit-card">
     <div class="outfit-top">
       <h2>${worn ? 'Ta tenue du jour · portée' : ctx.weather?.forTomorrow ? 'Ta tenue de demain' : 'Ta tenue du jour'}</h2>
       ${worn ? html`<span class="tag">${OCC[ctx.occasion]?.label || ''}</span>` : html`<button class="shuffle-top" onClick=${onAnother}><${Icon} name="shuffle" />Autre tenue</button>`}
     </div>
     <${OutfitBoard} outfit=${main} onPiece=${onPiece} />
-    ${worn ? null : html`<p class="caption center" style="margin:8px 0 0"><${Icon} name="shuffle" style="width:13px;height:13px;vertical-align:-2px" /> Touche une pièce pour l'échanger</p>`}
+    ${worn || !hint ? null : html`<p class="caption center" style="margin:8px 0 0"><${Icon} name="shuffle" style="width:13px;height:13px;vertical-align:-2px" /> Touche une pièce pour l'échanger</p>`}
     <div class="outfit-head">
       <h3 class="outfit-title">${title}</h3>
       ${rating
@@ -371,11 +354,11 @@ function OutfitCard({ main, ctx, rating, worn, liked, onPiece, onWear, onUnwear,
         </div>`}
     ${main.why ? html`<p class="outfit-why">${main.why}</p>` : null}
     <ul class="reasons">
-      ${(main.reasons || []).slice(0, 1).map((r) => html`<li><${Icon} name=${r.icon === 'occasion' ? 'checkCircle' : r.icon} />${r.text}</li>`)}
+      ${reasons.slice(0, 1).map((r) => html`<li><${Icon} name=${r.icon === 'occasion' ? 'checkCircle' : r.icon} />${r.text}</li>`)}
       ${cons.map((t) => html`<li class="con"><${Icon} name="info" />${t}</li>`)}
-      ${(main.reasons || []).slice(1, cons.length ? 4 : 5).map((r) => html`<li><${Icon} name=${r.icon === 'occasion' ? 'checkCircle' : r.icon} />${r.text}</li>`)}
+      ${(more ? rest : []).map((r) => html`<li><${Icon} name=${r.icon === 'occasion' ? 'checkCircle' : r.icon} />${r.text}</li>`)}
     </ul>
-    <${WearTips} tips=${main.wear} />
+    <${WearTips} tips=${more ? wear : wear.slice(0, 2)} />
     ${main.tip || main.tips?.length
       ? html`<div class="tips">
           ${main.tip ? html`<div class="tip info"><${Icon} name="sparkles" />${main.tip}</div>` : null}
@@ -384,8 +367,9 @@ function OutfitCard({ main, ctx, rating, worn, liked, onPiece, onWear, onUnwear,
       : null}
     ${worn
       ? null
-      : html`<div class="row" style="margin-top:4px;justify-content:center">
-          <button class="btn ghost small" onClick=${onDislike}><${Icon} name="xmark" />Pas pour moi</button>
+      : html`<div class="row outfit-more">
+          ${rest.length || wear.length > 2 ? html`<button class="btn small" aria-expanded=${more} onClick=${() => setMore(!more)}><${Icon} name="chevronDown" class=${more ? 'flip' : ''} />${more ? 'Voir moins' : 'Voir plus'}</button>` : null}
+          <button class="btn small" onClick=${onDislike}><${Icon} name="xmark" />Pas pour moi</button>
         </div>`}
   </article>`;
 }

@@ -7,6 +7,7 @@ import { visualOf } from '../core/shots.js';
 import { uid } from '../core/util.js';
 import { garmentSVG } from './garments.js';
 import { Icon } from './icons.js';
+import { isDark } from '../core/themes.js';
 
 export { html, useState, useEffect, useRef, useMemo };
 
@@ -170,10 +171,12 @@ export function useImage(id) {
 
 /** Visuel affiché pour une pièce : 'shot' | 'iso' | 'own' (mode : 'shot' | '3d' | 'photo' pour forcer). */
 export const visual = (item, mode) => visualOf(item, mode || getState().settings.visual);
+/** La nuit, une photo studio quitte son fond clair : la pièce détourée se pose sur un fond anthracite. */
+const nightCut = (item) => isDark() && !!(item?.shotCut || item?.shotMini);
 /** Une image qui remplit toute la vignette (avec son propre fond) : photo studio ou photo non détourée. */
 export const isPhoto = (item, mode) => {
   const v = visual(item, mode);
-  return v === 'shot' || (v === 'own' && !!(item && (item.thumb || item.cutout) && !item.isCutout));
+  return (v === 'shot' && !nightCut(item)) || (v === 'own' && !!(item && (item.thumb || item.cutout) && !item.isCutout));
 };
 
 /**
@@ -184,7 +187,7 @@ export function ItemArt({ item, full = false, mode, fill = false }) {
   const v = visual(item, mode);
   const imgId =
     v === 'shot'
-      ? fill
+      ? fill && !nightCut(item)
         ? full
           ? item.shot
           : item.shotThumb || item.shot

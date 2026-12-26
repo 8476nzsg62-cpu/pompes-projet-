@@ -15,7 +15,7 @@ export const DEFAULT_SETTINGS = {
   voice: { speak: true, voiceURI: '', rate: 1 },
   cutout: 'local', // 'local' (gratuit, hors ligne) | 'ai' (modèle de détourage téléchargé) | 'none'
   visual: 'shot', // affichage des pièces : 'shot' (photo studio, sinon modèle 3D) | '3d' | 'photo' (voir shots.js)
-  theme: 'classique', // thème de l'app (themes.js) : 'classique', 'liquid-glass' ou une palette
+  theme: 'auto', // apparence (themes.js) : 'auto' (suit l'iPhone), 'clair' ou 'sombre'
 };
 
 export const DEFAULT_PROFILE = {
@@ -196,6 +196,17 @@ export async function saveItem(item) {
   state.items = [rec, ...state.items.filter((i) => i.id !== rec.id)].sort(byCreated);
   emit();
   if (state.items.length === 1 || state.items.length % 10 === 0) idb.persist();
+  return rec;
+}
+
+/** Change quelques champs d'une pièce, sur sa version du moment : rien de ce qui a été enregistré entre-temps n'est perdu. */
+export async function patchItem(id, patch) {
+  const cur = state.items.find((i) => i.id === id);
+  if (!cur) return null;
+  const rec = { ...withOccasions({ ...cur, ...patch }), updatedAt: Date.now() };
+  state.items = state.items.map((i) => (i.id === id ? rec : i));
+  emit();
+  await safe(() => idb.put('items', id, rec));
   return rec;
 }
 
@@ -446,8 +457,7 @@ export async function importShots(data) {
   const plan = packPlan(state.items, data);
   // tout est écrit d'un coup : rapide, et jamais une pièce qui pointe vers une image absente
   const images = [];
-  const recs = [];
-  const old = [];
+  const todo = [];
   for (const { shot, item } of [...plan.update, ...plan.add]) {
     const patch = {};
     for (const k of SHOT_KEYS) {
@@ -455,14 +465,21 @@ export async function importShots(data) {
       if (!im) continue;
       patch[k] = uid();
       images.push([patch[k], { type: im.type, data: b64ToBuf(im.data) }]);
-      if (item?.[k]) old.push(item[k]);
     }
-    recs.push({ ...withOccasions(item || newItem(shot.add)), ...patch, shotH: shot.h || null, updatedAt: Date.now() });
+    todo.push({ base: item || newItem(shot.add), patch: { ...patch, shotH: shot.h || null } });
   }
   await idb.putMany('images', images);
-  await idb.putMany('items', recs.map((r) => [r.id, r]));
+  // les images ont pris un moment : on repart de la fiche du moment (un modèle 3D a pu être refait entre-temps)
+  const now = new Map(state.items.map((i) => [i.id, i]));
+  const old = [];
+  const recs = todo.map(({ base, patch }) => {
+    const cur = now.get(base.id) || base;
+    for (const k of SHOT_KEYS) if (patch[k] && cur[k]) old.push(cur[k]);
+    return { ...withOccasions(cur), ...patch, updatedAt: Date.now() };
+  });
   const ids = new Set(recs.map((r) => r.id));
   state.items = [...recs, ...state.items.filter((i) => !ids.has(i.id))].sort(byCreated);
+  await idb.putMany('items', recs.map((r) => [r.id, r]));
   for (const id of old) await deleteImage(id);
   if (plan.update.length + plan.add.length) await updateSettings({ visual: 'shot' });
   return { updated: plan.update.length, added: plan.add.map((m) => m.shot.add.name), lost: plan.lost.map((m) => m.shot.label || m.shot.match?.name || 'Photo') };

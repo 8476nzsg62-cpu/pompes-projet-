@@ -16,7 +16,8 @@ import { QuestionsSheet, AnswersSheet } from './questions.js';
 import { HistorySheet, LogDaySheet, JacketsSheet } from './history.js';
 import { BigQuizSheet, MorphoSheet, ColorSheet, MeasureSheet } from './morpho.js';
 import { syncNotifier } from '../core/notify.js';
-import { applyTheme } from '../core/themes.js';
+import { applyTheme, onMode } from '../core/themes.js';
+import { TabBar } from './tabbar.js';
 import * as store from '../core/store.js';
 
 const SHEETS = {
@@ -69,6 +70,7 @@ function PreviewNote() {
 function App() {
   const st = useStore();
   const [tab, setTab] = useState(tabFromHash());
+  const [, setMode] = useState(null);
 
   useEffect(() => {
     const onHash = () => setTab(tabFromHash());
@@ -85,7 +87,10 @@ function App() {
     window.scrollTo(0, 0);
   }, [tab]);
 
-  // Thème choisi dans Profil › Thème (aussi après l'import d'une sauvegarde)
+  // clair ↔ sombre : les photos changent de fond, tout l'affichage suit
+  useEffect(() => onMode(setMode), []);
+
+  // Apparence choisie dans Profil › Thème (aussi après l'import d'une sauvegarde)
   useEffect(() => {
     if (st.ready) applyTheme(st.settings.theme);
   }, [st.ready, st.settings.theme]);
@@ -109,9 +114,7 @@ function App() {
     <${PreviewNote} />
     ${st.storageError && !PREVIEW ? html`<div class="hint" style="margin:calc(var(--safe-t) + 10px) 16px -4px"><${Icon} name="info" /><span>${st.storageError}</span></div>` : null}
     <${View} key=${tab} />
-    <nav class="tabbar glass" aria-label="Navigation">
-      ${TABS.map((t) => html`<button class=${tab === t.id ? 'on' : ''} aria-current=${tab === t.id ? 'page' : undefined} onClick=${() => go(t.id)}><${Icon} name=${t.icon} />${t.label}</button>`)}
-    </nav>
+    <${TabBar} tabs=${TABS} tab=${tab} go=${go} />
     <${Sheets} />
     <${Toast} toast=${st.toast} />
   </div>`;

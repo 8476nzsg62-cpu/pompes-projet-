@@ -1057,30 +1057,78 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Podium : effacer une note', !('x' in PD.ratePodium({ podium: { ratings: { x: 3 } } }, 'x', 0).ratings));
 }
 
-// Thèmes de l'app
+// Thèmes de l'app : Liquid Glass, clair et sombre
 {
+  const fs = await import('node:fs');
   const TH = await import(new URL('js/core/themes.js', here));
-  const lum = (hex) => {
-    const v = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  check('Thème : trois choix (automatique, clair, sombre)', TH.THEMES.map((t) => t.id).join() === 'auto,clair,sombre');
+  check('Thème : automatique suit l’iPhone', TH.modeFor('auto', true) === 'dark' && TH.modeFor('auto', false) === 'light');
+  check('Thème : un choix à la main ne bouge plus', TH.modeFor('clair', true) === 'light' && TH.modeFor('sombre', false) === 'dark');
+  check('Thème : un ancien thème d’une sauvegarde suit l’iPhone', ['classique', 'liquid-glass', 'sauge', undefined].every((id) => TH.themeById(id).id === 'auto' && TH.modeFor(id, true) === 'dark'));
+  check('Thème : réglage par défaut automatique', (await import(new URL('js/core/store.js', here))).DEFAULT_SETTINGS.theme === 'auto');
+
+  // applyTheme pose le mode, la couleur de la barre d'état, et prévient l'app une seule fois
+  const metas = [{ v: '', setAttribute(_, v) { this.v = v; } }];
+  const doc = { documentElement: { dataset: { mode: 'light' } }, querySelectorAll: () => metas };
+  const heard = [];
+  const off = TH.onMode((m) => heard.push(m));
+  TH.applyTheme('sombre', doc);
+  TH.applyTheme('sombre', doc);
+  check('Thème : le passage au sombre est annoncé une fois', doc.documentElement.dataset.mode === 'dark' && heard.join() === 'dark' && metas[0].v === TH.TOP_COLOR.dark && TH.isDark(doc));
+  off();
+  TH.applyTheme('clair', doc);
+  check('Thème : plus rien après désabonnement', heard.length === 1 && !TH.isDark(doc));
+
+  // lisibilité : les textes et les boutons, sur la page, une carte et une feuille, dans les deux modes
+  const css = fs.readFileSync(new URL('css/app.css', here), 'utf8');
+  const html = fs.readFileSync(new URL('index.html', here), 'utf8');
+  const block = (sel) => {
+    const at = css.indexOf(sel);
+    const body = css.slice(css.indexOf('{', at) + 1, css.indexOf('\n}', at));
+    return Object.fromEntries([...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
   };
+  const light = block(":root, [data-look='light']"), dark = { ...light, ...block(":root[data-mode='dark'], [data-look='dark']") };
+  const rgba = (v) => (v.startsWith('#') ? [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)).concat(1) : v.match(/[\d.]+/g).map(Number));
+  const over = (top, base) => { const t = rgba(top), b = Array.isArray(base) ? base : rgba(base); return [0, 1, 2].map((i) => t[i] * (t[3] ?? 1) + b[i] * (1 - (t[3] ?? 1))); };
+  const lum = (c) => { const v = c.map((x) => x / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
   const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-  const palettes = TH.THEMES.filter((t) => t.id !== TH.THEME_DEFAULT && t.id !== TH.GLASS);
-  check('Thèmes : Classique, Liquid Glass et 19 palettes, chacune avec un nom unique', TH.THEMES.length === 21 && palettes.length === 19 && new Set(TH.THEMES.map((t) => t.name)).size === 21);
-  check('Thèmes : un thème inconnu retombe sur Classique', TH.themeById('licorne').id === 'classique' && TH.themeById(undefined).id === 'classique');
-  check('Thèmes : Classique et Liquid Glass n’injectent pas de couleurs (déjà dans app.css)', TH.themeCss('classique') === '' && TH.themeCss('liquid-glass') === '');
-  const css = TH.themeCss('sauge');
-  check('Thèmes : une palette donne ses couleurs en clair et en sombre', css.includes(':root[data-theme="sauge"]{--bg:') && css.includes('@media (prefers-color-scheme: dark){:root[data-theme="sauge"]') && css.includes('--accent-ink'), css.slice(0, 80));
   const bad = [];
-  for (const t of palettes) for (const mode of ['light', 'dark']) {
-    const m = t[mode];
-    if (ratio(m.ink, m.card) < 7) bad.push(`${t.id} ${mode} texte`);
-    if (ratio(m.ink2, m.bg) < 4.5) bad.push(`${t.id} ${mode} texte secondaire`);
-    if (ratio(m.accent, m.card) < 4.5) bad.push(`${t.id} ${mode} accent`);
-    if (ratio(m.accentInk, m.accent) < 3) bad.push(`${t.id} ${mode} bouton`);
+  for (const [mode, v] of [['clair', light], ['sombre', dark]]) {
+    const page = over(v['--bg-low'], v['--bg']), top = over(v['--bg'], v['--bg']);
+    const grounds = { page, haut: top, carte: over(v['--card'], page), feuille: over(v['--pane'], page) };
+    for (const [name, g] of Object.entries(grounds)) {
+      const need = { '--ink': 12, '--ink-2': 4.5, '--accent': 4, '--good': 4, '--warn': 4, '--bad': 4 };
+      for (const [k, min] of Object.entries(need)) { const r = ratio(over(v[k], g), g); if (r < min) bad.push(`${mode} ${k} sur ${name} ${r.toFixed(1)}`); }
+      // bulle choisie : texte bleu sur verre teinté
+      const tint = over(mode === 'clair' ? 'rgba(10, 111, 224, 0.2)' : 'rgba(59, 157, 255, 0.32)', g);
+      const r = ratio(over(v['--accent-deep'], tint), tint); if (r < 4.5) bad.push(`${mode} bulle choisie sur ${name} ${r.toFixed(1)}`);
+    }
+    const blue = v['--drop-blue-fill'].match(/#[0-9a-f]{6}/g).map((c) => ratio([255, 255, 255], over(c, c)));
+    if (blue[0] < 3 || Math.max(...blue) < 4.5) bad.push(`${mode} bouton bleu ${blue.map((x) => x.toFixed(1))}`);
   }
-  check('Thèmes : textes, accent et boutons lisibles dans les 38 versions', !bad.length, bad.join(', '));
-  check('Thèmes : réglage par défaut Classique', (await import(new URL('js/core/store.js', here))).DEFAULT_SETTINGS.theme === 'classique');
+  check('Thème : textes, accent et boutons lisibles en clair et en sombre', !bad.length, bad.join(', '));
+  check('Thème : la barre d’état prend la couleur du haut de la page', light['--bg'] === TH.TOP_COLOR.light && dark['--bg'] === TH.TOP_COLOR.dark && html.includes(TH.TOP_COLOR.light) && html.includes(TH.TOP_COLOR.dark));
+  check('Thème : clair ou sombre posé avant la feuille de style', html.indexOf('js/mode.js') > 0 && html.indexOf('js/mode.js') < html.indexOf('css/app.css'));
+  check('Thème : aucune règle ne court-circuite le choix (prefers-color-scheme)', !css.includes('prefers-color-scheme') && !css.includes('data-theme'));
+
+  // js/mode.js, tel que le navigateur l'exécute
+  const boot = (saved, dark) => {
+    const document = { documentElement: { dataset: {} } };
+    const matchMedia = () => ({ matches: dark });
+    new Function('document', 'localStorage', 'window', 'matchMedia', fs.readFileSync(new URL('js/mode.js', here), 'utf8'))(document, { getItem: () => saved }, { matchMedia }, matchMedia);
+    return document.documentElement.dataset.mode;
+  };
+  check('Thème : même résultat au démarrage', [['auto', true], ['auto', false], ['clair', true], ['sombre', false], [null, true], ['sauge', false]].every(([t, d]) => boot(t, d) === TH.modeFor(t, d)));
+
+  // la goutte de la barre d'onglets
+  const { spring, dropShape } = await import(new URL('js/ui/tabbar.js', here));
+  const { bendAt } = await import(new URL('js/ui/lens.js', here));
+  let x = 0, v = 0, far = 0;
+  for (let i = 0; i < 240; i++) { [x, v] = spring(x, v, 270, 1 / 120, 230, 25); far = Math.max(far, x); }
+  check('Bulle : arrive sur l’onglet, avec un léger rebond', Math.abs(x - 270) < 0.5 && far > 270 && far < 270 * 1.08, `${x.toFixed(2)} / ${far.toFixed(1)}`);
+  const rest = dropShape(0, 0), fast = dropShape(900, 1);
+  check('Bulle : au repos à sa taille, étirée quand elle file', rest.sx === 1 && rest.sy === 1 && rest.zoom === 1 && fast.sx > fast.sy && fast.zoom > 1);
+  check('Lentille : droite au centre, courbée au bord', bendAt(26) === 0 && bendAt(40) === 0 && bendAt(0) === 1 && bendAt(4) > bendAt(12));
 }
 
 // Profil : palette par couleur principale

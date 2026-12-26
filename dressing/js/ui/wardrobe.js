@@ -198,9 +198,14 @@ export async function makeIso(item) {
   if (!isoSpecFor(item)) return false;
   const res = await isoBlobs(item);
   if (!res) return false;
-  const cur = store.getState().items.find((i) => i.id === item.id) || item;
   const patch = { iso: await store.saveImage(res.display), isoThumb: await store.saveImage(res.thumb), isoV: ISO_VERSION };
-  await store.saveItem({ ...cur, ...patch });
+  const cur = store.getState().items.find((i) => i.id === item.id) || item;
+  if (!(await store.patchItem(item.id, patch))) {
+    // pièce supprimée pendant le rendu
+    await store.deleteImage(patch.iso);
+    await store.deleteImage(patch.isoThumb);
+    return false;
+  }
   for (const id of [cur.iso, cur.isoThumb]) if (id) await store.deleteImage(id);
   return true;
 }
@@ -212,7 +217,7 @@ export async function refreshIsoModels() {
   for (const it of store.getState().items) {
     const up = refMeshUpdate(it);
     if (!up) continue;
-    await store.saveItem({ ...it, ...up });
+    await store.patchItem(it.id, up);
     redo.add(it.id);
   }
   const old = store.getState().items.filter((i) => (i.iso || redo.has(i.id)) && (redo.has(i.id) || isoOutdated(i)) && isoSpecFor(i));
