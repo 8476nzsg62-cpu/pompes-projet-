@@ -1,5 +1,5 @@
 // Onglet « Profil » : style, statistiques, journal, préférences et réglages.
-import { html, useState, useEffect, useMemo, useStore, openSheet, closeSheet, Sheet, Chips, Segmented, Swatches, Field, Switch, Thumb, Cell, Spinner, askConfirm } from './kit.js';
+import { html, useState, useEffect, useMemo, useStore, openSheet, closeSheet, Sheet, Chips, Segmented, Swatches, Field, Switch, ItemArt, Thumb, Cell, Spinner, askConfirm } from './kit.js';
 import { Icon } from './icons.js';
 import { computeProfile } from '../core/profile.js';
 import { outerBelow } from '../core/engine.js';
@@ -17,7 +17,7 @@ import { isoSpecFor } from '../core/iso.js';
 import { KnowYou } from './questions.js';
 import { Calendar } from './history.js';
 import { MorphoColorCard } from './morpho.js';
-import { THEMES, GLASS, themeById } from '../core/themes.js';
+import { THEMES, themeById, isDark } from '../core/themes.js';
 import { isPack, packPlan } from '../core/shots.js';
 
 export function Profile() {
@@ -383,21 +383,37 @@ export function NotifSheet({ id, closing, focus }) {
   <//>`;
 }
 
+/** Un petit écran de l'app, en clair ou en sombre, quel que soit le thème en cours. */
+function LookArt({ mode, item }) {
+  return html`<span class="look-art" data-look=${mode} aria-hidden="true">
+    <i class="look-title"></i>
+    <span class="look-chips"><i class="on"></i><i></i><i></i></span>
+    <span class="look-studio">${item ? html`<${ItemArt} item=${item} />` : null}</span>
+    <i class="look-btn"></i>
+    <span class="look-bar"><i></i><b></b><b></b><b></b></span>
+  </span>`;
+}
+
 export function ThemeSheet({ id, closing }) {
   const st = useStore();
   const cur = themeById(st.settings.theme).id;
-  const row = (t) => html`<button type="button" class="cell theme-cell" aria-pressed=${cur === t.id} onClick=${() => store.updateSettings({ theme: t.id })}>
-      <span class=${'theme-dot' + (t.id === GLASS ? ' glass' : '')} style=${`--l:${t.light.bg};--d:${t.dark.card};--a:${t.light.accent}`}></span>
-      <span class="label">${t.name}<small>${t.line}</small></span>
-      ${cur === t.id ? html`<${Icon} name="check" class="tick" />` : null}
-    </button>`;
-  return html`<${Sheet} id=${id} closing=${closing} title="Thème" full>
-    <div class="group" style="margin-top:8px">${row(THEMES[0])}</div>
-    <div class="group-title">À la une</div>
-    <div class="group">${row(THEMES[1])}</div>
-    <div class="group-title">Couleurs</div>
-    <div class="group">${THEMES.slice(2).map(row)}</div>
-    <p class="group-foot">Chaque thème a sa version claire et sa version sombre : l'app suit le mode clair ou sombre de ton iPhone.</p>
+  const now = isDark() ? 'sombre' : 'clair';
+  const item = useMemo(() => ['knit', 'outer', 'top'].map((c) => st.items.find((i) => i.category === c && (i.shotMini || i.shotCut))).find(Boolean), [st.items]);
+  const set = (theme) => store.updateSettings({ theme });
+  return html`<${Sheet} id=${id} closing=${closing} title="Thème">
+    <div class="looks">
+      ${THEMES.filter((t) => t.mode).map(
+        (t) => html`<button type="button" class="look" aria-pressed=${now === t.id} onClick=${() => set(t.id)}>
+          <${LookArt} mode=${t.mode} item=${item} />
+          <span class="look-name">${t.name}</span>
+          <span class=${'look-check' + (now === t.id ? ' on' : '')}>${now === t.id ? html`<${Icon} name="check" />` : null}</span>
+        </button>`,
+      )}
+    </div>
+    <div class="group" style="margin-top:20px">
+      <div class="cell no-icon static"><span class="label">Automatique</span><${Switch} checked=${cur === 'auto'} label="Automatique" onChange=${(on) => set(on ? 'auto' : now)} /></div>
+    </div>
+    <p class="group-foot">${cur === 'auto' ? 'L\'app suit le mode clair ou sombre de ton iPhone.' : `L'app reste en ${cur}, même si ton iPhone change de mode.`}</p>
   <//>`;
 }
 

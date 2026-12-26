@@ -165,7 +165,7 @@ export function BigQuizSheet({ id, closing, start }) {
       <p>D'abord tes mensurations (un mètre de couturière suffit), puis ta colorimétrie. Je compare ensuite tes vêtements à ton corps, je te donne tes tailles, les coupes et les couleurs qui te vont, et mes conseils d'achat en tiennent compte.</p>
       <p class="footnote" style="margin:0">Tout reste sur ton téléphone. Tu peux passer une mesure et y revenir plus tard.</p>
     </div>`;
-    footer = html`<div class="btn-row"><button class="btn" onClick=${() => setI(COLOR_START)}>Couleurs seulement</button><button class="btn primary" onClick=${next}>Commencer</button></div>`;
+    footer = html`<div class="btn-row"><button class="btn" style="flex:1 1 auto" onClick=${() => setI(COLOR_START)}>Couleurs seulement</button><button class="btn primary" style="flex:1 1 auto" onClick=${next}>Commencer</button></div>`;
   } else if (step.kind === 'body') {
     const f = step.f;
     const v = txt.trim() ? cleanMeasure(f, txt) : null;

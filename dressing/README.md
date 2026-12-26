@@ -11,7 +11,7 @@ tes goûts. Elle apprend de chacun de tes choix.
   tombe sur le pantalon, les chaussures sont au bout des jambes, la veste et le t-shirt du
   dessous dépassent sur les côtés, les accessoires sont posés à côté. Toutes les pièces
   partagent la même taille réelle (un manteau est plus long qu'un t-shirt, des baskets plus
-  petites qu'un pull), sur un ciel qui change avec la météo.
+  petites qu'un pull), sur un fond de studio clair ou anthracite.
 - Météo réelle de ta ville (Open-Meteo, gratuit) : température ressentie, pluie, vent, UV.
 - L'occasion du jour en bulles (bureau, cours, rendez-vous, soirée, sport…), devinée automatiquement
   (jour de semaine, ton agenda, ou ce que tu dis dans « Ma journée », à l'écrit ou à la voix).
@@ -200,14 +200,17 @@ tes goûts. Elle apprend de chacun de tes choix.
 - Style dominant, palette (la couleur principale de chaque pièce, comptée une fois),
   styles dominants, statistiques (taux d'utilisation du
   dressing, série, pièces favorites, pièces oubliées).
-- **Thème** (*Profil* › *Réglages* › *Thème*) : 21 looks au choix, chacun en clair et en
-  sombre (l'app suit le mode de ton iPhone). *Classique*, le look d'origine ; *Liquid
-  Glass*, minimaliste comme chez Apple : un fond très doux qui bouge à peine, des cartes en
-  verre translucide avec un fin reflet sur l'arête, une barre d'onglets et des feuilles en
-  verre dépoli ; et 19 palettes de couleurs (Minuit, Graphite, Encre, Océan, Lagon,
-  Menthe, Sauge, Forêt, Matcha, Soleil, Sable, Cuivre, Corail, Bordeaux, Rose poudré,
-  Prune, Lavande, Indigo, Boréale). Le changement est immédiat et reste au prochain
-  lancement.
+- **Thème** (*Profil* › *Réglages* › *Thème*) : *Liquid Glass*, en **clair** et en
+  **sombre**. *Automatique* suit le mode de ton iPhone ; sinon, touche *Clair* ou *Sombre*
+  pour le fixer. Fond neutre (blanc à gris perle, ou noir à gris profond) avec une lumière
+  très douce, boutons et bulles en gouttes de verre, le bleu réservé à l'action
+  principale et à ce qui est choisi. La nuit, tes pièces sont détourées sur un fond
+  anthracite.
+- **Barre d'onglets** : une goutte de verre. Ce qui défile dessous se courbe sur ses bords,
+  et la bulle glisse d'un onglet à l'autre en s'étirant ; tu peux aussi la faire glisser du
+  doigt. Safari ne sait pas déformer un arrière-plan : la barre contient donc une copie
+  inerte de la page (`js/ui/lens.js`), et repasse au simple verre dépoli si le téléphone
+  n'arrive pas à suivre.
 - **Mieux te connaître** : l'app te pose des questions rapides, 5 à la fois, avec des
   réponses en bulles (lues à voix haute si la voix est activée). D'abord sur toi : tes
   styles, ta tenue au bureau, frileux ou pas, à pied, à vélo ou en voiture, tes coupes

@@ -48,9 +48,9 @@ export function TomorrowCard({ plan, week = false }) {
   // le soir, la tenue affichée est déjà celle de demain : il reste l'accès à la semaine
   if (!plan) return more && html`<section class="section">${more}</section>`;
   const { outfit, rating, ctx } = plan;
-  // un point fort, et un point faible s'il y en a un
+  // une seule ligne : le point faible s'il y en a un, sinon le point fort
   const con = consFor(rating, null, 1)[0]; // la carte ne montre pas les conseils météo : rien à dédoublonner
-  const tags = (outfit.reasons || []).filter((r) => r.icon !== 'occasion').slice(0, con ? 1 : 2);
+  const tags = (outfit.reasons || []).filter((r) => r.icon !== 'occasion').slice(0, con ? 0 : 1);
   return html`<section class="section">
     <h2 class="section-title">Demain <small>${dayName(plan.date)}</small></h2>
     <button class="card tomorrow" onClick=${() => openSheet('tomorrow')} aria-label="Voir la tenue de demain">
