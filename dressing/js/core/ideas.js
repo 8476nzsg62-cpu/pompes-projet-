@@ -19,7 +19,7 @@ const fOf = (it) => it.formality ?? typeInfo(it.type, it.category).formality ?? 
  */
 export const CATALOG = [
   // Hauts
-  { key: 'tee', type: 'T-shirt', title: 'Un t-shirt épais', g: 'm', colors: ['Blanc', 'Écru', 'Gris', 'Marine', 'Noir', 'Kaki', 'Olive'], styles: ['Minimaliste', 'Casual', 'Streetwear', 'Workwear'], season: 'all', why: 'Un coton lourd tombe mieux et vieillit bien : la base de beaucoup de tenues.', query: 't-shirt coton épais' },
+  { key: 'tee', type: 'T-shirt', title: 'Un t-shirt épais', g: 'm', colors: ['Blanc', 'Gris clair', 'Écru', 'Gris', 'Marine', 'Noir', 'Kaki', 'Olive'], styles: ['Minimaliste', 'Casual', 'Streetwear', 'Workwear'], season: 'all', why: 'Un coton lourd tombe mieux et vieillit bien : la base de beaucoup de tenues.', query: 't-shirt coton épais' },
   { key: 'longsleeve', type: 'T-shirt manches longues', title: 'Un t-shirt manches longues', g: 'm', colors: ['Écru', 'Gris', 'Marine', 'Blanc', 'Olive'], styles: ['Casual', 'Minimaliste', 'Workwear', 'Streetwear'], season: 'mid', why: 'Seul ou sous une surchemise, il fait la transition entre deux saisons.', query: 't-shirt manches longues coton épais' },
   { key: 'knitpolo', type: 'Polo', title: 'Un polo en maille', g: 'm', colors: ['Écru', 'Marine', 'Marron', 'Vert sapin', 'Noir'], styles: ['Classique', 'Preppy', 'Chic', 'Minimaliste'], season: 'all', why: 'Plus habillé qu’un t-shirt, plus souple qu’une chemise : parfait avec un chino.', query: 'polo maille', match: /maille/i },
   { key: 'oxford', type: 'Chemise', title: 'Une chemise oxford', g: 'f', colors: ['Blanc', 'Bleu clair', 'Rose poudré', 'Écru'], styles: ['Classique', 'Preppy', 'Casual'], season: 'all', why: 'Rentrée ou ouverte sur un t-shirt, elle rend une tenue soignée sans effort.', query: 'chemise oxford', match: /oxford/i },
@@ -221,6 +221,9 @@ const ALIKE = {
     ['Pantalon', 'Pantalon large', 'Pantalon de costume', 'Chino', 'Cargo'],
     ['Baskets', 'Sneakers blanches', 'Running'],
     ['Boots', 'Chelsea boots', 'Bottines'],
+    ['Surchemise', 'Blouson', 'Bomber'],
+    ['Manteau', 'Caban', 'Parka'],
+    ['Imperméable', 'Coupe-vent'],
   ],
   kin: [
     ['Pull', 'Pull col V'],
@@ -231,6 +234,11 @@ const ALIKE = {
 };
 const groupOf = (kind, type) => ALIKE[kind].find((g) => g.includes(type)) || [type];
 const plain = (p) => !p || p === 'Uni';
+// Les t-shirts se rachètent dans la même couleur (jusqu'à trois) : on en change tous les jours.
+const DOUBLES = ['T-shirt', 'T-shirt manches longues'];
+// Les bas : la même couleur n'a d'intérêt que dans une autre coupe.
+const WIDE = ['Pantalon large', 'Cargo'];
+const cutOf = (type, fit, wide) => (wide || WIDE.includes(type) || ['Ample', 'Oversize'].includes(fit) ? 'large' : fit === 'Ajustée' ? 'ajustée' : 'droite');
 
 /** Une pièce de cette sorte et de cette couleur est-elle déjà dans ton dressing ? */
 function ownership(ctx, e, color, cat) {
@@ -241,12 +249,21 @@ function ownership(ctx, e, color, cat) {
     if (e.match) return e.match.test(i.name || '') || (!BROAD.includes(shape) && typeInfo(i.type, i.category).shape === shape && i.type === e.type);
     return i.type === e.type || (!BROAD.includes(shape) && typeInfo(i.type, i.category).shape === shape);
   });
-  const near = (i) => i.colors?.[0] && (i.colors[0].name === color.name || deltaE(lab, rgbToLab(hexToRgb(i.colors[0].hex))) < 15);
+  // noir et anthracite dans la même pièce : de loin, c'est la même
+  const near = (i) => {
+    if (!i.colors?.[0]) return false;
+    const l = rgbToLab(hexToRgb(i.colors[0].hex));
+    return i.colors[0].name === color.name || deltaE(lab, l) < 15 || (cat === 'outer' && lab.L < 32 && l.L < 32 && Math.hypot(l.a, l.b) < 6 && Math.hypot(lab.a, lab.b) < 6);
+  };
   // la même couleur dans une pièce qui fait le même travail : tu l'as déjà (un haut à motif ne remplace pas un uni)
   const alike = groupOf('color', e.type);
-  const close = same.some(near) || ctx.active.some((i) => i.category === cat && alike.includes(i.type) && plain(i.pattern) === plain(e.pattern) && near(i));
+  const matches = [...new Set([...same.filter(near), ...ctx.active.filter((i) => i.category === cat && alike.includes(i.type) && plain(i.pattern) === plain(e.pattern) && near(i))])];
+  const cut = cutOf(e.type, null, e.wide);
+  const other = cat === 'bottom' && matches.length > 0 && matches.every((i) => cutOf(i.type, i.fit) !== cut);
+  const close = DOUBLES.includes(e.type) ? matches.length >= 3 : matches.length > 0 && !other;
+  const twin = other ? `Même couleur que « ${matches[0].name} », mais en coupe ${cut}.` : '';
   const kinds = groupOf('kin', e.type);
-  return { same: same.length, close, kin: ctx.active.filter((i) => i.category === cat && kinds.includes(i.type)).length };
+  return { same: same.length, close, twin, kin: ctx.active.filter((i) => i.category === cat && kinds.includes(i.type)).length };
 }
 
 /** Note d'une pièce envisagée (0 à ~1,2) et les raisons qui la justifient pour toi. */
@@ -293,7 +310,7 @@ function scoreIdea(ctx, e, colorName, cat) {
   const bests = fits.slice(0, 4).map((x) => x.p);
   const complement = partners.length ? Math.min(1, good / Math.max(4, partners.length * 0.5)) : 0.5;
   // Nouveauté : une sorte de pièce ou une couleur qui manque
-  const typeNovelty = own.same === 0 ? (own.kin >= 3 ? 0.6 : own.kin ? 0.8 : 1) : own.same === 1 ? 0.5 : 0.25;
+  const typeNovelty = own.twin ? 0.25 : own.same === 0 ? (own.kin >= 3 ? 0.6 : own.kin ? 0.8 : 1) : own.same === 1 ? 0.5 : 0.25;
   const n = ctx.colorCount[colorName] || 0;
   let colorNovelty = n === 0 ? 0.85 : n === 1 ? 0.7 : n === 2 ? 0.45 : 0.2;
   const brightens = ctx.darkShare >= 0.5 && ci.l >= 0.7 && cat !== 'accessory';
@@ -330,12 +347,12 @@ function scoreIdea(ctx, e, colorName, cat) {
   if (cat === 'accessory') score *= 0.85;
   // Tes notes du podium orientent aussi les idées
   score *= 0.75 + 0.25 * taste;
-  return { score, same: own.same, kin: own.kin, color, good, bests, brightens, styleHit, liked: ctx.likedColors.has(colorName) || memC >= 3, f, seasonHit, season: ctx.palette?.name, morphWhy: morph.bonus > 0 ? morph.why : '' };
+  return { score, same: own.same, kin: own.kin, twin: own.twin, color, good, bests, brightens, styleHit, liked: ctx.likedColors.has(colorName) || memC >= 3, f, seasonHit, season: ctx.palette?.name, morphWhy: morph.bonus > 0 ? morph.why : '' };
 }
 
 /** Les raisons propres à toi, sans répéter la même phrase ni la même pièce d'une carte à l'autre (used). */
 function personalWhy(s, colorName, used = new Set()) {
-  const out = [];
+  const out = s.twin ? [s.twin] : [];
   const ex = s.bests.find((p) => !used.has('p:' + p.id)) || null;
   if (s.good >= 2 && ex) {
     used.add('p:' + ex.id);

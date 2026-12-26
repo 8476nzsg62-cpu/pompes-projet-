@@ -87,7 +87,8 @@ check('Questions : une fois le profil rempli, place aux pièces', Q.nextQuestion
 const frileux = { answers: { thermal: 'cold' } };
 check('Réponses : frileux → la température ressentie baisse', weatherPlan(manualWeather('cool'), frileux).t < weatherPlan(manualWeather('cool'), {}).t);
 const warmAvg = (prefs) => {
-  const os = [0, 1, 2, 3].flatMap((variant) => recommend({ ...base, weather: manualWeather('cool'), occasion: 'casual', variant, prefs }, { count: 3 }));
+  // plusieurs dates : sur une seule, le tirage du jour pèse plus que la réponse
+  const os = ['04', '09', '14', '19', '24'].flatMap((d) => [0, 1, 2].flatMap((variant) => recommend({ ...base, date: `2026-11-${d}`, weather: manualWeather('cool'), occasion: 'casual', variant, prefs }, { count: 3 })));
   return os.reduce((a, o) => a + o.warmth, 0) / os.length;
 };
 check('Réponses : frileux → tenues plus chaudes', warmAvg(frileux) > warmAvg({}) + 0.3, `${warmAvg(frileux).toFixed(2)} vs ${warmAvg({}).toFixed(2)}`);
@@ -923,6 +924,43 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   const sl = { ...again.slots, top: null };
   const rate = (x) => R.rateOutfit({ date: '2026-12-25', season: 'hiver', weather: at(6), occasion: 'casual', prefs: {}, ...x }, sl);
   check('Haut : un pull seul est signalé dans une tenue proposée, pas dans une tenue déjà portée', rate({ proposal: true }).better.some((b) => b.startsWith('Il manque un t-shirt')) && !rate({}).better.some((b) => b.startsWith('Il manque un t-shirt')));
+}
+
+// Au col du pull : le clair dessous, le foncé dessus
+{
+  const S = await import(new URL('js/core/style.js', here));
+  const { colorByName: C } = await import(new URL('js/core/colors.js', here));
+  const { wardrobeGaps: WG } = await import(new URL('js/core/shopping.js', here));
+  const { missingPodium: MP } = await import(new URL('js/core/podium.js', here));
+  const { ideaCandidates: IC } = await import(new URL('js/core/ideas.js', here));
+  const v = (a, b) => S.layerMatch(C(a), C(b)).v;
+  check('Col : blanc et gris clair sous du marine, oui', v('Blanc', 'Marine') >= 0.3 && v('Gris clair', 'Marine') >= 0.3);
+  check('Col : anthracite sous du marine, non', v('Anthracite', 'Marine') <= -1);
+  check('Col : noir sous un pull gris ou écru, non', v('Noir', 'Gris') < -0.4 && v('Noir', 'Écru') < -0.4);
+  check('Col : ton sur ton et couleur franche (bordeaux, olive) sous du marine, sans reproche', v('Marine', 'Marine') === 0 && v('Bordeaux', 'Marine') === 0 && v('Olive', 'Marine') === 0);
+  const mk = (id, category, type, color, fit = 'Droite') => ({ id, name: `${type} ${color}`, type, category, colors: [{ ...C(color) }], fit, warmth: category === 'knit' ? 3 : category === 'top' ? 1 : 2, formality: 2, rating: 3, seasons: [], occasions: ['casual', 'work'], styles: ['Casual'], pattern: 'Uni', status: 'active' });
+  const wear = [mk('k1', 'knit', 'Sweat', 'Marine'), mk('o1', 'outer', 'Surchemise', 'Marine'), mk('b1', 'bottom', 'Jean', 'Denim', 'Ample'), mk('s1', 'shoes', 'Baskets', 'Blanc'), mk('dark', 'top', 'T-shirt', 'Anthracite')];
+  const cold = { ...manualWeather('cool'), dressTemp: 9 };
+  const ctx = { ...base, date: '2026-12-25', season: 'hiver', weather: cold, occasion: 'casual' };
+  const got = recommend({ ...ctx, items: [...wear, mk('lt', 'top', 'T-shirt', 'Gris clair')] }, { count: 1 })[0];
+  check('Col : le t-shirt clair passe devant l’anthracite sous un sweat marine', got?.slots.top?.id === 'lt', got?.slots.top?.name);
+  const sl = (t) => ({ outer: wear[1], knit: wear[0], top: t, bottom: wear[2], shoes: wear[3] });
+  const bad = R.rateOutfit({ ...ctx, prefs: {}, proposal: true }, sl(wear[4])), ok = R.rateOutfit({ ...ctx, prefs: {}, proposal: true }, sl(mk('w', 'top', 'T-shirt', 'Blanc')));
+  check('Col : la note baisse et dit pourquoi', bad.note <= ok.note - 1.5 && bad.better.some((b) => /se confondent au col/.test(b)), `${bad.note} / ${ok.note}`);
+  // achats : la couleur qui manque, doublons permis pour les t-shirts seulement
+  const three = [mk('k1', 'knit', 'Sweat', 'Marine'), mk('k2', 'knit', 'Pull', 'Anthracite'), mk('k3', 'knit', 'Pull', 'Kaki')];
+  const w1 = [...three, ...wear.slice(1), mk('w', 'top', 'T-shirt', 'Blanc')];
+  const g = WG(w1, {}).find((x) => x.kind === 'tee');
+  check('Achats : un seul t-shirt clair pour trois pulls → un gris clair, ou un deuxième blanc', g?.colors[0] === 'Gris clair' && g.colors.includes('Blanc'), JSON.stringify(g?.colors));
+  const pod = MP(w1, {}, {}).find((x) => x.kind === 'tee');
+  check('Achats : le t-shirt gris clair est au podium, avec sa raison', pod?.colors[0] === 'Gris clair' && /t-shirt clair dessous/.test(pod.why), pod && `${pod.rank} ${pod.title} ${pod.why}`);
+  const full = [...w1, mk('w2', 'top', 'T-shirt', 'Blanc'), mk('g1', 'top', 'T-shirt', 'Gris clair')];
+  check('Achats : trois t-shirts clairs suffisent', !WG(full, {}).some((x) => x.kind === 'tee'));
+  const has = (list, key, color) => IC(list, {}, {}).find((c) => c.kind === key)?.scored.find((x) => x.c === color);
+  check('Achats : un t-shirt peut être proposé en double, pas un sweat', !!has(w1, 'tee', 'Blanc') && !has(w1, 'sweat', 'Marine'));
+  const grey = has([...w1, mk('p', 'bottom', 'Pantalon', 'Gris', 'Droite')], 'wide', 'Gris'), same = has([...w1, mk('p', 'bottom', 'Pantalon large', 'Gris', 'Ample')], 'wide', 'Gris');
+  check('Achats : un pantalon de la même couleur seulement dans une autre coupe', /autre|coupe large/.test(grey?.s.twin || '') && !same, grey?.s.twin);
+  check('Achats : pas de deuxième veste marine du même genre', !has(w1, 'overshirt', 'Marine') && !has(w1, 'chore', 'Marine'));
 }
 
 // Pull ou sweat d'office par temps froid

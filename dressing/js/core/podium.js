@@ -97,7 +97,9 @@ export function missingPodium(items, prefs = {}, opts = {}) {
   const cands = ideaCandidates(items, prefs, { ...opts, gaps: [], now }).filter((c) => !c.e.fav && ESSENTIAL[c.kind]);
   const out = [];
   for (const c of cands) {
-    const best = c.scored[0];
+    // un manque précis donne aussi la couleur (le t-shirt clair qui va sous tes pulls)
+    const wanted = gaps.find((g) => g.pick && g.kind === c.kind);
+    const best = (wanted && wanted.colors.map((n) => c.scored.find((x) => x.c === n)).find(Boolean)) || c.scored[0];
     const [imp, fashion] = ESSENTIAL[c.kind];
     const urgent = wetFeet && c.kind === 'workboots';
     const essential = Math.max(imp, gapBoost[c.e.type] || 0, urgent ? 0.95 : 0);
@@ -136,6 +138,7 @@ export function missingPodium(items, prefs = {}, opts = {}) {
     const gap = gaps.find((g) => g.kind === c.kind && g.priority <= 2);
     if (gap) why.push(gap.short || gap.why);
     else if (x.urgent) why.push(shoes.length > 1 ? `Aucune de tes ${shoes.length} paires ne tient la pluie et le froid.` : 'Ta seule paire ne tient pas la pluie et le froid.');
+    else if (best.s.twin) why.push(best.s.twin);
     else if (x.same === 0 && best.s.kin > 1 && KIN[e.type]) why.push(`Tu as déjà ${best.s.kin} ${KIN[e.type]}, mais aucun${/^(ch|pai)/.test(KIN[e.type]) ? 'e' : ''} comme ça.`);
     else if (x.same === 0) why.push('Rien de tel dans ton dressing.');
     else if (x.missing >= 0.6) why.push('Tu en as une seule, dans une autre couleur.');
