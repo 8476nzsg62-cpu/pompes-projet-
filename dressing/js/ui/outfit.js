@@ -104,7 +104,9 @@ export function hydrate(rec, ctx, itemsById) {
     ({ slots, accessories, extras } = slotsFromIds(rec.ids, itemsById));
   }
   if (!CORE_SLOTS.some((k) => slots[k]) && !accessories.length) return null;
-  const o = describeOutfit(ctx, slots, accessories);
+  // une tenue déjà portée reste telle qu'enregistrée
+  const o = describeOutfit(rec.noBelt || rec.status === 'worn' ? { ...ctx, noBelt: true } : ctx, slots, accessories);
+  if (!rec.noBelt) delete o.noBelt;
   o.extras = extras;
   if (extras.length) {
     o.items = [...o.items, ...extras];
@@ -126,6 +128,7 @@ export function toRecord(o) {
     title: o.title || '',
     why: o.why || '',
     tip: o.tip || '',
+    ...(o.noBelt ? { noBelt: true } : {}),
   };
 }
 

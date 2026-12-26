@@ -2,7 +2,7 @@
 import { html, useState, useEffect, useMemo, useRef, useStore, openSheet, closeSheet, Sheet, Chips, ItemArt, Thumb, Empty, Spinner, isPhoto } from './kit.js';
 import { Icon, WeatherIcon } from './icons.js';
 import { OutfitBoard, hydrate, toRecord, localTitle } from './outfit.js';
-import { recommend, alternativesFor, describeOutfit, lastWornMap, repeatBlocks, blockLabel, needsKnit, weatherPlan } from '../core/engine.js';
+import { recommend, alternativesFor, describeOutfit, isBelt, lastWornMap, repeatBlocks, blockLabel, needsKnit, weatherPlan } from '../core/engine.js';
 import { heroOf, openDay } from './history.js';
 import { OCCASIONS, OCC, CAT, detectOccasions, dominantOccasion } from '../core/taxonomy.js';
 import { weatherAdvice, manualWeather, searchCity, geolocate, compactWeather, weatherFromRecord } from '../core/weather.js';
@@ -232,7 +232,7 @@ export function Today() {
           slots[p.role] = picked || null;
           if (p.role === 'dress' && picked) { slots.top = null; slots.bottom = null; }
         }
-        const o = describeOutfit(ctx, slots, accessories);
+        const o = describeOutfit({ ...ctx, noBelt: main.noBelt || (isBelt(p.item) && !picked) }, slots, accessories);
         await store.updateDay({ current: { ...toRecord(o), source: 'edit', title: '', why: '' } });
         await store.learn({ type: 'swap', out: p.item.id, in: picked?.id || null, ids: o.ids });
       },

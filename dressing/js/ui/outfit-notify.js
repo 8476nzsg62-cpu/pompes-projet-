@@ -121,7 +121,7 @@ function planDay({ ctx, date, weather, history, profile, items, plans }) {
   const shown = saved?.shown || [];
   if (saved?.ids?.length && (saved.chosen || saved.week)) {
     const o = hydrate(saved, dctx, Object.fromEntries(items.map((i) => [i.id, i])));
-    const whole = o && o.ids.length === saved.ids.length && o.items.every((i) => (i.status || 'active') === 'active');
+    const whole = o && saved.ids.every((x) => o.ids.includes(x)) && o.items.every((i) => (i.status || 'active') === 'active');
     if (whole && saved.chosen) return { date, outfit: o, ctx: dctx, chosen: true, week: !!saved.week, saved: true, shown };
     const blocks = repeatBlocks(hist, date, items);
     const wash = laundryBlocks(hist, date, items, profile);

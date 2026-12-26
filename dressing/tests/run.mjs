@@ -111,7 +111,29 @@ const fAvg = (prefs) => {
 };
 check('Réponses : bureau décontracté → tenues de bureau moins habillées', fAvg({ answers: { workDress: 'casual' } }) < fAvg({ answers: { workDress: 'formal' } }) - 0.3, `${fAvg({ answers: { workDress: 'casual' } }).toFixed(2)} vs ${fAvg({ answers: { workDress: 'formal' } }).toFixed(2)}`);
 const fewAcc = [0, 1, 2].flatMap((variant) => recommend({ ...base, weather: manualWeather('cold'), occasion: 'casual', variant, prefs: { answers: { accessories: 'rarely' } } }, { count: 3 }));
-check('Réponses : accessoires « rarement » → un seul au plus', fewAcc.every((o) => o.accessories.length <= 1));
+check('Réponses : accessoires « rarement » → un seul au plus (hors ceinture)', fewAcc.every((o) => o.accessories.filter((a) => a.type !== 'Ceinture').length <= 1));
+
+// Ceinture : toujours là avec un pantalon, en plus des autres accessoires
+{
+  const { describeOutfit, isBelt, beltFor } = await import(new URL('js/core/engine.js', here));
+  const acc = (id, type, color) => ({ id, name: type, type, category: 'accessory', colors: [{ name: color }], warmth: 0, formality: 2, rating: 5, seasons: [], occasions: ['casual', 'work', 'school', 'date'], styles: [], status: 'active' });
+  const black = acc('cn', 'Ceinture', 'Noir'), brown = acc('cm', 'Ceinture', 'Marron');
+  const own = [...items.filter((i) => i.category !== 'accessory'), acc('mo', 'Montre', 'Noir'), acc('br', 'Bracelet', 'Argenté')];
+  const run = (list, over = {}) => ['casual', 'work', 'school', 'sport', 'date', 'evening', 'home'].flatMap((occasion) => ['hot', 'cool', 'cold'].flatMap((w) => recommend({ ...base, items: list, weather: manualWeather(w), occasion, prefs: { answers: { accessories: 'often' } }, ...over }, { count: 3 })));
+  const loops = (o) => o.slots.bottom && !['Jogging', 'Legging'].includes(o.slots.bottom.type);
+  const all = run([...own, black]);
+  check('Ceinture : dans toutes les tenues avec pantalon', all.length > 30 && all.filter(loops).every((o) => o.accessories.filter(isBelt).length === 1 && o.ids.includes('cn')), `${all.filter((o) => loops(o) && !o.accessories.some(isBelt)).length} sans, sur ${all.length}`);
+  check('Ceinture : jamais avec un jogging', all.filter((o) => !loops(o)).every((o) => !o.accessories.some(isBelt)));
+  check('Ceinture : s’ajoute à la montre et au bracelet', all.some((o) => o.accessories.length === 3) && all.every((o) => o.accessories.length <= 3));
+  check('Ceinture : même « rarement » d’accessoires', run([...own, black], { prefs: { answers: { accessories: 'rarely' } } }).filter(loops).every((o) => o.accessories.some(isBelt)));
+  check('Ceinture : ne change pas les pièces choisies', run(own).map((o) => o.key).join() === all.map((o) => o.key).join());
+  const jean = items.find((i) => i.id === 'demo-jean-raw'), tee = items.find((i) => i.id === 'demo-tee-white');
+  const shoes = (name) => ({ id: 'sh', name: 'Chaussures', type: 'Derbies', category: 'shoes', colors: [{ name }], warmth: 2, formality: 4 });
+  check('Ceinture : accordée aux chaussures', beltFor({ bottom: jean, shoes: shoes('Noir') }, [brown, black]).id === 'cn' && beltFor({ bottom: jean, shoes: shoes('Marron') }, [black, brown]).id === 'cm');
+  const dctx = { ...base, items: [...own, black, jean, tee], weather: manualWeather('cool'), occasion: 'casual', prefs: {} };
+  const slots = { top: tee, bottom: jean, knit: null, outer: null, dress: null, shoes: null };
+  check('Ceinture : ajoutée à une tenue composée, sauf si on l’enlève', describeOutfit(dctx, slots, []).accessories[0]?.id === 'cn' && !describeOutfit({ ...dctx, noBelt: true }, slots, []).accessories.length);
+}
 
 // Chaleur de chaque pièce cohérente avec le temps
 const linen = { id: 'lin', name: 'Pantalon en lin', type: 'Pantalon', category: 'bottom', colors: [{ name: 'Beige' }], material: 'Lin', warmth: 2, formality: 3, rating: 5, seasons: [], occasions: ['casual', 'work'], styles: [], status: 'active' };

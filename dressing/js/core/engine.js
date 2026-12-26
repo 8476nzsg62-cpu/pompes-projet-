@@ -863,15 +863,45 @@ function topK(list, scores, k) {
   return [...list].sort((a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0)).slice(0, k);
 }
 
+// Bas sans passants : la ceinture n'a rien à y faire
+const NO_LOOPS = ['joggers', 'leggings', 'skirt', 'longskirt'];
+export const isBelt = (it) => it?.category === 'accessory' && typeInfo(it.type, 'accessory').shape === 'belt';
+const BROWNS = ['Marron', 'Chocolat', 'Camel', 'Beige'];
+
+/** La ceinture qui va avec cette tenue, ou null (pas de pantalon à passants, pas de ceinture). */
+export function beltFor(c, items, { exclude = [], scores } = {}) {
+  if (!c.bottom || NO_LOOPS.includes(shapeOf(c.bottom))) return null;
+  const off = new Set(exclude);
+  const shoe = c.shoes?.colors?.[0]?.name || '';
+  // plusieurs ceintures : celle qui s'accorde aux chaussures (noir avec noir, marron avec marron)
+  const fit = (b) => {
+    const n = b.colors?.[0]?.name || '';
+    const clash = (n === 'Noir' && BROWNS.includes(shoe)) || (BROWNS.includes(n) && shoe === 'Noir');
+    const match = (n === 'Noir' && shoe === 'Noir') || (BROWNS.includes(n) && BROWNS.includes(shoe));
+    return (scores?.get(b.id) ?? 0) + (clash ? -1 : match ? 0.5 : 0);
+  };
+  const belts = (items || []).filter((i) => isBelt(i) && (i.status || 'active') === 'active' && !off.has(i.id));
+  return belts.sort((a, b) => fit(b) - fit(a))[0] || null;
+}
+
+/**
+ * La ceinture accompagne toujours un pantalon : elle s'ajoute aux autres accessoires (deux au plus).
+ * ctx.noBelt : enlevée à la main, ou tenue déjà portée (on n'y touche pas).
+ */
+function withBelt(acc, c, ctx, scores) {
+  acc = [...new Set(acc)];
+  if (ctx.noBelt || acc.some(isBelt)) return acc;
+  const belt = beltFor(c, ctx.items, { exclude: ctx.exclude, scores });
+  return belt ? [belt, ...acc.slice(0, 2)] : acc;
+}
+
 function pickAccessories(c, accessories, ctx, P, scores) {
   const chosen = [];
   const usedShapes = new Set();
   const colors = comboParts(c).map((p) => p.colors?.[0]);
   const COLD_MAX = { scarf: 10, beanie: 5, gloves: 3 };
-  const bottomShape = c.bottom ? shapeOf(c.bottom) : null;
-  const shoeColor = c.shoes?.colors?.[0]?.name || '';
-  const browns = ['Marron', 'Chocolat', 'Camel', 'Beige'];
   const ranked = accessories
+    .filter((a) => !isBelt(a)) // la ceinture a sa propre règle : withBelt
     .map((a) => {
       const info = typeInfo(a.type, 'accessory');
       let s = scores.get(a.id) ?? 0;
@@ -884,11 +914,6 @@ function pickAccessories(c, accessories, ctx, P, scores) {
         if (P.known && P.sunny && (P.uv >= 4 || P.t >= 20)) { s += 0.6; functional = true; } else s -= 1.2;
       }
       if (a.type === 'Cravate' || a.type === 'Nœud papillon') s += occOf(ctx).target >= 4 ? 0.4 : -1.5;
-      if (info.shape === 'belt') {
-        if (!bottomShape || ['joggers', 'leggings', 'skirt', 'longskirt'].includes(bottomShape)) s -= 2;
-        const bc = a.colors?.[0]?.name || '';
-        if ((bc === 'Noir' && browns.includes(shoeColor)) || (browns.includes(bc) && shoeColor === 'Noir')) s -= 1;
-      }
       const h = harmony([...colors, a.colors?.[0]]);
       s += h.score * 0.3;
       return { a, s: s + (functional ? 0.3 : 0), shape: info.shape };
@@ -990,7 +1015,7 @@ function explain(o, ctx, P, lastWorn) {
 function buildOutfit(c, ev, ctx, P, scores, accessories, lastWorn) {
   const slots = {};
   for (const k of CORE_SLOTS) slots[k] = c[k] || null;
-  const acc = ctx.lockAccessories ?? pickAccessories(c, accessories, ctx, P, scores);
+  const acc = withBelt(ctx.lockAccessories ?? pickAccessories(c, accessories, ctx, P, scores), c, ctx, scores);
   const items = [...comboParts(c), ...acc];
   const o = {
     slots,
@@ -1007,6 +1032,7 @@ function buildOutfit(c, ev, ctx, P, scores, accessories, lastWorn) {
     key: ev.key,
   };
   Object.assign(o, explain(o, ctx, P, lastWorn));
+  if (ctx.noBelt) o.noBelt = true;
   o.wear = wearTips(o, P, 4, ctx.prefs);
   return o;
 }
@@ -1204,7 +1230,7 @@ export function describeOutfit(ctx, slots, accessories) {
 /** Tenues construites autour d'une pièce. */
 export function outfitsWithItem(ctx, item, count = 3) {
   const slot = item.category === 'accessory' ? null : item.category;
-  if (!slot) return recommend({ ...ctx, seedExtra: item.id }, { count }).map((o) => ({ ...o, accessories: [item, ...o.accessories.filter((a) => a.id !== item.id)].slice(0, 3) }));
+  if (!slot) return recommend({ ...ctx, seedExtra: item.id }, { count }).map((o) => ({ ...o, accessories: [item, ...o.accessories.filter((a) => a.id !== item.id && !(isBelt(a) && isBelt(item)))].slice(0, 3) }));
   return recommend({ ...ctx, lock: { [slot]: item.id }, seedExtra: item.id }, { count });
 }
 

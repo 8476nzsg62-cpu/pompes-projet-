@@ -99,7 +99,7 @@ export function TomorrowSheet({ id, closing, date }) {
     outfit,
     ctx: plan.ctx,
     onPick: async (picked) => {
-      const { describeOutfit } = await import('../core/engine.js');
+      const { describeOutfit, isBelt } = await import('../core/engine.js');
       const slots = { ...outfit.slots };
       let accessories = [...(outfit.accessories || [])];
       if (p.role === 'accessory') {
@@ -109,7 +109,7 @@ export function TomorrowSheet({ id, closing, date }) {
         slots[p.role] = picked || null;
         if (p.role === 'dress' && picked) { slots.top = null; slots.bottom = null; }
       }
-      const o = describeOutfit(plan.ctx, slots, accessories);
+      const o = describeOutfit({ ...plan.ctx, noBelt: outfit.noBelt || (isBelt(p.item) && !picked) }, slots, accessories);
       await store.setPlan(plan.date, { ...toRecord(o), title: '', occasion: plan.ctx.occasion, planned: true, chosen: true, week: !!plan.week, shown: plan.shown || [] });
     },
   });
