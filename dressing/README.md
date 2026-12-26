@@ -11,7 +11,7 @@ tes goûts. Elle apprend de chacun de tes choix.
   tombe sur le pantalon, les chaussures sont au bout des jambes, la veste et le t-shirt du
   dessous dépassent sur les côtés, les accessoires sont posés à côté. Toutes les pièces
   partagent la même taille réelle (un manteau est plus long qu'un t-shirt, des baskets plus
-  petites qu'un pull), sur un ciel qui change avec la météo.
+  petites qu'un pull), sur un fond de studio clair ou anthracite.
 - Météo réelle de ta ville (Open-Meteo, gratuit) : température ressentie, pluie, vent, UV.
 - L'occasion du jour en bulles (bureau, cours, rendez-vous, soirée, sport…), devinée automatiquement
   (jour de semaine, ton agenda, ou ce que tu dis dans « Ma journée », à l'écrit ou à la voix).
