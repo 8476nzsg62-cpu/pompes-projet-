@@ -2,7 +2,7 @@
 import { html, useState, useMemo, useStore, openSheet, closeSheet, Sheet, Chips, Segmented, Swatches, Field, ScoreRing, Thumb, ItemArt, Spinner, Empty, askConfirm, useImage, Stars } from './kit.js';
 import { Icon } from './icons.js';
 import { wardrobeGaps, evaluatePurchase, HIDE_REASONS, HIDE_REASON, hideEntry, activeHidden } from '../core/shopping.js';
-import { shopLinks } from '../core/brands.js';
+import { shopLinks, usedPriceVerdict } from '../core/brands.js';
 import { sizesFor } from '../core/morpho.js';
 import { CATEGORIES, CAT, typesOf, TYPES } from '../core/taxonomy.js';
 import { colorByName } from '../core/colors.js';
@@ -448,6 +448,7 @@ export function WishSheet({ id, closing, wishId }) {
   const itemsById = useMemo(() => Object.fromEntries(st.items.map((i) => [i.id, i])), [st.items]);
   const photoUrl = useImage(w?.photo);
   if (!w) return null;
+  const deal = siteOf(w.url) === 'Vinted' ? usedPriceVerdict(w, st.profile) : null;
   const local = w.local ? { ...w.local, pairsWith: (w.local.pairs || []).map((id) => itemsById[id]).filter(Boolean) } : null;
   const bought = async () => {
     closeSheet(id);
@@ -464,6 +465,7 @@ export function WishSheet({ id, closing, wishId }) {
     <div class="relief"><div class=${'relief-card' + (photoUrl && !w.isCutout ? ' photo' : '')}><${ItemArt} item=${wishItem(w)} full /></div></div>
     <h2 class="item-title">${w.name}</h2>
     <p class="muted" style="margin:4px 0 0">${[w.type, w.colors?.map((c) => c.name).join(', '), w.price ? `${String(w.price).replace(".", ",")} €` : w.priceRange].filter(Boolean).join(' · ')}</p>
+    ${deal ? html`<p style="margin:10px 0 0"><span class=${'tag ' + deal.tone} style="height:auto;min-height:26px;padding:4px 10px">${deal.text}</span></p>` : null}
     ${w.note ? html`<p style="line-height:1.45">${w.note}</p>` : null}
     <${WishLink} wish=${w} />
     ${local
