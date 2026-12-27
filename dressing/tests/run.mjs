@@ -1252,5 +1252,30 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Veste non notée : pas de conseil « en ajoutant une veste »', sw?.slot !== 'outer', sw ? sw.to.name : 'aucun');
 }
 
+// Fiches à compléter
+{
+  const fs = await import('node:fs');
+  const K = await import(new URL('js/core/complete.js', here));
+  const ids = (it) => K.missingInfos(it).map((x) => x.id).join();
+  const full = { id: 'a', category: 'top', type: 'T-shirt', size: 'M', price: 10, brand: 'Kiabi', material: 'Coton', fit: 'Droite', colors: [{ name: 'Blanc', hex: '#fff' }], shot: 'x', measures: { length: 70, chestW: 52, shoulders: 45, sleeve: 20 } };
+  check('Fiche complète : rien ne manque', ids(full) === '' && K.missingLabel(full) === '');
+  check('Sans mesures : la fiche est à compléter', ids({ ...full, measures: undefined }) === 'measures' && K.missingLabel({ ...full, measures: {} }) === 'Mesures');
+  const half = { ...full, measures: { length: 70, sleeve: 20 } };
+  check('Mesures commencées : on voit où tu en es', ids(half) === 'measures' && K.missingLabel(half) === 'Mesures 2/4');
+  const shoe = { id: 'b', category: 'shoes', type: 'Baskets', brand: 'Nike', material: 'Cuir', colors: full.colors, shot: 'x' };
+  check('Chaussures : pas de mesures ni de coupe, mais la pointure et le prix', ids(shoe) === 'size,price' && K.missingLabel(shoe) === 'Pointure, prix');
+  check('Accessoire : ni taille, ni matière, ni mesures', ids({ id: 'c', category: 'accessory', type: 'Ceinture', colors: full.colors, photo: 'x' }) === 'price,brand');
+  check('Un cadeau à 0 € compte comme un prix rempli, une marque vide non', ids({ ...full, price: 0, brand: '  ' }) === 'brand');
+  check('Une info passée ne revient plus, les autres restent', ids({ ...shoe, skipInfo: ['price'] }) === 'size' && ids({ ...shoe, skipInfo: ['price', 'size'] }) === '');
+  check('Vignette : deux manques écrits, les autres comptés', K.missingLabel({ id: 'd', category: 'knit' }) === 'Mesures, taille +6', K.missingLabel({ id: 'd', category: 'knit' }));
+  check('Vignette : l’info filtrée passe en premier', K.missingLabel({ ...full, measures: {}, size: '', price: null }, 'price') === 'Prix, mesures +1');
+  const all = K.completeness([full, half, shoe, { ...shoe, id: 'e', status: 'archived' }, { ...half, id: 'f', status: 'laundry' }]);
+  check('Dressing : les bonnes pièces et les bons compteurs (sans les archivées, avec le lavage)', all.items.map((i) => i.id).join() === 'a,b,f' && all.total === 4 && all.counts.measures === 2 && all.counts.price === 1, JSON.stringify([all.items.map((i) => i.id), all.total, all.counts]));
+  const ui = fs.readFileSync(new URL('js/ui/wardrobe.js', here), 'utf8');
+  check('Chaque info mène à son champ', K.INFOS.filter((x) => !['measures', 'photo'].includes(x.id)).every((x) => new RegExp(`(data-at|at)="${x.id}"`).test(ui)));
+  const icons = fs.readFileSync(new URL('js/ui/icons.js', here), 'utf8');
+  check('Chaque info a son icône', K.INFOS.every((x) => new RegExp(`^  ${x.icon}:`, 'm').test(icons)));
+}
+
 console.log(failed ? `\n${failed} échec(s)` : '\nTout est bon.');
 process.exit(failed ? 1 : 0);

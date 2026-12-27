@@ -135,6 +135,10 @@ tes goûts. Elle apprend de chacun de tes choix.
   widgets). Voir *Les photos studio*.
 - **Modèle 3D** épuré de chaque pièce, créé automatiquement sur ton téléphone, tant qu'elle n'a pas
   de photo studio (bouton *Studio / 3D / Ma photo* sur chaque fiche), et effet « relief ».
+- **À compléter** : une catégorie à part, juste après *Tout*, réunit les fiches où il manque une
+  info (mesures, taille, prix, marque, matière, coupe, couleur, photo). Les bulles du dessous
+  gardent un seul manque, par exemple *Mesures*. Touche une pièce, puis l'info à ajouter : tu
+  arrives directement au bon endroit. Une info que tu n'as pas se *passe*, et ne revient plus.
 
 **Shopping**
 - **Ce que tu as déjà ne revient plus** : un pull écru, quel que soit son nom, écarte tous les pulls

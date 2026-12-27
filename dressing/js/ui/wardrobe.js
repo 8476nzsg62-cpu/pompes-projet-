@@ -13,6 +13,7 @@ import { isoBlobs, isoSpecFor, isoOutdated, ISO_VERSION } from '../core/iso.js';
 import { refMeshUpdate } from '../core/refs.js';
 import { hemLong, lowShoe } from '../core/hem.js';
 import { visualsOf } from '../core/shots.js';
+import { INFOS, completeness, missingInfos, missingLabel, infoLabel } from '../core/complete.js';
 import { OnYouCard } from './morpho.js';
 
 /** Ce que changent les étoiles d'une pièce sur la fréquence à laquelle elle t'est proposée. */
@@ -39,16 +40,23 @@ export function Wardrobe() {
   const [q, setQ] = useState('');
   const [sort, setSort] = useState('recent');
   const [status, setStatus] = useState('active');
+  const [lack, setLack] = useState('all');
   const wear = useMemo(() => wearCountMap(st.outfits), [st.outfits]);
   const last = useMemo(() => lastWornMap(st.outfits), [st.outfits]);
   const inStatus = st.items.filter((i) => (i.status || 'active') === status);
   const counts = Object.fromEntries(CATEGORIES.map((c) => [c.id, inStatus.filter((i) => i.category === c.id).length]));
   const nq = normalize(q);
-  let list = inStatus.filter((i) => (cat === 'all' || i.category === cat) && (!nq || normalize([i.name, i.type, i.brand, i.material, colorsLabel(i.colors), (i.styles || []).join(' ')].join(' ')).includes(nq)));
-  if (sort === 'worn') list = [...list].sort((a, b) => (wear[b.id] || 0) - (wear[a.id] || 0));
-  if (sort === 'forgotten') list = [...list].sort((a, b) => (last[a.id] || '0').localeCompare(last[b.id] || '0'));
-  if (sort === 'color') list = [...list].sort((a, b) => hueKey(a) - hueKey(b));
-  if (sort === 'stars') list = [...list].sort((a, b) => (b.rating || 3) - (a.rating || 3) || (wear[b.id] || 0) - (wear[a.id] || 0));
+  // « À compléter » : les fiches où il manque une info, toutes catégories (y compris au lavage)
+  const todo = useMemo(() => completeness(st.items), [st.items]);
+  const todoOn = cat === 'todo';
+  const need = todo.counts[lack] ? lack : 'all';
+  const base = todoOn ? todo.items.filter((i) => need === 'all' || missingInfos(i).some((x) => x.id === need)) : inStatus;
+  let list = base.filter((i) => (todoOn || cat === 'all' || i.category === cat) && (!nq || normalize([i.name, i.type, i.brand, i.material, colorsLabel(i.colors), (i.styles || []).join(' ')].join(' ')).includes(nq)));
+  if (todoOn) list = CATEGORIES.flatMap((c) => list.filter((i) => i.category === c.id)); // par type : plus simple pour mesurer à la suite
+  else if (sort === 'worn') list = [...list].sort((a, b) => (wear[b.id] || 0) - (wear[a.id] || 0));
+  else if (sort === 'forgotten') list = [...list].sort((a, b) => (last[a.id] || '0').localeCompare(last[b.id] || '0'));
+  else if (sort === 'color') list = [...list].sort((a, b) => hueKey(a) - hueKey(b));
+  else if (sort === 'stars') list = [...list].sort((a, b) => (b.rating || 3) - (a.rating || 3) || (wear[b.id] || 0) - (wear[a.id] || 0));
   const laundry = st.items.filter((i) => i.status === 'laundry').length;
   const archived = st.items.filter((i) => i.status === 'archived').length;
   const hasDemo = st.items.some((i) => i.demo);
@@ -65,22 +73,25 @@ export function Wardrobe() {
     <div class="toolbar">
       <div class="input-wrap"><${Icon} name="search" /><input class="input search" type="search" placeholder="Rechercher (couleur, marque…)" value=${q} onInput=${(e) => setQ(e.currentTarget.value)} /></div>
     </div>
-    <${Chips} scroll options=${[{ value: 'all', label: 'Tout', count: inStatus.length }, ...CATEGORIES.filter((c) => counts[c.id] || cat === c.id).map((c) => ({ value: c.id, label: c.label, count: counts[c.id] }))]} value=${cat} onChange=${setCat} />
+    <${Chips} scroll options=${[{ value: 'all', label: 'Tout', count: inStatus.length }, ...(todo.items.length || todoOn ? [{ value: 'todo', label: 'À compléter', count: todo.items.length }] : []), ...CATEGORIES.filter((c) => counts[c.id] || cat === c.id).map((c) => ({ value: c.id, label: c.label, count: counts[c.id] }))]} value=${cat} onChange=${(v) => { setCat(v); if (v === 'todo') { setStatus('active'); setLack('all'); } }} />
     <div style="margin-top:8px">
-      <${Chips}
+      ${todoOn ? html`<${Chips} key="todo" scroll small options=${[{ value: 'all', label: 'Tout ce qui manque' }, ...INFOS.filter((x) => todo.counts[x.id]).map((x) => ({ value: x.id, label: x.label, count: todo.counts[x.id] }))]} value=${need} onChange=${setLack} />` : html`<${Chips} key="sort"
         scroll
         small
         options=${[...SORTS, ...(laundry || status === 'laundry' ? [{ value: 'st:laundry', label: `Au lavage (${laundry})`, icon: 'washer' }] : []), ...(archived || status === 'archived' ? [{ value: 'st:archived', label: `Archivées (${archived})` }] : [])]}
         value=${status !== 'active' ? 'st:' + status : sort}
         onChange=${(v) => (v.startsWith('st:') ? setStatus(status === v.slice(3) ? 'active' : v.slice(3)) : (setStatus('active'), setSort(v)))}
-      />
+      />`}
     </div>
+    ${todoOn && todo.items.length ? html`<p class="footnote todo-line">${todo.total - todo.items.length} fiche${todo.total - todo.items.length > 1 ? 's' : ''} complète${todo.total - todo.items.length > 1 ? 's' : ''} sur ${todo.total}. Touche une pièce pour ajouter ce qui manque.</p>` : null}
     ${hasDemo
       ? html`<div class="demo-banner" style="margin-top:14px"><${Icon} name="info" /><span class="grow">Ce sont des pièces d'exemple pour essayer l'app.</span>
           <button class="btn small" onClick=${async () => { if (await askConfirm({ title: "Retirer le dressing d'exemple ?", confirm: 'Retirer', destructive: true })) store.removeDemo(); }}>Retirer</button></div>`
       : null}
     ${list.length
-      ? html`<div class="grid" style="margin-top:14px">${list.map((it, i) => html`<${ItemCard} key=${it.id} item=${it} index=${i} count=${wear[it.id] || 0} />`)}</div>`
+      ? html`<div class="grid" style="margin-top:14px">${list.map((it, i) => html`<${ItemCard} key=${it.id} item=${it} index=${i} count=${wear[it.id] || 0} todo=${todoOn && need} />`)}</div>`
+      : todoOn && !todo.items.length
+        ? html`<${Empty} title="Tout est complet" text="Il ne manque plus rien sur tes fiches." />`
       : st.items.length
         ? html`<${Empty} title="Rien ici" text=${q ? 'Aucune pièce ne correspond à ta recherche.' : 'Aucune pièce dans cette catégorie.'} />`
         : html`<div class="card" style="margin-top:14px"><${Empty} item=${{ type: 'Chemise', category: 'top', colors: [{ name: 'Bleu clair', hex: '#a9c5e6' }] }} title="Ajoute ta première pièce" text="Prends-la en photo : je la détoure, je la retouche et je l'analyse.">
@@ -97,8 +108,8 @@ function hueKey(i) {
   return info.neutral ? 400 + (1 - info.l) * 100 : info.h;
 }
 
-function ItemCard({ item, index, count }) {
-  return html`<button class="item-card" style=${`animation-delay:${Math.min(index, 14) * 25}ms`} onClick=${() => openSheet('item', { itemId: item.id })}>
+function ItemCard({ item, index, count, todo }) {
+  return html`<button class="item-card" style=${`animation-delay:${Math.min(index, 14) * 25}ms`} onClick=${() => openSheet('item', { itemId: item.id, todo: !!todo })}>
     <div class=${'item-tile' + (isPhoto(item) ? ' photo' : '') + (visual(item) === 'shot' ? ' shot' : '')}>
       <${ItemArt} item=${item} fill />
       ${item.status === 'laundry' ? html`<span class="badge tag warn"><${Icon} name="washer" />Lavage</span>` : null}
@@ -106,7 +117,7 @@ function ItemCard({ item, index, count }) {
     </div>
     <div class="item-meta">
       <div class="name">${item.name || item.type || 'Sans nom'}</div>
-      <div class="sub"><i class="dot" style=${`background:${item.colors?.[0]?.hex || '#ccc'}`}></i>${item.type || CAT[item.category]?.one}${count ? ` · ${count}×` : ''}</div>
+      ${todo ? html`<div class="sub lack">${missingLabel(item, todo)}</div>` : html`<div class="sub"><i class="dot" style=${`background:${item.colors?.[0]?.hex || '#ccc'}`}></i>${item.type || CAT[item.category]?.one}${count ? ` · ${count}×` : ''}</div>`}
     </div>
   </button>`;
 }
@@ -263,7 +274,26 @@ function RotateButton({ item }) {
 
 /* ---------------- Fiche pièce ---------------- */
 
-export function ItemSheet({ id, closing, itemId }) {
+/** En haut d'une fiche ouverte depuis « À compléter » : ce qui manque, à remplir ou à passer. */
+function TodoCard({ item, onPhoto, photoBusy }) {
+  const miss = missingInfos(item);
+  const skipped = INFOS.filter((x) => (item.skipInfo || []).includes(x.id) && x.on(item) && !x.ok(item));
+  const skip = (ids) => store.patchItem(item.id, { skipInfo: ids });
+  if (!miss.length && !skipped.length) return html`<div class="card todo-done"><${Icon} name="checkCircle" />Fiche complète</div>`;
+  return html`<div class="group todo-card">
+    ${miss.length ? null : html`<div class="cell"><span class="ic"><${Icon} name="check" /></span><span class="label">Plus rien à compléter</span></div>`}
+    ${miss.map((x) => html`<div class="cell" key=${x.id}>
+      ${x.id === 'photo' ? html`<label class="todo-go"><span class="ic"><${Icon} name="photo" /></span><span class="label">${photoBusy ? 'Préparation…' : 'Photo'}</span>
+        <input type="file" accept="image/*" onChange=${(e) => { onPhoto(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label>` : html`<button class="todo-go" onClick=${() => (x.id === 'measures' ? openSheet('measures', { itemId: item.id }) : openSheet('edit', { itemId: item.id, focus: x.id }))}>
+        <span class="ic"><${Icon} name=${x.icon} /></span><span class="label">${infoLabel(x, item)}</span>
+      </button>`}
+      <button class="btn ghost small todo-skip" aria-label=${`Passer : ${infoLabel(x, item)}`} onClick=${() => skip([...(item.skipInfo || []), x.id])}>Passer</button>
+    </div>`)}
+    ${skipped.length ? html`<p class="footnote todo-skipped">Passé : ${skipped.map((x) => infoLabel(x, item).toLowerCase()).join(', ')}. <button class="link-btn" onClick=${() => skip([])}>Remettre</button></p>` : null}
+  </div>`;
+}
+
+export function ItemSheet({ id, closing, itemId, todo }) {
   const st = useStore();
   const { ctx } = useTodayContext();
   const it = st.items.find((i) => i.id === itemId);
@@ -348,6 +378,7 @@ export function ItemSheet({ id, closing, itemId }) {
     <${Relief} item=${it} mode=${mode} onMode=${setMode} />
     <h2 class="item-title">${it.name || it.type}</h2>
     <p class="muted" style="margin:4px 0 0">${[it.brand, it.type, colorsLabel(it.colors)].filter(Boolean).join(' · ')}</p>
+    ${todo ? html`<${TodoCard} item=${it} onPhoto=${addPhoto} photoBusy=${photoBusy} />` : null}
     <div class="rate-card">
       <div class="rate-head"><span class="rate-label">Ta note</span><span class="rate-word">${STAR_WORD[stars]}</span></div>
       <${Stars} value=${stars} onChange=${rate} />
@@ -460,9 +491,9 @@ export function ItemForm({ value: it, onChange }) {
       <p class="footnote" style="margin:8px 2px 0">${STAR_FREQ[it.rating || 3] || STAR_FREQ[3]}</p><//>
     <${Field} label="Catégorie"><${Chips} options=${CATEGORIES.map((c) => ({ value: c.id, label: c.one }))} value=${it.category} onChange=${(v) => set({ category: v, type: typesOf(v).includes(it.type) ? it.type : '' })} /><//>
     <${Field} label="Type"><${Chips} options=${[...types, ...(it.type && !types.includes(it.type) ? [it.type] : [])]} value=${it.type} onChange=${setType} /><//>
-    <${Field} label="Couleurs (jusqu'à 3, la principale d'abord)"><${Swatches} value=${it.colors} onChange=${(v) => set({ colors: v })} /><//>
+    <${Field} at="colors" label="Couleurs (jusqu'à 3, la principale d'abord)"><${Swatches} value=${it.colors} onChange=${(v) => set({ colors: v })} /><//>
     <${Field} label="Motif"><${Chips} options=${PATTERNS} value=${it.pattern} onChange=${(v) => set({ pattern: v })} /><//>
-    <${Field} label="Matière"><${Chips} scroll options=${MATERIALS} value=${it.material} onChange=${(v) => set({ material: v })} /><//>
+    <${Field} at="material" label="Matière"><${Chips} scroll options=${MATERIALS} value=${it.material} onChange=${(v) => set({ material: v })} /><//>
     <${Field} label="Chaleur"><${Scale} icon="flame" value=${Math.round(it.warmth || 0)} onChange=${(v) => set({ warmth: v })} labels=${['Très léger', 'Très chaud']} /><//>
     <${Field} label="Élégance"><${Scale} icon="sparkles" value=${it.formality} onChange=${(v) => set({ formality: v })} labels=${['Détente', 'Cérémonie']} /><//>
     <${Field} label="Saisons"><${Chips} multi options=${SEASONS.map((s) => ({ value: s, label: capitalize(s) }))} value=${it.seasons} onChange=${(v) => set({ seasons: v })} /><//>
@@ -471,15 +502,15 @@ export function ItemForm({ value: it, onChange }) {
         ? html`Choisies par toi. <button class="link-btn" onClick=${() => set({ occasionsAuto: true, occasions: suggestOccasions(it) })}>Revenir à l'automatique</button>`
         : 'Proposées automatiquement selon le type et l’élégance. Touche une bulle pour ajuster.'}</p><//>
     <${Field} label="Styles"><${Chips} multi options=${STYLES} value=${it.styles} onChange=${(v) => set({ styles: v.slice(-3) })} /><//>
-    <${Field} label="Coupe"><${Chips} options=${FITS} value=${it.fit} onChange=${(v) => set({ fit: v })} /><//>
+    <${Field} at="fit" label="Coupe"><${Chips} options=${FITS} value=${it.fit} onChange=${(v) => set({ fit: v })} /><//>
     <div class="group">
       <div class="cell no-icon"><span class="label">Résiste à la pluie</span><${Switch} checked=${it.rainOk} onChange=${(v) => set({ rainOk: v })} label="Résiste à la pluie" /></div>
       ${isMidOuter(it) ? html`<div class="cell no-icon"><span class="label">Se met sous un manteau</span><${Switch} checked=${canLayerUnder(it)} onChange=${(v) => set({ underOk: v })} label="Se met sous un manteau" /></div>` : null}
       ${it.category === 'shoes' ? html`<div class="cell no-icon"><span class="label">Semelle basse</span><${Switch} checked=${lowShoe(it)} onChange=${(v) => set({ lowProfile: v })} label="Semelle basse" /></div>` : null}
       ${it.category === 'bottom' && !/short|bermuda/i.test(it.type || '') ? html`<div class="cell no-icon"><span class="label">Un peu long</span><${Switch} checked=${hemLong(it, profile)} onChange=${(v) => set({ hemLong: v })} label="Un peu long" /></div>` : null}
-      <label class="cell no-icon"><span class="label">Marque</span><input type="text" value=${it.brand} placeholder="—" onInput=${(e) => set({ brand: e.currentTarget.value })} /></label>
-      <label class="cell no-icon"><span class="label">Taille</span><input type="text" value=${it.size} placeholder="—" onInput=${(e) => set({ size: e.currentTarget.value })} /></label>
-      <label class="cell no-icon"><span class="label">Prix payé (€)</span><input type="number" inputmode="decimal" value=${it.price ?? ''} placeholder="—" onInput=${(e) => set({ price: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })} /></label>
+      <label class="cell no-icon" data-at="brand"><span class="label">Marque</span><input type="text" value=${it.brand} placeholder="—" onInput=${(e) => set({ brand: e.currentTarget.value })} /></label>
+      <label class="cell no-icon" data-at="size"><span class="label">${it.category === 'shoes' ? 'Pointure' : 'Taille'}</span><input type="text" value=${it.size} placeholder="—" onInput=${(e) => set({ size: e.currentTarget.value })} /></label>
+      <label class="cell no-icon" data-at="price"><span class="label">Prix payé (€)</span><input type="number" inputmode="decimal" value=${it.price ?? ''} placeholder="—" onInput=${(e) => set({ price: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })} /></label>
     </div>
     ${isMidOuter(it) ? html`<p class="footnote" style="margin:-6px 4px 0">${canLayerUnder(it)
       ? 'Assez fine pour aller sous un manteau long. Jamais sous un blouson ou une veste en jean : ça ferait deux vestes.'
@@ -494,10 +525,19 @@ export function ItemForm({ value: it, onChange }) {
   </div>`;
 }
 
-export function EditItemSheet({ id, closing, itemId }) {
+export function EditItemSheet({ id, closing, itemId, focus }) {
   const st = useStore();
   const orig = st.items.find((i) => i.id === itemId);
   const [draft, setDraft] = useState(orig ? { ...orig } : null);
+  const form = useRef(null);
+  // ouvert depuis « À compléter » : on arrive directement sur le champ qui manque
+  useEffect(() => {
+    const el = focus && form.current?.querySelector(`[data-at="${focus}"]`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center' });
+    el.classList.add('wanted');
+    el.querySelector('input')?.focus({ preventScroll: true });
+  }, []);
   if (!draft) return html`<${Sheet} id=${id} closing=${closing} title="Modifier"><p class="muted">Pièce introuvable.</p><//>`;
   const save = async () => {
     const saved = await store.saveItem({ ...draft, name: draft.name.trim() || draft.type || CAT[draft.category]?.one });
@@ -509,6 +549,6 @@ export function EditItemSheet({ id, closing, itemId }) {
   return html`<${Sheet} id=${id} closing=${closing} title="Modifier" full
     left=${html`<button class="btn ghost small" onClick=${() => closeSheet(id)}>Annuler</button>`}
     right=${html`<button class="btn ghost small" style="font-weight:700" onClick=${save}>OK</button>`}>
-    <${ItemForm} value=${draft} onChange=${setDraft} />
+    <div ref=${form}><${ItemForm} value=${draft} onChange=${setDraft} /></div>
   <//>`;
 }
