@@ -117,9 +117,10 @@ export function typeInfo(type, cat) {
   return TYPES[type] || { cat: cat || 'top', warmth: 2, formality: 2, shape: (CAT[cat] || CAT.top).shape };
 }
 
+// dressy : y être très bien habillé n'est jamais un défaut
 export const OCCASIONS = [
   { id: 'casual', label: 'Décontracté', icon: 'leaf', lo: 1, hi: 3, target: 2 },
-  { id: 'work', label: 'Bureau', icon: 'briefcase', lo: 2, hi: 4, target: 3 },
+  { id: 'work', label: 'Bureau', icon: 'briefcase', lo: 2, hi: 4, target: 3, dressy: true },
   { id: 'school', label: 'Cours', icon: 'book', lo: 1, hi: 3, target: 2.2 },
   { id: 'meeting', label: 'Réunion importante', icon: 'star', lo: 3, hi: 5, target: 4 },
   { id: 'date', label: 'Rendez-vous', icon: 'heart', lo: 2, hi: 4, target: 3.2 },

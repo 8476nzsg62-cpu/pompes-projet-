@@ -146,11 +146,11 @@ export function RatingMini({ rating }) {
   </div>`;
 }
 
-/** « Pourquoi cette note ? » : le détail (couleurs, silhouette, météo, occasion), les points forts et faibles. */
+/** « Pourquoi cette note ? » : le détail (une jauge par critère), les points forts et faibles. */
 export function RatingSheet({ id, closing, rating, swap }) {
   if (!rating) return null;
   return html`<${Sheet} id=${id} closing=${closing} title=${`Pourquoi ${fmtNote(rating.note)}/10`}>
     <${RatingCard} rating=${rating} swap=${swap} />
-    <p class="footnote" style="margin:0 4px">Chaque critère est noté sur 10. La note finale suit leur moyenne, tirée vers le bas par le plus faible, et chaque point faible retire un peu.</p>
+    <p class="footnote" style="margin:0 4px">Chaque critère est noté sur 10. Couleurs, silhouette, météo et style comptent le plus : le plus faible tire la note vers le bas. L’occasion ne peut que la faire monter.</p>
   <//>`;
 }

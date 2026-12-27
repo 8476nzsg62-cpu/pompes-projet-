@@ -5,6 +5,7 @@
 import { TYPES, typeInfo } from './taxonomy.js';
 import { PALETTE, colorByName, colorInfo, harmony, deltaE, rgbToLab, hexToRgb } from './colors.js';
 import { applyHidden, activeHidden } from './shopping.js';
+import { paletteWith, paletteWhy, isGrey, highWaist, shortUpper } from './precepts.js';
 import { wearCountMap } from './engine.js';
 import { seasonOf, paletteFit } from './colorimetry.js';
 import { morphoBonus } from './morpho.js';
@@ -21,25 +22,25 @@ export const CATALOG = [
   // Hauts
   { key: 'tee', type: 'T-shirt', title: 'Un t-shirt épais', g: 'm', colors: ['Blanc', 'Gris clair', 'Écru', 'Gris', 'Marine', 'Noir', 'Kaki', 'Olive'], styles: ['Minimaliste', 'Casual', 'Streetwear', 'Workwear'], season: 'all', why: 'Un coton lourd tombe mieux et vieillit bien : la base de beaucoup de tenues.', query: 't-shirt coton épais' },
   { key: 'longsleeve', type: 'T-shirt manches longues', title: 'Un t-shirt manches longues', g: 'm', colors: ['Écru', 'Gris', 'Marine', 'Blanc', 'Olive'], styles: ['Casual', 'Minimaliste', 'Workwear', 'Streetwear'], season: 'mid', why: 'Seul ou sous une surchemise, il fait la transition entre deux saisons.', query: 't-shirt manches longues coton épais' },
-  { key: 'knitpolo', type: 'Polo', title: 'Un polo en maille', g: 'm', colors: ['Écru', 'Marine', 'Marron', 'Vert sapin', 'Noir'], styles: ['Classique', 'Preppy', 'Chic', 'Minimaliste'], season: 'all', why: 'Plus habillé qu’un t-shirt, plus souple qu’une chemise : parfait avec un chino.', query: 'polo maille', match: /maille/i },
+  { key: 'knitpolo', type: 'Polo', title: 'Un polo en maille', g: 'm', colors: ['Écru', 'Marine', 'Marron', 'Vert sapin', 'Noir', 'Bordeaux'], styles: ['Classique', 'Preppy', 'Chic', 'Minimaliste'], season: 'all', why: 'Plus habillé qu’un t-shirt, plus souple qu’une chemise : parfait avec un chino.', query: 'polo maille', match: /maille/i },
   { key: 'oxford', type: 'Chemise', title: 'Une chemise oxford', g: 'f', colors: ['Blanc', 'Bleu clair', 'Rose poudré', 'Écru'], styles: ['Classique', 'Preppy', 'Casual'], season: 'all', why: 'Rentrée ou ouverte sur un t-shirt, elle rend une tenue soignée sans effort.', query: 'chemise oxford', match: /oxford/i },
   { key: 'flannel', type: 'Chemise', title: 'Une chemise en flanelle à carreaux', g: 'f', pattern: 'Carreaux', colors: ['Rouge', 'Vert sapin', 'Marine', 'Gris', 'Marron'], styles: ['Workwear', 'Casual', 'Vintage', 'Rock'], season: 'winter', why: 'Chaude et décontractée : boutonnée, ou ouverte comme une surchemise.', query: 'chemise flanelle carreaux', match: /flanelle|carreaux/i },
   { key: 'chambray', type: 'Chemise', title: 'Une chemise en denim', g: 'f', colors: ['Denim', 'Bleu clair'], styles: ['Workwear', 'Casual', 'Vintage'], season: 'all', why: 'Elle va avec un chino comme avec un jean noir, et vieillit très bien.', query: 'chemise denim chambray', match: /denim|chambray|jean/i },
   { key: 'linen', type: 'Chemise en lin', title: 'Une chemise en lin', g: 'f', colors: ['Blanc', 'Écru', 'Bleu clair', 'Beige', 'Sauge'], styles: ['Classique', 'Minimaliste', 'Casual', 'Bohème'], season: 'summer', why: 'La chemise des beaux jours : légère, et plus belle un peu froissée.', query: 'chemise lin' },
   { key: 'turtle', type: 'Col roulé fin', title: 'Un col roulé fin', g: 'm', colors: ['Noir', 'Écru', 'Marine', 'Gris', 'Camel'], styles: ['Minimaliste', 'Chic', 'Classique'], season: 'winter', why: 'Sous un manteau ou un blazer, il remplace la chemise avec beaucoup d’allure.', query: 'col roulé fin mérinos' },
   // Pulls et sweats
-  { key: 'merino', type: 'Pull', title: 'Un pull col rond en mérinos', g: 'm', colors: ['Marine', 'Gris', 'Écru', 'Camel', 'Bordeaux', 'Vert sapin'], styles: ['Classique', 'Minimaliste', 'Chic'], season: 'winter', why: 'Fin et chaud, il se glisse sous une veste et sur une chemise.', query: 'pull mérinos col rond', match: /m[ée]rinos/i },
-  { key: 'chunky', type: 'Pull', title: 'Un pull en grosse maille', g: 'm', colors: ['Écru', 'Gris', 'Marron', 'Olive'], styles: ['Casual', 'Workwear', 'Vintage'], season: 'winter', why: 'Il donne du relief aux tenues d’hiver, avec un jean comme avec un velours.', query: 'pull grosse maille', match: /grosse maille|torsad/i },
+  { key: 'merino', type: 'Pull', title: 'Un pull col rond en mérinos', g: 'm', colors: ['Marine', 'Gris', 'Écru', 'Camel', 'Bordeaux', 'Vert sapin', 'Rouge', 'Moutarde'], styles: ['Classique', 'Minimaliste', 'Chic'], season: 'winter', why: 'Fin et chaud, il se glisse sous une veste et sur une chemise.', query: 'pull mérinos col rond', match: /m[ée]rinos/i },
+  { key: 'chunky', type: 'Pull', title: 'Un pull en grosse maille', g: 'm', colors: ['Écru', 'Gris', 'Marron', 'Olive', 'Bordeaux', 'Vert sapin'], styles: ['Casual', 'Workwear', 'Vintage'], season: 'winter', why: 'Il donne du relief aux tenues d’hiver, avec un jean comme avec un velours.', query: 'pull grosse maille', match: /grosse maille|torsad/i },
   { key: 'halfzip', type: 'Pull', title: 'Un pull demi-zip', g: 'm', colors: ['Écru', 'Marine', 'Camel', 'Gris', 'Vert sapin'], styles: ['Classique', 'Preppy', 'Casual'], season: 'winter', why: 'Col montant zippé : chaud, net, et facile sur un t-shirt ou un polo.', query: 'pull demi zip', match: /demi[- ]?zip|camionneur/i },
-  { key: 'cardigan', type: 'Cardigan', title: 'Un cardigan', g: 'm', colors: ['Écru', 'Marron', 'Marine', 'Gris', 'Vert sapin'], styles: ['Classique', 'Vintage', 'Preppy', 'Casual'], season: 'mid', why: 'Ouvert sur un t-shirt, il remplace la veste à l’intérieur.', query: 'cardigan laine homme' },
-  { key: 'sweat', type: 'Sweat', title: 'Un sweat col rond', g: 'm', colors: ['Gris', 'Écru', 'Marine', 'Kaki', 'Marron'], styles: ['Casual', 'Streetwear', 'Sportswear', 'Minimaliste'], season: 'all', why: 'Le confort du week-end, en plus net qu’un hoodie.', query: 'sweat col rond molleton épais', match: /col rond/i },
+  { key: 'cardigan', type: 'Cardigan', title: 'Un cardigan', g: 'm', colors: ['Écru', 'Marron', 'Marine', 'Gris', 'Vert sapin', 'Bordeaux'], styles: ['Classique', 'Vintage', 'Preppy', 'Casual'], season: 'mid', why: 'Ouvert sur un t-shirt, il remplace la veste à l’intérieur.', query: 'cardigan laine homme' },
+  { key: 'sweat', type: 'Sweat', title: 'Un sweat col rond', g: 'm', colors: ['Gris', 'Écru', 'Marine', 'Kaki', 'Marron', 'Bordeaux', 'Rouge'], styles: ['Casual', 'Streetwear', 'Sportswear', 'Minimaliste'], season: 'all', why: 'Le confort du week-end, en plus net qu’un hoodie.', query: 'sweat col rond molleton épais', match: /col rond/i },
   { key: 'hoodie', type: 'Hoodie', title: 'Un hoodie', g: 'm', colors: ['Gris', 'Noir', 'Écru', 'Kaki', 'Marine'], styles: ['Streetwear', 'Casual', 'Sportswear'], season: 'all', why: 'Sous un manteau ou une veste en jean : la superposition décontractée par excellence.', query: 'hoodie molleton épais' },
   { key: 'knitvest', type: 'Gilet sans manches', title: 'Un pull sans manches', g: 'm', colors: ['Écru', 'Marine', 'Marron'], styles: ['Preppy', 'Vintage', 'Classique'], season: 'mid', why: 'Sur une chemise : une touche rétro qui structure la tenue.', query: 'pull sans manches maille' },
   { key: 'fleece', type: 'Polaire', title: 'Une polaire', g: 'f', colors: ['Écru', 'Kaki', 'Marron', 'Noir'], styles: ['Workwear', 'Casual', 'Streetwear', 'Sportswear'], season: 'winter', why: 'Chaude et légère, très tendance en version épaisse (sherpa).', query: 'polaire sherpa zippée' },
   // Bas
   { key: 'chino', type: 'Chino', title: 'Un chino droit', g: 'm', colors: ['Beige', 'Marine', 'Kaki', 'Écru', 'Gris'], styles: ['Classique', 'Casual', 'Preppy', 'Minimaliste'], season: 'all', why: 'L’alternative au jean : avec un pull, une chemise ou un sweat.', query: 'chino coupe droite' },
   { key: 'pleated', type: 'Pantalon', title: 'Un pantalon à pinces', g: 'm', colors: ['Gris', 'Marron', 'Beige', 'Noir', 'Écru'], styles: ['Chic', 'Classique', 'Minimaliste'], season: 'all', why: 'Coupe ample et tombé fluide : élégant avec des baskets comme avec des mocassins.', query: 'pantalon à pinces', match: /pinces/i, wide: true },
-  { key: 'wide', type: 'Pantalon large', title: 'Un pantalon large', g: 'm', colors: ['Écru', 'Gris', 'Noir', 'Marron', 'Olive'], styles: ['Streetwear', 'Minimaliste', 'Casual'], season: 'all', why: 'La silhouette du moment, à équilibrer avec un haut plus court ou plus ajusté.', query: 'pantalon large homme', wide: true },
+  { key: 'wide', type: 'Pantalon large', title: 'Un pantalon large', g: 'm', colors: ['Écru', 'Gris', 'Noir', 'Marron', 'Olive'], styles: ['Streetwear', 'Minimaliste', 'Casual'], season: 'all', why: 'La silhouette du moment, à équilibrer avec un haut plus court ou plus ajusté.', query: 'pantalon large taille haute homme', wide: true },
   { key: 'cord', type: 'Pantalon', title: 'Un pantalon en velours côtelé', g: 'm', colors: ['Écru', 'Marron', 'Chocolat', 'Vert sapin', 'Beige'], styles: ['Vintage', 'Workwear', 'Casual', 'Classique'], season: 'winter', why: 'Plus chaud qu’un chino et plein de texture : il change du jean tout l’hiver.', query: 'pantalon velours côtelé', match: /velours/i },
   { key: 'cargo', type: 'Cargo', title: 'Un pantalon cargo', g: 'm', colors: ['Kaki', 'Noir', 'Beige', 'Olive', 'Gris'], styles: ['Streetwear', 'Workwear'], season: 'all', why: 'Utilitaire et décontracté, avec un sweat ou un t-shirt épais.', query: 'pantalon cargo coupe droite' },
   { key: 'rawjean', type: 'Jean', title: 'Un jean brut', fixed: true, colors: ['Denim'], styles: ['Classique', 'Casual', 'Workwear', 'Minimaliste'], season: 'all', why: 'Foncé et uni, c’est le jean qui s’habille le plus facilement.', query: 'jean brut coupe droite', match: /brut|raw/i },
@@ -69,8 +70,8 @@ export const CATALOG = [
   { key: 'suedederby', type: 'Derbies', title: 'Des derbies en daim', g: 'm', pl: true, colors: ['Marron', 'Chocolat', 'Beige'], styles: ['Classique', 'Chic', 'Casual'], season: 'all', why: 'Plus décontractées que le cuir lisse : avec un chino ou un jean brut.', query: 'derbies daim', match: /daim|su[eè]de/i },
   { key: 'espadrilles', type: 'Espadrilles', title: 'Des espadrilles', g: 'f', pl: true, colors: ['Écru', 'Marine', 'Beige'], styles: ['Casual', 'Bohème', 'Classique'], season: 'summer', why: 'Légères et faciles avec un short ou un chino retroussé.', query: 'espadrilles homme' },
   // Accessoires
-  { key: 'scarf', type: 'Écharpe', title: 'Une écharpe en laine', g: 'f', colors: ['Camel', 'Gris', 'Bordeaux', 'Écru', 'Marine', 'Vert sapin'], styles: ['Classique', 'Casual', 'Chic'], season: 'winter', why: 'L’accessoire qui apporte une couleur ou une matière à un manteau sombre.', query: 'écharpe laine' },
-  { key: 'beanie', type: 'Bonnet', title: 'Un bonnet côtelé', g: 'm', colors: ['Gris', 'Écru', 'Marine', 'Marron', 'Kaki', 'Bordeaux'], styles: ['Casual', 'Streetwear', 'Workwear'], season: 'winter', why: 'Chaud et facile, il ajoute une couleur sans risque.', query: 'bonnet côtelé laine' },
+  { key: 'scarf', type: 'Écharpe', title: 'Une écharpe en laine', g: 'f', colors: ['Camel', 'Gris', 'Bordeaux', 'Écru', 'Marine', 'Vert sapin', 'Rouge'], styles: ['Classique', 'Casual', 'Chic'], season: 'winter', why: 'L’accessoire qui apporte une couleur ou une matière à un manteau sombre.', query: 'écharpe laine' },
+  { key: 'beanie', type: 'Bonnet', title: 'Un bonnet côtelé', g: 'm', colors: ['Gris', 'Écru', 'Marine', 'Marron', 'Kaki', 'Bordeaux', 'Rouge', 'Moutarde'], styles: ['Casual', 'Streetwear', 'Workwear'], season: 'winter', why: 'Chaud et facile, il ajoute une couleur sans risque.', query: 'bonnet côtelé laine' },
   { key: 'cap', type: 'Casquette', title: 'Une casquette', g: 'f', colors: ['Marine', 'Beige', 'Noir', 'Vert sapin'], styles: ['Casual', 'Streetwear', 'Sportswear'], season: 'all', why: 'La finition décontractée d’une tenue de week-end.', query: 'casquette coton' },
   { key: 'belt', type: 'Ceinture', title: 'Une ceinture en cuir', g: 'f', colors: ['Marron', 'Noir'], styles: ['Classique', 'Chic', 'Casual'], season: 'all', why: 'À accorder avec tes chaussures : marron avec marron, noir avec noir.', query: 'ceinture cuir homme' },
   { key: 'backpack', type: 'Sac à dos', title: 'Un sac à dos', g: 'm', colors: ['Noir', 'Kaki', 'Marine'], styles: ['Casual', 'Workwear', 'Minimaliste'], season: 'all', why: 'Sobre et pratique, il ne casse pas une tenue soignée.', query: 'sac à dos minimaliste' },
@@ -275,7 +276,11 @@ function scoreIdea(ctx, e, colorName, cat) {
   const A = ctx.A;
   // Filtres : ce que tu as dit ne pas vouloir
   if (e.styles.every((s) => ctx.disliked.includes(s))) return null;
-  if (A.colors === 'neutral' && !ci.neutral && !['Denim', 'Olive'].includes(colorName)) return null;
+  // un accord qui marche avec ce que tu as déjà (bordeaux et marine ; rouge, bleu et noir…)
+  const accord = paletteWith(colorName, cat, ctx.active);
+  // tu préfères les neutres : une couleur vive n'est proposée que si elle réunit un de ces accords, et
+  // seulement en haut ou en accessoire (jamais un manteau jaune ni des chaussures rouges)
+  if (A.colors === 'neutral' && !ci.neutral && !(accord && ['top', 'knit', 'accessory'].includes(cat))) return null;
   if (A.patterns === 'plain' && e.pattern) return null;
   if (cat === 'accessory' && A.accessories === 'rarely') return null;
   if (A.fitBottom === 'slim' && e.wide) return null;
@@ -302,6 +307,8 @@ function scoreIdea(ctx, e, colorName, cat) {
     const pc = p.colors[0].name;
     // chaussures marron et pantalon noir : un accord à éviter
     if ((cat === 'shoes' && BROWN.includes(colorName) && pc === 'Noir' && p.category === 'bottom') || (cat === 'bottom' && colorName === 'Noir' && BROWN.includes(pc) && p.category === 'shoes')) continue;
+    // du gris sur du gris n'apporte rien (sauf le t-shirt, qui se glisse sous un pull)
+    if (isGrey(colorName) && isGrey(pc) && cat !== 'top' && p.category !== 'top') continue;
     const h = harmony([color, p.colors[0]]).score;
     if (h >= 0.3 && Math.abs(f - fOf(p)) <= (coat ? 3 : 1.6)) fits.push({ p, w: h + (ctx.wear[p.id] || 0) * 0.05 + (p.rating >= 5 ? 0.1 : 0) + (p.rating === 4 ? 0.04 : 0) });
   }
@@ -338,6 +345,11 @@ function scoreIdea(ctx, e, colorName, cat) {
   if ((ctx.prefs.occasions || []).includes('sport') && e.type === 'Running') bonus += 0.05;
   if (A.workDress === 'smart' && ['oxford', 'merino', 'chino', 'pleated', 'loafers', 'knitpolo'].includes(e.key)) bonus += 0.05;
   if (A.commute === 'bike' && ['rain', 'parka', 'gilet'].includes(e.key)) bonus += 0.05;
+  // Un accord de couleurs complet, ou une pièce qui aide à couper la tenue en tiers (pantalon taille haute, veste courte)
+  if (accord) bonus += ci.neutral ? 0.03 : 0.09;
+  const probe = { type: e.type, category: cat, name: `${e.title} ${e.query}` };
+  const lift = cat === 'bottom' && highWaist(probe) && ctx.active.filter(highWaist).length < 3 ? 'legs' : cat === 'outer' && shortUpper(probe) && ctx.active.filter((i) => i.category === 'outer' && shortUpper(i)).length < 2 ? 'top' : '';
+  if (lift) bonus += 0.04;
   const morph = morphoBonus(e.key, ctx.body);
   bonus += morph.bonus;
   if (ctx.gapTypes.has(e.type)) bonus -= 0.3; // déjà dans « Ce qui manque »
@@ -347,16 +359,31 @@ function scoreIdea(ctx, e, colorName, cat) {
   if (cat === 'accessory') score *= 0.85;
   // Tes notes du podium orientent aussi les idées
   score *= 0.75 + 0.25 * taste;
-  return { score, same: own.same, kin: own.kin, twin: own.twin, color, good, bests, brightens, styleHit, liked: ctx.likedColors.has(colorName) || memC >= 3, f, seasonHit, season: ctx.palette?.name, morphWhy: morph.bonus > 0 ? morph.why : '' };
+  return { score, accord, lift, same: own.same, kin: own.kin, twin: own.twin, color, good, bests, brightens, styleHit, liked: ctx.likedColors.has(colorName) || memC >= 3, f, seasonHit, season: ctx.palette?.name, morphWhy: morph.bonus > 0 ? morph.why : '' };
 }
+
+export const LIFT_WHY = {
+  legs: 'Taille haute : un tiers en haut, deux tiers en bas, la jambe paraît plus longue.',
+  top: 'Elle s’arrête à la taille : avec un pantalon taille haute, la jambe paraît plus longue.',
+};
 
 /** Les raisons propres à toi, sans répéter la même phrase ni la même pièce d'une carte à l'autre (used). */
 function personalWhy(s, colorName, used = new Set()) {
   const out = s.twin ? [s.twin] : [];
+  const accord = s.accord && !used.has('a:' + s.accord.palette.id) ? s.accord : null;
   const ex = s.bests.find((p) => !used.has('p:' + p.id)) || null;
-  if (s.good >= 2 && ex) {
+  if (accord) {
+    // l'accord cite déjà des pièces : pas besoin d'un autre exemple
+    used.add('a:' + accord.palette.id);
+    out.push(paletteWhy(accord));
+    if (s.good >= 2) out.push(`Va avec ${s.good} de tes pièces.`);
+  } else if (s.good >= 2 && ex) {
     used.add('p:' + ex.id);
     out.push(`Va avec ${s.good} de tes pièces, par exemple « ${ex.name} ».`);
+  }
+  if (s.lift && !used.has('lift')) {
+    used.add('lift');
+    out.push(LIFT_WHY[s.lift]);
   }
   if (s.seasonHit && !used.has('season:' + colorName)) {
     used.add('season:' + colorName);
@@ -367,7 +394,7 @@ function personalWhy(s, colorName, used = new Set()) {
   } else if (s.liked && !used.has('c:' + colorName)) {
     used.add('c:' + colorName);
     out.push(`Du ${colorName.toLowerCase()}, une couleur que tu aimes.`);
-  } else if (s.styleHit && !used.has('s:' + s.styleHit)) {
+  } else if (s.styleHit && !accord && !used.has('s:' + s.styleHit)) {
     used.add('s:' + s.styleHit);
     out.push(`Dans l’esprit ${s.styleHit.toLowerCase()} que tu aimes.`);
   }
@@ -381,6 +408,7 @@ function personalWhy(s, colorName, used = new Set()) {
 function tagOf(s, fav) {
   if (fav) return 'D’après tes favoris';
   if (s.seasonHit) return 'Ta colorimétrie';
+  if (s.accord && !s.color.neutral) return 'Accord de couleurs';
   if (s.morphWhy) return 'Ta silhouette';
   if (s.good >= 12) return 'Va avec tout';
   if (s.brightens) return 'Plus de lumière';
@@ -425,11 +453,15 @@ export function ideaCandidates(items, prefs = {}, opts = {}) {
   return out.sort((a, b) => b.scored[0].s.score - a.scored[0].s.score);
 }
 
+/** Les pièces montrées à côté d'une idée : celles de l'accord d'abord, puis celles qui vont le mieux avec. */
+export const pairsOf = (s) => [...new Set([...(s.accord?.pieces || []), ...(s.bests || [])])];
+
 /** Met en forme une idée comme un conseil (même carte, même suppression que « Ce qui manque »). */
-function toAdvice(cand, pickIndex = 0, used = new Set()) {
+function toAdvice(cand, pickIndex = 0, used = new Set(), calm = false) {
   const { e, cat, scored } = cand;
   const main = scored[Math.min(pickIndex, scored.length - 1)];
-  const alts = scored.filter((x) => x !== main && x.s.score >= main.s.score - 0.12).slice(0, 2).map((x) => x.c);
+  // en neutre, la seule couleur vive est celle qui réunit l'accord
+  const alts = scored.filter((x) => x !== main && !(calm && !colorInfo(x.s.color).neutral) && x.s.score >= main.s.score - 0.12).slice(0, 2).map((x) => x.c);
   const fav = e.fav;
   const colorWord = fav ? colorAdj(main.c, 'm') : colorAdj(main.c, e.g, e.pl);
   const title = fav ? `${e.title} en ${main.c.toLowerCase()}` : e.fixed ? e.title : `${e.title} ${colorWord}`;
@@ -452,7 +484,7 @@ function toAdvice(cand, pickIndex = 0, used = new Set()) {
     ref: fav ? fav.id : null,
     score: main.s.score,
     source: 'idea',
-    pairs: main.s.bests.slice(0, 3).map((p) => p.id),
+    pairs: pairsOf(main.s).slice(0, 3).map((p) => p.id),
   };
 }
 
@@ -475,12 +507,16 @@ export function shoppingIdeas(items, prefs = {}, opts = {}) {
   const seenSet = new Set(seen);
   const fresh = ranked.filter((c) => !seenSet.has(c.kind));
   const pool = fresh.length >= count ? fresh : [...fresh, ...ranked.filter((c) => seenSet.has(c.kind))];
+  // tu préfères les neutres : une seule idée en couleur vive par lot
+  const calm = prefs.answers?.colors === 'neutral';
+  const vivid = (x) => !!x && !colorInfo(x.s.color).neutral;
   const picks = [];
   const usedCats = new Set();
   for (const pass of [0, 1]) {
     for (const c of pool) {
       if (picks.length >= count) break;
       if (picks.includes(c)) continue;
+      if (calm && vivid(c.scored[0]) && picks.some((p) => vivid(p.scored[0]))) continue;
       const famille = c.cat === 'top' || c.cat === 'knit' ? 'haut' : c.cat;
       if (pass === 0 && usedCats.has(famille)) continue;
       if (c.cat === 'accessory' && picks.some((p) => p.cat === 'accessory')) continue;
@@ -497,8 +533,10 @@ export function shoppingIdeas(items, prefs = {}, opts = {}) {
       const j = (i + k) % Math.min(3, c.scored.length);
       if (!used.has('main:' + c.scored[j].c)) { i = j; break; }
     }
+    if (calm && vivid(c.scored[i]) && used.has('vivid')) i = Math.max(0, c.scored.findIndex((x) => !vivid(x)));
+    if (vivid(c.scored[i])) used.add('vivid');
     used.add('main:' + c.scored[i].c);
-    return toAdvice(c, i, used);
+    return toAdvice(c, i, used, calm);
   });
   return applyHidden(advice, prefs);
 }
@@ -549,6 +587,7 @@ export function trendIdeas(items, prefs = {}, opts = {}) {
       if (picks.length >= count) break;
       if (picks.includes(c)) continue;
       if (pass === 0 && (picks.some((p) => fam(p) === fam(c)) || rank(c) < top - 0.15)) continue;
+      if (ctx.A.colors === 'neutral' && [c, ...picks].filter((x) => !colorInfo(x.scored[0].s.color).neutral).length > 1) continue;
       picks.push(c);
     }
   }
@@ -556,7 +595,7 @@ export function trendIdeas(items, prefs = {}, opts = {}) {
   return picks.map((c) => {
     const t = c.e;
     const main = c.scored[0];
-    const alts = c.scored.filter((x) => x !== main && x.s.score >= main.s.score - 0.12).slice(0, 2).map((x) => x.c);
+    const alts = c.scored.filter((x) => x !== main && !(ctx.A.colors === 'neutral' && !colorInfo(x.s.color).neutral) && x.s.score >= main.s.score - 0.12).slice(0, 2).map((x) => x.c);
     return {
       id: `trend:${t.key}:${main.c}`,
       kind: t.key,
@@ -573,7 +612,7 @@ export function trendIdeas(items, prefs = {}, opts = {}) {
       tag: 'Tendance',
       score: main.s.score,
       source: 'trend',
-      pairs: main.s.bests.slice(0, 3).map((p) => p.id),
+      pairs: pairsOf(main.s).slice(0, 3).map((p) => p.id),
     };
   });
 }

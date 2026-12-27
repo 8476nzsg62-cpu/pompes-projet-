@@ -587,7 +587,7 @@ export function occasionFit(item, occ) {
   const f = fOf(item);
   let s = 0;
   if (f < occ.lo) s -= 0.5 * Math.pow(occ.lo - f, 1.2);
-  else if (f > occ.hi) s -= 0.45 * Math.pow(f - occ.hi, 1.2);
+  else if (f > occ.hi) s -= occ.dressy ? 0 : 0.45 * Math.pow(f - occ.hi, 1.2);
   else s += 0.35 - 0.12 * Math.abs(f - occ.target);
   if (item.occasions?.length) s += item.occasions.includes(occ.id) ? 0.3 : -0.06;
   const sporty = typeInfo(item.type, item.category).sport || (item.styles || []).includes('Sportswear');
@@ -780,9 +780,10 @@ function evaluate(c, ctx, P, scores, have, recentSets) {
   // Couleurs
   const colorOrder = [c.outer, c.knit, c.top, c.dress, c.bottom, c.shoes].filter(Boolean).map((p) => ciOf(p));
   const h = harmonyFromInfos(colorOrder);
-  s += h.score * 0.65;
   // Règles de mode : accords classiques, proportions, chaussures, denim, tendances
   const st = styleAnalysis(c, ctx);
+  if (st.palette && h.score < 0.3) { h.score = 0.3; h.label = ''; }
+  s += h.score * 0.65;
   s += st.score;
   // un col mal assorti ne passe que s'il n'y a rien de mieux (clearCollar : on veut vraiment l'éviter)
   if (st.collar?.v < 0) s -= ctx.clearCollar ? 5 : 0.5;

@@ -7,6 +7,7 @@ import { demoItems } from './demo.js';
 import { fetchWeather } from './weather.js';
 import { withOccasions, OCC_V } from './taxonomy.js';
 import { isPack, packPlan, SHOT_KEYS } from './shots.js';
+import { pendingFixes } from './fixes.js';
 
 export const DEFAULT_SETTINGS = {
   location: null, // { name, region, lat, lon, auto }
@@ -121,6 +122,12 @@ export async function init() {
       idb.get('kv', 'plans'),
     ]);
     state.items = (items || []).map(withOccasions).sort(byCreated);
+    const fixed = pendingFixes(state.items);
+    if (fixed.length) {
+      const byId = new Map(fixed.map((i) => [i.id, i]));
+      state.items = state.items.map((i) => byId.get(i.id) || i);
+      await safe(() => idb.putMany('items', fixed.map((i) => [i.id, i])));
+    }
     state.outfits = (outfits || []).sort(byDate);
     state.wishlist = (wishlist || []).sort(byCreated);
     state.settings = merge(DEFAULT_SETTINGS, settings);

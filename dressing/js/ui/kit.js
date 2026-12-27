@@ -282,8 +282,8 @@ export function Swatches({ value = [], onChange, multi = true, names = null, max
   </div>`;
 }
 
-export function Field({ label, children, hint }) {
-  return html`<div class="field"><span class="label">${label}</span>${children}${hint ? html`<span class="footnote" style="padding-left:4px">${hint}</span>` : null}</div>`;
+export function Field({ label, children, hint, at }) {
+  return html`<div class="field" data-at=${at}><span class="label">${label}</span>${children}${hint ? html`<span class="footnote" style="padding-left:4px">${hint}</span>` : null}</div>`;
 }
 
 export function Empty({ item, title, text, children }) {

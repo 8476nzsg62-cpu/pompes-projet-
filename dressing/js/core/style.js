@@ -5,6 +5,7 @@
 import { colorInfo, deltaE, rgbToLab, hexToRgb } from './colors.js';
 import { typeInfo } from './taxonomy.js';
 import { dragsOnFloor, bottomWord } from './hem.js';
+import { paletteIn, greyOnGrey, thirds } from './precepts.js';
 
 /* ---------------- Accords de couleurs ---------------- */
 
@@ -213,7 +214,21 @@ export function styleAnalysis(c, ctx = {}) {
   const fams = new Set(names.map(familyOf));
   const ls = vis.filter(([p]) => p !== c.shoes).map(([p]) => M.get(p).l);
   const spread = Math.max(...ls) - Math.min(...ls);
-  if (names.length >= 2 && fams.size === 1 && !fams.has(null) && new Set(names).size >= 2 && spread >= 0.18) {
+  // les grandes pièces, celles qu'on voit d'abord (sans le t-shirt caché sous un pull ni les chaussures)
+  const big = vis.filter(([p, w]) => p !== c.shoes && w >= 0.8).map(([p]) => M.get(p).color).filter(Boolean);
+  const grey = greyOnGrey(big);
+  if (grey) {
+    score -= 0.15;
+    color = null;
+    issues.push('Gris sur gris : une couleur, du blanc ou du bleu réveillerait la tenue');
+  } else if (big.length >= 2 && new Set(big).size === 1) {
+    score += 0.1;
+    color = `${capFirst(nmc(big[0]))} de haut en bas : une seule couleur, simple et net`;
+  }
+  // Les accords qui marchent à tous les coups (rouge, bleu et noir ; bordeaux et marine…)
+  const palette = paletteIn(vis.filter(([p, w]) => w >= 0.8 || p === c.shoes).map(([p]) => M.get(p).color));
+  if (palette) { score += palette.bonus; color = `${palette.label} : un accord qui marche à tous les coups`; }
+  if (!grey && names.length >= 2 && fams.size === 1 && !fams.has(null) && new Set(names).size >= 2 && spread >= 0.18) {
     const f = [...fams][0];
     if (f === 'mono' && !names.every((n) => n === 'Noir' || n === 'Anthracite')) { score += 0.15; color = color || 'Noir, gris, blanc : le monochrome graphique'; }
     if (f === 'earth') { score += 0.2; color = 'Camaïeu de tons chauds : très tendance'; }
@@ -269,6 +284,12 @@ export function styleAnalysis(c, ctx = {}) {
     }
     if (bv < 0.6 && c.bottom.type === 'Jean') score -= 0.05; // le slim n'est plus dans l'air du temps
   }
+  // Les tiers : un haut court et un pantalon qui monte à la taille, la jambe paraît plus longue
+  const third = thirds(c, ctx.prefs?.answers?.tuck);
+  if (third) {
+    score += third === 'jacket' ? 0.15 : 0.12;
+    silhouette = `Un tiers en haut, deux tiers en bas : ${third === 'jacket' ? 'veste courte' : 'haut rentré'} et pantalon taille haute`;
+  }
   // Superposition de matières (hiver)
   if (c.outer && c.knit && c.top) {
     const mats = new Set([c.outer, c.knit, c.top].map((p) => (p.material || '').toLowerCase()).filter(Boolean));
@@ -323,7 +344,7 @@ export function styleAnalysis(c, ctx = {}) {
   }
 
   const breakdown = { color: colorPart + denimPart, cut: cutPart, shoes: shoesPart, trend: score - colorPart - cutPart - denimPart - shoesPart };
-  return { score: score + bonus, collar: col, color, silhouette, trend: trendNote, tip: stylingTip(c, M, A), parts: breakdown, issues };
+  return { score: score + bonus, collar: col, palette, color, silhouette, trend: trendNote, tip: stylingTip(c, M, A), parts: breakdown, issues };
 }
 
 /** Un conseil pour porter la tenue. */

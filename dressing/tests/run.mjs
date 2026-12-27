@@ -88,10 +88,11 @@ const frileux = { answers: { thermal: 'cold' } };
 check('Réponses : frileux → la température ressentie baisse', weatherPlan(manualWeather('cool'), frileux).t < weatherPlan(manualWeather('cool'), {}).t);
 const warmAvg = (prefs) => {
   // plusieurs dates : sur une seule, le tirage du jour pèse plus que la réponse
-  const os = ['04', '09', '14', '19', '24'].flatMap((d) => [0, 1, 2].flatMap((variant) => recommend({ ...base, date: `2026-11-${d}`, weather: manualWeather('cool'), occasion: 'casual', variant, prefs }, { count: 3 })));
+  const os = ['02', '04', '07', '09', '12', '14', '17', '19', '22', '24', '27'].flatMap((d) => [0, 1, 2].flatMap((variant) => recommend({ ...base, date: `2026-11-${d}`, weather: manualWeather('cool'), occasion: 'casual', variant, prefs }, { count: 3 })));
   return os.reduce((a, o) => a + o.warmth, 0) / os.length;
 };
-check('Réponses : frileux → tenues plus chaudes', warmAvg(frileux) > warmAvg({}) + 0.3, `${warmAvg(frileux).toFixed(2)} vs ${warmAvg({}).toFixed(2)}`);
+const warmth = { cold: warmAvg(frileux), plain: warmAvg({}) };
+check('Réponses : frileux → tenues plus chaudes', warmth.cold > warmth.plain + 0.3, `${warmth.cold.toFixed(2)} vs ${warmth.plain.toFixed(2)}`);
 const wide = { id: 'wide', name: 'Pantalon large gris', type: 'Pantalon', category: 'bottom', colors: [{ name: 'Gris' }], fit: 'Ample', warmth: 3, formality: 2, rating: 3, seasons: [], occasions: ['casual', 'work'], styles: [], status: 'active' };
 // mesuré sur le score de la pièce à tenue égale : au tirage, ce pantalon ne sort presque jamais, quelle que soit la réponse
 const { alternativesFor } = await import(new URL('js/core/engine.js', here));
@@ -109,7 +110,7 @@ const fAvg = (prefs) => {
   const fs = os.flatMap((o) => o.items.filter((i) => i.category !== 'accessory').map((i) => i.formality));
   return fs.reduce((a, b) => a + b, 0) / fs.length;
 };
-check('Réponses : bureau décontracté → tenues de bureau moins habillées', fAvg({ answers: { workDress: 'casual' } }) < fAvg({ answers: { workDress: 'formal' } }) - 0.3, `${fAvg({ answers: { workDress: 'casual' } }).toFixed(2)} vs ${fAvg({ answers: { workDress: 'formal' } }).toFixed(2)}`);
+check('Réponses : bureau décontracté → tenues de bureau moins habillées', fAvg({ answers: { workDress: 'casual' } }) < fAvg({ answers: { workDress: 'formal' } }) - 0.15, `${fAvg({ answers: { workDress: 'casual' } }).toFixed(2)} vs ${fAvg({ answers: { workDress: 'formal' } }).toFixed(2)}`);
 const fewAcc = [0, 1, 2].flatMap((variant) => recommend({ ...base, weather: manualWeather('cold'), occasion: 'casual', variant, prefs: { answers: { accessories: 'rarely' } } }, { count: 3 }));
 check('Réponses : accessoires « rarement » → un seul au plus (hors ceinture)', fewAcc.every((o) => o.accessories.filter((a) => a.type !== 'Ceinture').length <= 1));
 
@@ -253,8 +254,29 @@ check('Référence : lacets blancs sur la Gazelle', refs[3].item.colors.length =
   const longJean = { ...byId['demo-jean-raw'], id: 'long-jean', measures: { inseam: 90 } };
   const tipsOf = (bottom) => W.wearTips({ slots: S({ top: 'demo-tee-white', bottom, shoes: 'demo-sneakers' }) }, {}, 6, { body: { inseam: 80 } }).map((t) => t.text).join(' | ');
   check('Conseils : pas de « un peu long » tiré des mesures, seulement de ce que tu as dit', !/est un peu long/.test(tipsOf(longJean)) && /est un peu long/.test(tipsOf({ ...longJean, hemLong: true })), tipsOf(longJean));
-  const sage = R.rateOutfit(rctx('mild', { prefs: { outerBelow: 10 } }), S({ knit: 'demo-merino', top: 'demo-tee-grey', bottom: 'demo-jean-raw', shoes: 'demo-runners' }));
+  const sage = R.rateOutfit(rctx(null), S({ knit: 'demo-merino', top: 'demo-tee-grey', bottom: 'demo-jean-raw', shoes: 'demo-runners' }));
   check('Note exigeante : sans défaut précis, une note moyenne dit ce qui la retient', sage.note < 8.5 && sage.better.length === 1 && /^Silhouette sage/.test(sage.better[0]), `${sage.note} · ${sage.better.join(' | ')}`);
+  // L'occasion ne retire jamais de point, et d'autres critères nuancent la note
+  const suit = { ...byId['demo-trousers'], id: 'suit', type: 'Pantalon de costume', formality: 5 };
+  const office = { knit: 'demo-merino', top: 'demo-oxford', shoes: 'demo-derbies', outer: 'demo-coat' };
+  const all = ['casual', 'school', 'work', 'meeting', 'date', 'evening', 'event', 'home', 'travel'];
+  const looks = [S(good), S({ ...office, bottom: suit }), S({ top: 'demo-tee-grey', knit: 'demo-hoodie', bottom: 'demo-jogger', shoes: 'demo-sneakers' })];
+  const byOcc = looks.map((sl) => all.map((occasion) => R.rateOutfit(rctx('cool', { occasion }), sl)));
+  check('Occasion : aucun reproche « trop habillé » ou « trop décontracté », quelle que soit l’occasion', byOcc.flat().every((r) => !r.better.some((b) => /trop habillé|trop décontracté|décalage/i.test(b))));
+  const bare = (r) => { const l = r.parts.find((p) => p.key === 'occasion'); return !l || r.parts.filter((p) => p !== l).some((p) => p.note <= l.note); };
+  check('Occasion : la jauge ne s’affiche que si elle fait monter la note', byOcc.flat().every(bare) && byOcc.flat().some((r) => r.parts.some((p) => p.key === 'occasion')));
+  // (à la maison, la météo ne demande pas de veste : la note peut monter pour cette raison-là)
+  check('Occasion : d’une occasion à l’autre, la même tenue ne perd jamais plus que le bonus', byOcc.map((l) => l.filter((_, i) => all[i] !== 'home').map((r) => r.note)).every((l) => Math.max(...l) - Math.min(...l) <= 0.5), byOcc.map((l) => l.map((r) => r.note).join(' ')).join(' / '));
+  const EN = await import(new URL('js/core/engine.js', here));
+  const { OCC } = await import(new URL('js/core/taxonomy.js', here));
+  check('Bureau : très bien habillé n’est pas un défaut, même avec un code décontracté', EN.occasionFit({ ...suit, occasions: ['work'] }, OCC.work) >= 0 && EN.occasionFit({ ...suit, occasions: ['work'] }, EN.occOf({ occasion: 'work', prefs: { answers: { workDress: 'casual' } } })) >= 0 && EN.occasionFit(suit, OCC.school) < 0);
+  const keys = (r) => r.parts.map((p) => p.key).filter((k) => k !== 'occasion').join();
+  check('Jauges : style, matières et étoiles en plus, teint quand ta palette est connue', keys(g0) === 'colors,silhouette,weather,style,fabrics,stars' && keys(c3) === 'colors,silhouette,weather,style,fabrics,skin,stars', `${keys(g0)} / ${keys(c3)}`);
+  const starry = (n) => R.rateOutfit(rctx('cool'), Object.fromEntries(Object.entries(S(good)).map(([k, v]) => [k, v && { ...v, rating: n }])));
+  const starOf = (r) => r.parts.find((p) => p.key === 'stars').note;
+  check('Jauges : tes étoiles comptent un peu, sans écraser le reste', starOf(starry(5)) === 10 && starOf(starry(3)) === 7.5 && starOf(starry(1)) === 4 && starry(5).note - starry(1).note <= 1 && starry(5).note >= starry(1).note, `${starry(1).note} → ${starry(5).note}`);
+  check('Jauges : la couleur hors palette fait baisser « Ton teint », pas « Couleurs »', c1.parts.find((p) => p.key === 'skin').note === 5 && c1.parts.find((p) => p.key === 'colors').note === R.rateOutfit(rctx('cool'), S({ ...good, knit: camel })).parts.find((p) => p.key === 'colors').note);
+  check('Jauges : un jean reste du denim, même noté « coton »', R.fabricOf({ type: 'Jean', material: 'Coton' }) === 'denim' && R.fabricOf({ type: 'Pull', material: 'Laine mérinos' }) === 'laine' && R.fabricOf({ type: 'Pull' }) === null);
   const hood = { ...byId['demo-coat'], id: 'hood-coat', name: 'Manteau à capuche' };
   const h1 = R.rateOutfit(rctx('cool'), S({ ...good, outer: hood, knit: 'demo-hoodie' }));
   check('Note exigeante : deux capuches l’une sur l’autre signalées', h1.better.some((b) => /Deux capuches/.test(b)), h1.better.join(' | '));
@@ -312,6 +334,10 @@ check('Manques : dressing minimal → chaussures', wardrobeGaps(items.filter((i)
   check('« Pas mon style » : plus de conseil du même genre', !!knit && !styled.some((g) => g.type === knit.type && g.category === 'knit'), knit?.title);
 }
 
+const { colorByName: Cc } = await import(new URL('js/core/colors.js', here));
+const { paletteWith } = await import(new URL('js/core/precepts.js', here));
+const vividIdeas = (list) => list.filter((a) => !Cc(a.colors[0]).neutral);
+
 // Idées pour toi (Actualiser)
 {
   const now = new Date(2026, 11, 11, 12);
@@ -332,8 +358,9 @@ check('Manques : dressing minimal → chaussures', wardrobeGaps(items.filter((i)
   check('Idées : pas de baskets blanches si tu en as déjà', !cands.some((c) => c.kind === 'whitesneakers'));
   const noBrown = [0, 1, 2, 3].flatMap((r) => I.shoppingIdeas(items, { ...prefs, dislikedColors: ['Marron'] }, { round: r, now }));
   check('Idées : jamais une couleur que tu n’aimes pas', !noBrown.some((a) => a.colors.includes('Marron')));
-  const neutral = [0, 1, 2].flatMap((r) => I.shoppingIdeas(items, { ...prefs, answers: { colors: 'neutral', patterns: 'plain' } }, { round: r, now }));
-  check('Idées : « que des neutres » et « uni » respectés', neutral.every((a) => a.kind !== 'flannel' && ['Noir', 'Anthracite', 'Gris', 'Gris clair', 'Blanc', 'Écru', 'Beige', 'Camel', 'Marron', 'Chocolat', 'Marine', 'Denim', 'Kaki', 'Olive', 'Argenté', 'Doré'].includes(a.colors[0])), neutral.map((a) => a.colors[0]).join(','));
+  // les neutres d'abord ; au plus une couleur par lot, en haut ou en accessoire, et seulement si elle réunit un accord qui marche
+  const neutralLots = [0, 1, 2, 3, 4, 5].map((r) => I.shoppingIdeas(items, { ...prefs, answers: { colors: 'neutral', patterns: 'plain' } }, { round: r, now }));
+  check('Idées : « que des neutres » → au plus une couleur par lot, jamais au hasard', neutralLots.every((l) => l.length === 4 && vividIdeas(l).length <= 1 && l.every((a) => a.kind !== 'flannel') && vividIdeas(l).every((a) => ['top', 'knit', 'accessory'].includes(a.category) && paletteWith(a.colors[0], a.category, items))), neutralLots.map((l) => l.map((a) => a.colors[0]).join('/')).join(' '));
   const first = lots[0][0];
   const hid = I.ideaCandidates(items, { ...prefs, shopHidden: [hideEntry(first, 'useless', { now })] }, { now });
   check('Idées : une idée supprimée ne revient pas (toutes couleurs)', !hid.some((c) => c.kind === first.kind), first.title);
@@ -372,7 +399,7 @@ check('Manques : dressing minimal → chaussures', wardrobeGaps(items.filter((i)
   const fam = (t) => (['top', 'knit'].includes(t.category) ? 'haut' : t.category);
   check('Tendances : 4 par défaut, plusieurs familles', four.length === 4 && new Set(four.map(fam)).size >= 3, four.map((t) => t.title).join(', '));
   const neutralT = I.trendIdeas(items, { ...prefs, answers: { ...prefs.answers, colors: 'neutral' } }, { now, count: 8 });
-  check('Tendances : « que des neutres » respecté', neutralT.every((t) => !['Rouge', 'Bordeaux', 'Vert sapin'].includes(t.colors[0])), neutralT.map((t) => t.colors[0]).join(','));
+  check('Tendances : « que des neutres » → au plus une couleur, avec un accord qui marche', vividIdeas(neutralT).length <= 1 && vividIdeas(neutralT).every((t) => paletteWith(t.colors[0], t.category, items)), neutralT.map((t) => t.colors[0]).join(','));
   const firstT = tr[0];
   const hidT = { ...prefs, shopHidden: [hideEntry(firstT, 'style', { now })] };
   check('Tendances : « Pas mon style » la retire', !I.trendIdeas(items, hidT, { now, count: 8 }).some((t) => t.kind === firstT.kind));
@@ -1264,6 +1291,80 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Veste attendue : par temps froid, pas quand il fait chaud, ni à la maison, ni sans météo', R.outerDue(P('cold'), {}) && !R.outerDue(P('hot'), {}) && !R.outerDue(P('cold'), { occasion: 'home' }) && !R.outerDue(P(null), {}));
   const sw = R.bestSwap({ ...rctx({ outerUnknown: true }), items, history: [] }, S(look), { ...unknown, note: 5 });
   check('Veste non notée : pas de conseil « en ajoutant une veste »', sw?.slot !== 'outer', sw ? sw.to.name : 'aucun');
+}
+
+// Correction du pantalon noir (une seule fois, sur cette pièce seulement)
+{
+  const FX = await import(new URL('js/core/fixes.js', here));
+  const black = { id: '077b6b07-d18d-47d4-ab61-27372ac77ce5', name: 'Pantalon de costume noir', type: 'Pantalon de costume', category: 'bottom', formality: 5, styles: ['Classique', 'Minimaliste', 'Business'], occasions: ['meeting', 'evening', 'event'], rating: 4, measures: { inseam: 78 }, shot: 'x' };
+  const other = { ...black, id: 'autre' };
+  const [f] = FX.pendingFixes([other, black]);
+  check('Pantalon noir : devient un pantalon, sans perdre photo, étoiles ni mesures', f?.id === black.id && f.type === 'Pantalon' && f.formality === 3 && f.name === 'Pantalon noir à pinces' && !f.styles.includes('Business') && ['casual', 'work', 'school', 'event'].every((o) => f.occasions.includes(o)) && f.shot === 'x' && f.rating === 4 && f.measures.inseam === 78);
+  check('Pantalon noir : une seule fois, et jamais chez quelqu’un d’autre', !FX.pendingFixes([f]).length && !FX.pendingFixes([{ ...f, type: 'Pantalon de costume' }]).length && !FX.pendingFixes([other]).length && !FX.pendingFixes([{ ...black, type: 'Chino' }]).length);
+  check('Pantalon noir : un nom choisi à la main est gardé', FX.pendingFixes([{ ...black, name: 'Mon pantalon noir' }])[0].name === 'Mon pantalon noir');
+}
+
+// Fiches à compléter
+{
+  const fs = await import('node:fs');
+  const K = await import(new URL('js/core/complete.js', here));
+  const ids = (it) => K.missingInfos(it).map((x) => x.id).join();
+  const full = { id: 'a', category: 'top', type: 'T-shirt', size: 'M', price: 10, brand: 'Kiabi', material: 'Coton', fit: 'Droite', colors: [{ name: 'Blanc', hex: '#fff' }], shot: 'x', measures: { length: 70, chestW: 52, shoulders: 45, sleeve: 20 } };
+  check('Fiche complète : rien ne manque', ids(full) === '' && K.missingLabel(full) === '');
+  check('Sans mesures : la fiche est à compléter', ids({ ...full, measures: undefined }) === 'measures' && K.missingLabel({ ...full, measures: {} }) === 'Mesures');
+  const half = { ...full, measures: { length: 70, sleeve: 20 } };
+  check('Mesures commencées : on voit où tu en es', ids(half) === 'measures' && K.missingLabel(half) === 'Mesures 2/4');
+  const shoe = { id: 'b', category: 'shoes', type: 'Baskets', brand: 'Nike', material: 'Cuir', colors: full.colors, shot: 'x' };
+  check('Chaussures : pas de mesures ni de coupe, mais la pointure et le prix', ids(shoe) === 'size,price' && K.missingLabel(shoe) === 'Pointure, prix');
+  check('Accessoire : ni taille, ni matière, ni mesures', ids({ id: 'c', category: 'accessory', type: 'Ceinture', colors: full.colors, photo: 'x' }) === 'price,brand');
+  check('Un cadeau à 0 € compte comme un prix rempli, une marque vide non', ids({ ...full, price: 0, brand: '  ' }) === 'brand');
+  check('Une info passée ne revient plus, les autres restent', ids({ ...shoe, skipInfo: ['price'] }) === 'size' && ids({ ...shoe, skipInfo: ['price', 'size'] }) === '');
+  check('Vignette : deux manques écrits, les autres comptés', K.missingLabel({ id: 'd', category: 'knit' }) === 'Mesures, taille +6', K.missingLabel({ id: 'd', category: 'knit' }));
+  check('Vignette : l’info filtrée passe en premier', K.missingLabel({ ...full, measures: {}, size: '', price: null }, 'price') === 'Prix, mesures +1');
+  const all = K.completeness([full, half, shoe, { ...shoe, id: 'e', status: 'archived' }, { ...half, id: 'f', status: 'laundry' }]);
+  check('Dressing : les bonnes pièces et les bons compteurs (sans les archivées, avec le lavage)', all.items.map((i) => i.id).join() === 'a,b,f' && all.total === 4 && all.counts.measures === 2 && all.counts.price === 1, JSON.stringify([all.items.map((i) => i.id), all.total, all.counts]));
+  const ui = fs.readFileSync(new URL('js/ui/wardrobe.js', here), 'utf8');
+  check('Chaque info mène à son champ', K.INFOS.filter((x) => !['measures', 'photo'].includes(x.id)).every((x) => new RegExp(`(data-at|at)="${x.id}"`).test(ui)));
+  const icons = fs.readFileSync(new URL('js/ui/icons.js', here), 'utf8');
+  check('Chaque info a son icône', K.INFOS.every((x) => new RegExp(`^  ${x.icon}:`, 'm').test(icons)));
+}
+
+// Proportions en tiers et accords de couleurs (tenues et achats)
+{
+  const P = await import(new URL('js/core/precepts.js', here));
+  const S = await import(new URL('js/core/style.js', here));
+  const R = await import(new URL('js/core/rating.js', here));
+  const W = await import(new URL('js/core/wear.js', here));
+  const { evaluatePurchase: EP } = await import(new URL('js/core/shopping.js', here));
+  const mk = (id, category, type, color, extra = {}) => ({ id, name: `${type} ${color.toLowerCase()}`, category, type, colors: [{ ...Cc(color) }], fit: 'Droite', rating: 3, formality: 2, styles: ['Casual'], seasons: [], occasions: ['casual', 'work'], pattern: 'Uni', status: 'active', ...extra });
+  const id = (...n) => P.paletteIn(n)?.id || null;
+  check('Accords : rouge, bleu et noir ; jaune, bleu et blanc ; bleu, marron et vert ; bordeaux et marine', id('Rouge', 'Denim', 'Noir') === 'red' && id('Jaune', 'Bleu clair', 'Blanc') === 'yellow' && id('Marine', 'Chocolat', 'Olive') === 'earth' && id('Bordeaux', 'Marine', 'Blanc') === 'burgundy');
+  check('Accords : marine et noir jamais, ni avec une couleur vive de trop', id('Rouge', 'Marine', 'Noir') === null && id('Bordeaux', 'Marine', 'Noir') === null && id('Bordeaux', 'Marine', 'Fuchsia') === null);
+  const shoes = mk('s', 'shoes', 'Baskets', 'Blanc'), tee = mk('t', 'top', 'T-shirt', 'Blanc');
+  const st = (c) => S.styleAnalysis({ top: tee, shoes, ...c }, {});
+  const red = { knit: mk('k', 'knit', 'Pull', 'Rouge'), bottom: mk('b', 'bottom', 'Jean', 'Denim'), outer: mk('o', 'outer', 'Manteau', 'Noir') };
+  const pink = { ...red, knit: mk('k', 'knit', 'Pull', 'Fuchsia') };
+  check('Tenue : rouge, bleu et noir est reconnu et passe devant une couleur prise au hasard', /marche à tous les coups/.test(st(red).color) && st(red).score > st(pink).score + 0.2, `${st(red).score.toFixed(2)} / ${st(pink).score.toFixed(2)}`);
+  const gg = { knit: mk('k', 'knit', 'Pull', 'Gris'), bottom: mk('b', 'bottom', 'Pantalon', 'Gris clair') };
+  const gb = { ...gg, bottom: mk('b', 'bottom', 'Jean', 'Denim') };
+  check('Tenue : du gris sur du gris, c’est dit et c’est moins bien noté', st(gg).issues.some((x) => /Gris sur gris/.test(x)) && !st(gb).issues.some((x) => /Gris sur gris/.test(x)) && st(gg).score < st(gb).score);
+  const mono = { knit: mk('k', 'knit', 'Pull', 'Marine'), bottom: mk('b', 'bottom', 'Chino', 'Marine') };
+  check('Tenue : une seule couleur de haut en bas, un choix sûr', /Marine de haut en bas/.test(st(mono).color || ''), st(mono).color);
+  const high = mk('p', 'bottom', 'Pantalon', 'Gris', { name: 'Pantalon gris plissé' }), jean = mk('j', 'bottom', 'Jean', 'Denim');
+  const blouson = mk('o', 'outer', 'Blouson', 'Marine'), coat = mk('m', 'outer', 'Manteau', 'Marine');
+  check('Tiers : veste courte ou haut rentré, avec un pantalon taille haute', P.thirds({ bottom: high, outer: blouson, top: tee }) === 'jacket' && P.thirds({ bottom: high, top: tee }) === 'tuck');
+  check('Tiers : rien avec un jean, un manteau long, ou si tu ne rentres jamais tes hauts', !P.thirds({ bottom: jean, outer: blouson }) && !P.thirds({ bottom: high, outer: coat }) && !P.thirds({ bottom: high, top: tee }, 'never') && !P.highWaist(mk('x', 'bottom', 'Pantalon', 'Gris', { name: 'Pantalon plissé taille basse' })));
+  check('Tiers : la tenue le dit', /Un tiers en haut, deux tiers en bas/.test(st({ bottom: high, outer: blouson }).silhouette || ''), st({ bottom: high, outer: blouson }).silhouette);
+  const tips = (o) => W.wearTips({ slots: o, items: Object.values(o) }, {}, 9, {}).map((t) => t.text).join(' | ');
+  check('Conseils : pantalon à la taille, pull qui s’arrête à la ceinture', /un tiers en haut, deux tiers en bas/.test(tips({ bottom: high, knit: red.knit, top: tee, shoes })) && /s’arrête à la ceinture/.test(tips({ bottom: high, knit: red.knit, top: tee, shoes })) && !/s’arrête à la ceinture/.test(tips({ bottom: jean, knit: red.knit, top: tee, shoes })), tips({ bottom: high, knit: red.knit, top: tee, shoes }));
+  // achats
+  const own = [tee, shoes, jean, high, coat, mk('n', 'outer', 'Manteau', 'Noir'), mk('g1', 'knit', 'Pull', 'Gris'), mk('g2', 'knit', 'Sweat', 'Gris clair')];
+  const w = P.paletteWith('Bordeaux', 'knit', own);
+  check('Achats : la couleur qui complète un accord, avec les pièces qui le font', w?.palette.id === 'burgundy' && w.pieces[0].id === 'm' && P.paletteWith('Fuchsia', 'knit', own) === null && P.paletteWith('Marine', 'knit', own) === null, w && P.paletteWhy(w));
+  const buy = (c) => EP(c, own, { prefs: { answers: {} } });
+  const bx = buy(mk('new', 'knit', 'Pull', 'Bordeaux')), gx = buy(mk('new', 'top', 'Chemise', 'Gris'));
+  check('Achats : « J’hésite » cite l’accord, et prévient pour le gris sur gris', bx.pros.some((p) => /Bordeaux et marine/.test(p)) && gx.cons.some((p) => /gris sur gris/.test(p)), `${bx.pros.join(' ; ')} / ${gx.cons.join(' ; ')}`);
+  check('Achats : pantalon taille haute et veste courte mis en avant', buy(mk('new', 'bottom', 'Pantalon', 'Marron', { name: 'Pantalon à pinces taille haute' })).pros.some((p) => /deux tiers de jambe/.test(p)) && buy(mk('new', 'outer', 'Blouson', 'Marron')).pros.some((p) => /Veste courte/.test(p)));
 }
 
 console.log(failed ? `\n${failed} échec(s)` : '\nTout est bon.');

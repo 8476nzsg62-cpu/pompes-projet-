@@ -1,5 +1,6 @@
-// Note d'une tenue sur 10 : couleurs, silhouette, météo du jour et occasion, avec ce qui marche,
-// ce qui pourrait être mieux et, si ça vaut le coup, la pièce qui l'aurait améliorée.
+// Note d'une tenue sur 10 : couleurs, silhouette, météo du jour, style, matières, teint et étoiles,
+// avec ce qui marche, ce qui pourrait être mieux et, si ça vaut le coup, la pièce qui l'aurait améliorée.
+// L'occasion ne peut que faire monter la note : être « trop » ou « pas assez » habillé n'est pas un défaut.
 // Barème volontairement exigeant : une tenue juste correcte tourne autour de 7, chaque défaut
 // repéré coûte un peu, et une tenue avec un défaut ne dépasse jamais 9.
 // Les mesures des vêtements (trop court, manches longues…) ne comptent pas dans la note :
@@ -23,6 +24,43 @@ const std = (a) => {
 };
 const half = (x) => Math.round(clamp(x, 1, 10) * 2) / 2;
 const elide = (w) => (/^[aeiouyéèêàâ]/i.test(w) ? 'L’' + w : 'Le ' + w);
+
+/** Familles de matières : deux cotons différents ne font pas un jeu de matières. */
+const FABRICS = [
+  [/denim/i, 'denim'], [/daim/i, 'daim'], [/cuir/i, 'cuir'], [/velours/i, 'velours'], [/tweed/i, 'tweed'], [/\blin\b/i, 'lin'],
+  [/laine|cachemire|maille/i, 'laine'], [/soie/i, 'soie'], [/polaire/i, 'polaire'],
+  [/polyester|nylon|gore|synth|viscose/i, 'tissu technique'], [/coton|jersey|toile/i, 'coton'],
+];
+const PLAIN = new Set(['coton', 'polaire', 'tissu technique']); // du relief, il en vient plutôt des autres
+export const fabricOf = (it) => {
+  // un jean ou une veste en jean est en denim, même si l'étiquette dit « coton »
+  if (/^(Jean|Veste en jean|Chemise en jean)$/.test(it?.type || '')) return 'denim';
+  return FABRICS.find(([re]) => re.test(it?.material || ''))?.[1] || null;
+};
+
+/** Matières visibles : { note, good } ou null si on n'en connaît pas au moins deux. */
+function rateFabrics(c) {
+  const kinds = [c.outer, c.knit || c.top, c.dress, c.bottom, c.shoes].filter(Boolean).map(fabricOf).filter(Boolean);
+  if (kinds.length < 2) return null;
+  const set = [...new Set(kinds)];
+  const rich = set.filter((k) => !PLAIN.has(k));
+  return {
+    note: half([7, 7.5, 8.5, 9.5][Math.min(set.length, 4) - 1]),
+    good: rich.length >= 3 ? `Joli jeu de matières : ${rich.slice(0, -1).join(', ')} et ${rich[rich.length - 1]}` : null,
+  };
+}
+
+/** Unité de style : des pièces du même esprit et du même niveau d'élégance. */
+function rateStyle(core, fs) {
+  const tagged = core.filter((p) => p.styles?.length);
+  const gap = Math.max(0, std(fs) - 0.4) * 2.4;
+  if (tagged.length < 2) return { note: half(7.5 - gap), good: null };
+  const n = {};
+  for (const p of tagged) for (const s of new Set(p.styles)) n[s] = (n[s] || 0) + 1;
+  const [name, count] = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
+  const share = count / tagged.length;
+  return { note: half(5.6 + share * 3.6 - gap), good: share === 1 && tagged.length >= 3 && gap < 1 ? `Même esprit du haut au bas : ${name.toLowerCase()}` : null };
+}
 
 /** Les pièces du haut, du bas, de la robe et la veste : ce qu'on remarque d'une tenue. */
 const CORE_LOOK = ['outer', 'knit', 'top', 'bottom', 'dress'];
@@ -81,18 +119,31 @@ export function rateOutfit(ctx, slots) {
   // Couleurs : accords, harmonie générale, motifs
   const infos = [c.outer, c.knit, c.top, c.dress, c.bottom, c.shoes].filter((p) => p?.colors?.[0]).map((p) => colorInfo(p.colors[0]));
   const h = harmonyFromInfos(infos);
+  // un accord reconnu (rouge, bleu et noir…) n'est jamais « deux couleurs qui se disputent »
+  if (st.palette && h.score < 0.3) { h.score = 0.3; h.label = ''; }
   const patterned = parts.filter((p) => p.pattern && !['Uni', 'Texturé'].includes(p.pattern)).length;
   if (patterned >= 2) better.push('Deux motifs dans la même tenue : garde-en un seul');
   if (h.score < 0 && !better.some((b) => /marine et noir|noir et marine/i.test(b))) better.push(h.label);
-  let colorRaw = st.parts.color + Math.max(-1.6, h.score) * 0.6 - (patterned >= 2 ? 0.35 * (patterned - 1) : 0) + st.parts.trend;
-  // Colorimétrie : la couleur portée près du visage (un col de chemise dans tes couleurs rattrape un pull)
+  const colorRaw = st.parts.color + Math.max(-1.6, h.score) * 0.6 - (patterned >= 2 ? 0.35 * (patterned - 1) : 0) + st.parts.trend;
+  // Ton teint : la couleur portée près du visage (un col de chemise dans tes couleurs rattrape un pull)
+  let skin = null;
   const season = paletteOf(ctx.prefs);
   const face = c.knit || c.top || c.dress;
   const collar = c.knit && c.top && ['shirt', 'polo'].includes(shapeOf(c.top)) ? c.top : null;
   const fc = face?.colors?.[0]?.name;
-  if (season && fc && paletteFit(fc, season) < 0 && !(collar && paletteFit(collar.colors?.[0]?.name, season) > 0)) {
-    colorRaw -= 0.25;
-    better.push(`${elide(fc.toLowerCase())} près du visage ne fait pas partie de ta palette (${season.name})`);
+  if (season && fc) {
+    const pf = paletteFit(fc, season);
+    if (pf > 0) {
+      const best = season.best.includes(fc);
+      skin = best ? 10 : 8.5;
+      if (best) good.push(`${elide(fc.toLowerCase())} fait partie de tes meilleures couleurs`);
+    } else if (pf < 0) {
+      if (collar && paletteFit(collar.colors?.[0]?.name, season) > 0) skin = 8;
+      else {
+        skin = 5;
+        better.push(`${elide(fc.toLowerCase())} près du visage ne fait pas partie de ta palette (${season.name})`);
+      }
+    } else skin = 7.5;
   }
   // une palette sûre tourne autour de 8,5 ; il faut un vrai bel accord pour aller au-delà
   const colors = half(5.6 + colorRaw * 3.3);
@@ -173,7 +224,7 @@ export function rateOutfit(ctx, slots) {
     if (weather >= 8 && better.length === before) good.push(`Bien adaptée à la météo (${t}° ressentis${P.rain ? ', pluie' : ''})`);
   }
 
-  // Occasion : niveau d'élégance et cohérence des pièces entre elles
+  // Occasion : un bonus quand la tenue tombe juste, jamais un malus
   // (un manteau compte moins : on l'enlève une fois arrivé, et un beau manteau va avec tout)
   // (un t-shirt sous un pull fermé se voit à peine : il compte moins)
   const hidden = c.top && c.knit && !NEEDS_TOP_UNDER.includes(shapeOf(c.knit)) ? c.top : null;
@@ -182,49 +233,59 @@ export function rateOutfit(ctx, slots) {
   if (c.outer) fits.push(Math.max(0, occasionFit(c.outer, occ)) * 0.5);
   if (hidden) fits.push(occasionFit(hidden, occ) * 0.4);
   const fs = core.map(fOf);
-  const o = 6.9 + mean(fits) * 5 - std(fs) * 1.8;
+  const o = 6.9 + mean(fits) * 5;
   const label = occ.label.toLowerCase();
-  for (const p of core) {
-    const f = fOf(p);
-    if (f < occ.lo - 0.5) better.push(`${p.name} : trop décontracté pour « ${label} »`);
-    // être un peu trop habillé se pardonne plus facilement que l'inverse
-    else if (f > occ.hi + 1) better.push(`${p.name} : trop habillé pour « ${label} »`);
-  }
   if (std(fs) > 1.1) better.push('Mélange de pièces très habillées et très décontractées');
   const occasion = half(o);
   if (occasion >= 8) good.push(`Juste ce qu’il faut pour « ${label} »`);
+
+  // Style, matières et étoiles
+  const style = rateStyle([c.outer, ...core].filter(Boolean), fs);
+  if (style.good) good.push(style.good);
+  const fabrics = rateFabrics(c);
+  if (fabrics?.good) good.push(fabrics.good);
+  const love = mean(parts.map((p) => clamp(p.rating || 3, 1, 5))) - 3;
+  const stars = half(7.5 + love * (love > 0 ? 1.25 : 1.75));
+  if (stars >= 9) good.push('Que des pièces que tu adores');
 
   // Tenue presque identique portée il y a peu
   const twin = recentTwin(c, ctx);
   if (twin) better.push(twin === 1 ? 'Presque la même tenue qu’hier' : `Presque la même tenue qu’il y a ${twin} jours`);
 
   // Note globale : moyenne pondérée, tirée vers le bas par le point le plus faible
+  // main : les critères qui font ou défont une tenue ; les autres nuancent la moyenne, sans plus
   const list = [
-    { key: 'colors', label: 'Couleurs', note: colors, w: 0.3 },
-    { key: 'silhouette', label: 'Silhouette', note: silhouette, w: 0.25 },
-    ...(weather != null ? [{ key: 'weather', label: 'Météo', note: weather, w: 0.25 }] : []),
-    { key: 'occasion', label: 'Occasion', note: occasion, w: 0.2 },
+    { key: 'colors', label: 'Couleurs', note: colors, w: 0.27, main: true },
+    { key: 'silhouette', label: 'Silhouette', note: silhouette, w: 0.22, main: true },
+    ...(weather != null ? [{ key: 'weather', label: 'Météo', note: weather, w: 0.23, main: true }] : []),
+    { key: 'style', label: 'Style', note: style.note, w: 0.1, main: true },
+    ...(fabrics ? [{ key: 'fabrics', label: 'Matières', note: fabrics.note, w: 0.06 }] : []),
+    ...(skin != null ? [{ key: 'skin', label: 'Ton teint', note: skin, w: 0.06 }] : []),
+    { key: 'stars', label: 'Tes étoiles', note: stars, w: 0.06 },
   ];
-  const wsum = list.reduce((a, x) => a + x.w, 0);
-  const avg = list.reduce((a, x) => a + x.note * x.w, 0) / wsum;
+  const average = (l) => l.reduce((a, x) => a + x.note * x.w, 0) / l.reduce((a, x) => a + x.w, 0);
+  const core10 = list.filter((x) => x.main);
+  // l'occasion n'entre dans la note (et dans le détail) que si elle la fait monter
+  if (occasion > average(list)) list.push({ key: 'occasion', label: 'Occasion', note: occasion, w: 0.12 });
+  const avg = average(list);
   // chaque point faible (sous 6,5) coûte en plus : une tenue n'est pas meilleure que son maillon faible
-  const deficit = list.reduce((a, x) => a + Math.max(0, 6.5 - x.note), 0);
-  const low = Math.min(...list.map((x) => x.note));
+  const deficit = core10.reduce((a, x) => a + Math.max(0, 6.5 - x.note), 0);
+  const low = Math.min(...core10.map((x) => x.note));
   // et chaque défaut repéré enlève un peu (au plus 1 point)
   const cons = [...new Set(better)];
-  let raw = Math.min(avg - deficit * 0.45 - Math.min(1, cons.length * 0.3), low + 2);
+  let raw = Math.min(avg - deficit * 0.45 - Math.min(1, cons.length * 0.3 + (twin ? 0.2 : 0)), low + 2);
   if (cons.length) raw = Math.min(raw, 9); // pas de 9,5 ni de 10 avec un défaut
   // jamais moins de 2 : une tenue portée reste une tenue, les remarques disent quoi changer
   const note = half(Math.max(2, raw));
 
   // Pas de défaut précis mais une note moyenne : on dit ce qui la retient
   if (!cons.length && note < 8.5) {
-    const weak = list.filter((x) => x.note < 8).sort((a, b) => a.note - b.note)[0];
+    const weak = core10.filter((x) => x.note < 8).sort((a, b) => a.note - b.note)[0];
     const why = {
       colors: 'Couleurs sans fausse note, mais sans accord vraiment marquant',
       silhouette: 'Silhouette sage : pas de jeu de volumes ni de longueurs',
       weather: 'Pas tout à fait le bon niveau de chaleur pour ce temps',
-      occasion: std(fs) > 0.7 ? 'Pièces de styles un peu différents : l’ensemble manque d’unité' : `Un peu en décalage avec « ${label} »`,
+      style: 'Pièces de styles un peu différents : l’ensemble manque d’unité',
     };
     if (weak) cons.push(why[weak.key]);
   }
@@ -232,7 +293,7 @@ export function rateOutfit(ctx, slots) {
     note,
     verdict: verdictOf(note),
     parts: list.map(({ key, label: l, note: n }) => ({ key, label: l, note: n })),
-    good: [...new Set(good)].slice(0, 3),
+    good: [...new Set(good)].slice(0, 4),
     better: cons.slice(0, 4),
     weatherKnown: weather != null,
     outerMissing: unsure,
