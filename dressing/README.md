@@ -183,6 +183,10 @@ tes goûts. Elle apprend de chacun de tes choix.
   au choix, ourlet en magasin), et toujours une marque à découvrir si les deux premières
   sont déjà à toi. Chaque lien ouvre la recherche de la pièce sur le site de la marque, avec
   ta taille probable en dessous (« W32 L32 », « M », « col 40 », « pointure 43 »).
+- **Bons prix sur Vinted** : le lien ouvre la recherche déjà réglée (prix maximum conseillé
+  pour ce genre de pièce, sans dépasser ton budget, neuf ou très bon état, moins cher
+  d'abord). Une envie avec un lien Vinted et un prix affiche si c'est un bon prix. L'app
+  n'interroge jamais Vinted elle-même : tu regardes et tu achètes sur leur site.
 - **Idées pour toi** : des pièces qui compléteraient ton dressing, toujours renouvelées
   avec « Actualiser » (ou « D'autres idées » en bas). Elles sont choisies d'après le
   nombre de tes vêtements avec lesquels elles iraient, les couleurs qui manquent (des

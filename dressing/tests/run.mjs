@@ -740,6 +740,20 @@ check('Mensurations : longueur estimée d’après la taille', M.bodyValue({ hei
 }
 check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee', me).bonus > 0 && M.morphoBonus('woolcoat', { height: 165 }).bonus < 0);
 
+// Vinted : recherche réglée et avis sur le prix
+{
+  const pull = { type: 'Pull', category: 'knit', query: 'pull écru & laine' };
+  const u = new URL(B.vintedUrl(pull, {})).searchParams;
+  check('Vinted : pièce, état et tri dans le lien', u.get('search_text') === 'pull écru & laine homme' && u.getAll('status_ids[]').join() === '6,1,2' && u.get('order') === 'price_low_to_high', String(u));
+  check('Vinted : rayon femme', new URL(B.vintedUrl(pull, { department: 'femme' })).searchParams.get('search_text').endsWith(' femme'));
+  check('Vinted : « homme » une seule fois', new URL(B.vintedUrl({ type: 'T-shirt', query: 't-shirt écru homme' }, {})).searchParams.get('search_text') === 't-shirt écru homme');
+  const coat = B.usedPrice({ type: 'Manteau', category: 'outer' }).max;
+  check('Vinted : un manteau peut coûter plus qu’un pull', coat > B.usedPrice(pull).max && +u.get('price_from') < +u.get('price_to'), `${coat}`);
+  check('Vinted : jamais au-dessus du budget', B.usedPrice({ type: 'Manteau', category: 'outer' }, { budget: '20 € par pièce' }).max === 20);
+  const v = (price) => B.usedPriceVerdict({ ...pull, price })?.text || '';
+  check('Vinted : avis sur le prix', /^Très bon/.test(v(8)) && /^Bon/.test(v(24)) && /cher/.test(v(80)) && B.usedPriceVerdict(pull) === null, [v(8), v(24), v(80)].join(' | '));
+}
+
 // Marques : Vinted + 3
 {
   const mine = [{ name: 'Pull Uniqlo', brand: 'Uniqlo', category: 'knit' }, { name: 'Polo', brand: 'Ralph Lauren', category: 'top' }, { name: 'Jean', brand: 'Zara', category: 'bottom' }];

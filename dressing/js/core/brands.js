@@ -170,9 +170,45 @@ export function brandPicks(advice, { items = [], prefs = {} } = {}) {
   });
 }
 
+/**
+ * Prix conseillé d'une pièce d'occasion : { min, max } en euros. max vaut un peu moins de la moitié du
+ * neuf d'une marque moyenne, sans dépasser ton budget ; min écarte les annonces à 1 €, souvent abîmées.
+ */
+export function usedPrice(advice, prefs = {}) {
+  const fam = familyOf(advice);
+  // un t-shirt ou un accessoire se trouve pour bien moins cher
+  const share = ['tee', 'acc'].includes(fam[0]) ? 0.25 : 0.45;
+  const fair = Math.round((priceOf(2, fam) * share) / 5) * 5;
+  const budget = budgetOf(prefs);
+  const max = budget ? Math.min(fair, budget) : fair;
+  return { min: Math.max(1, Math.round(max * 0.2)), max };
+}
+
+/** Recherche Vinted de la pièce : au bon prix, en très bon état ou neuve, la moins chère d'abord. */
+export function vintedUrl(advice, prefs = {}) {
+  const q = (advice.query || advice.title || '').trim();
+  const dep = prefs.department === 'femme' ? 'femme' : 'homme';
+  const text = q.split(/\s+/).includes(dep) ? q : `${q} ${dep}`;
+  const { min, max } = usedPrice(advice, prefs);
+  const p = new URLSearchParams({ search_text: text, price_from: min, price_to: max, currency: 'EUR', order: 'price_low_to_high' });
+  // états Vinted : 6 neuf avec étiquette, 1 neuf sans étiquette, 2 très bon état
+  for (const id of [6, 1, 2]) p.append('status_ids[]', id);
+  return `https://www.vinted.fr/catalog?${p}`;
+}
+
 /** Vinted d'abord (seconde main), puis les 3 marques choisies. */
 export function shopLinks(advice, ctx = {}) {
-  const q = (advice.query || advice.title || '').trim();
-  const dep = ctx.prefs?.department === 'femme' ? 'femme' : 'homme';
-  return [{ id: 'vinted', label: 'Vinted', url: `https://www.vinted.fr/catalog?search_text=${enc(`${q} ${dep}`)}`, why: 'Seconde main' }, ...brandPicks(advice, ctx)];
+  return [{ id: 'vinted', label: 'Vinted', url: vintedUrl(advice, ctx.prefs), why: `Jusqu’à ${fmtEuro(usedPrice(advice, ctx.prefs).max)}` }, ...brandPicks(advice, ctx)];
+}
+
+const fmtEuro = (n) => `${String(n).replace('.', ',')} €`;
+
+/** Avis sur le prix d'une envie trouvée sur Vinted : { tone, text }, ou null sans prix. */
+export function usedPriceVerdict(wish, prefs = {}) {
+  const price = Number(wish.price);
+  if (!price) return null;
+  const { max } = usedPrice(wish, prefs);
+  if (price <= max * 0.6) return { tone: 'good', text: `Très bon prix : je conseille jusqu’à ${fmtEuro(max)}` };
+  if (price <= max) return { tone: 'good', text: `Bon prix : je conseille jusqu’à ${fmtEuro(max)}` };
+  return { tone: 'warn', text: `Un peu cher d’occasion : vise ${fmtEuro(max)}, ou fais une offre` };
 }
