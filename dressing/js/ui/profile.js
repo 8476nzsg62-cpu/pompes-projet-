@@ -91,6 +91,8 @@ export function Profile() {
     <div class="group-title">Réglages</div>
     <div class="group">
       <${Cell} icon="palette" color="#af52de" label="Thème" value=${themeById(st.settings.theme).name} onClick=${() => openSheet('theme')} />
+      <${Cell} icon="hanger" color="#5e5ce6" label="Animation du matin"><${Switch} checked=${st.settings.intro !== false} label="Animation du matin" onChange=${(intro) => store.updateSettings({ intro })} /><//>
+      ${st.settings.intro !== false ? html`<${Cell} icon="refresh" color="#5e5ce6" label="Revoir l’animation" onClick=${() => dispatchEvent(new Event('dressing-intro'))} />` : null}
       <${Cell} icon="bell" color="#ff3b30" label="Réveil et notifications" value=${st.settings.notifier.enabled ? st.settings.wakeTime : 'Désactivées'} onClick=${() => openSheet('notif')} />
       <${Cell} icon="layers" color="#34c759" label="Widgets" value=${st.settings.notifier.enabled && st.settings.notifier.widget ? `${WIDGETS.length} widgets` : 'Désactivés'} onClick=${() => openSheet('notif', st.settings.notifier.enabled && st.settings.notifier.ownerKey ? { focus: 'widgets' } : {})} />
       <${Cell} icon="speaker" color="#34c759" label="Voix" value=${st.settings.voice.speak ? 'Questions lues' : 'Muette'} onClick=${() => openSheet('voice')} />

@@ -1367,5 +1367,37 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Achats : pantalon taille haute et veste courte mis en avant', buy(mk('new', 'bottom', 'Pantalon', 'Marron', { name: 'Pantalon à pinces taille haute' })).pros.some((p) => /deux tiers de jambe/.test(p)) && buy(mk('new', 'outer', 'Blouson', 'Marron')).pros.some((p) => /Veste courte/.test(p)));
 }
 
+{
+  // L'animation du matin : une fois par jour, tout le dressing rangé et visible à l'écran
+  const K = await import(new URL('js/core/closet.js', here));
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const items = demoItems();
+  const on = { today: '2026-12-28', items };
+  check('Dressing animé : une fois par jour, à la première ouverture', K.introDue({ ...on, last: '2026-12-27' }) && K.introDue({ ...on, last: null }) && !K.introDue({ ...on, last: '2026-12-28' }));
+  check('Dressing animé : jamais si désactivé, animations réduites ou dressing presque vide', !K.introDue({ ...on, off: true }) && !K.introDue({ ...on, reduced: true }) && !K.introDue({ ...on, items: items.slice(0, 2) }) && !K.introDue({ ...on, items: items.filter((i) => i.category !== 'bottom') }));
+  const gs = K.sortCloset(items);
+  check('Dressing animé : chaque pièce dans sa catégorie, sans accessoire', gs.every((g) => g.items.every((i) => g.cats.includes(i.category))) && gs.map((g) => g.id).join() === K.GROUPS.map((g) => g.id).filter((id) => gs.some((g) => g.id === id)).join() && gs.length >= 4);
+  const many = Array.from({ length: 30 }, (_, i) => ({ ...items.find((x) => x.category === 'top'), id: 'm' + i, name: 'T' + i, rating: i === 7 ? 1 : 5 }));
+  const cut = K.sortCloset([...items.filter((i) => i.category !== 'top'), ...many], ['m7']).find((g) => g.id === 'top');
+  check('Dressing animé : un grand dressing est allégé, la tenue du jour reste', cut.items.length === K.MAX_GROUP && cut.items.some((i) => i.id === 'm7'));
+  const size = (i) => ({ outer: { w: 620, h: 930 }, knit: { w: 620, h: 640 }, top: { w: 520, h: 660 }, bottom: { w: 420, h: 1035 }, shoes: { w: 380, h: 170 } }[i.category]);
+  const bad = [];
+  for (const [n, list] of [['petit', items.slice(0, 12)], ['démo', items], ['grand', [...items, ...many]]]) for (const [width, height, top] of [[320, 568, 138], [375, 667, 138], [390, 844, 165], [430, 932, 177], [820, 1180, 142]]) {
+    const L2 = K.layoutCloset(K.sortCloset(list), size, { width, height, top, bottom: 58 });
+    const by = Object.fromEntries(list.map((i) => [i.id, size(i)]));
+    for (const s of L2.slots) {
+      const low = s.stand ? s.y : s.y + s.drop + by[s.id].h * s.k;
+      if (!(s.x > 8 && s.x < width - 8 && low <= height - 20 && s.k > 0.1)) bad.push(`${n} ${width}×${height} ${s.group} x=${s.x.toFixed(0)} bas=${low.toFixed(0)} k=${s.k.toFixed(2)}`);
+    }
+    if (new Set(L2.slots.map((s) => s.id)).size !== L2.slots.length || L2.floor > height - 20) bad.push(`${n} ${width} sol ${L2.floor.toFixed(0)}`);
+  }
+  check('Dressing animé : tout tient à l’écran, du plus petit iPhone à l’iPad', !bad.length, bad.slice(0, 4).join(' ; '));
+  check('Dressing animé : bref (moins de 5 secondes pour 6 pièces)', K.endOf(K.TIMES.pick, 6) + K.TIMES.fade < 5, K.endOf(K.TIMES.pick, 6));
+  // hors ligne : chaque fichier de l'app est bien dans la liste du service worker
+  const sw = readFileSync(new URL('sw.js', here), 'utf8');
+  const missing = ['core', 'ui'].flatMap((d) => readdirSync(new URL(`js/${d}/`, here)).filter((f) => f.endsWith('.js')).map((f) => `js/${d}/${f}`)).filter((f) => !sw.includes(`'${f}'`));
+  check('Hors ligne : tous les fichiers de l’app sont enregistrés', !missing.length, missing.join(', '));
+}
+
 console.log(failed ? `\n${failed} échec(s)` : '\nTout est bon.');
 process.exit(failed ? 1 : 0);

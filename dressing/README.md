@@ -224,6 +224,12 @@ tes goûts. Elle apprend de chacun de tes choix.
   très douce, boutons et bulles en gouttes de verre, le bleu réservé à l'action
   principale et à ce qui est choisi. La nuit, tes pièces sont détourées sur un fond
   anthracite.
+- **Animation du matin** (*Profil* › *Réglages*) : à la première ouverture de la journée, ton
+  dressing apparaît vu de côté, avec tes vraies pièces rangées par catégorie (vestes, pulls,
+  hauts, pantalons, chaussures) et du clair au foncé. Celles du jour sortent des cintres, se
+  tournent vers toi et se posent à leur place dans *Ta tenue du jour*. Environ 4 secondes,
+  une fois par jour ; touche l'écran pour passer. Rien ne se joue si ton iPhone réduit les
+  animations.
 - **Barre d'onglets** : une goutte de verre. Ce qui défile dessous se courbe sur ses bords,
   et la bulle glisse d'un onglet à l'autre en s'étirant ; tu peux aussi la faire glisser du
   doigt. Safari ne sait pas déformer un arrière-plan : la barre contient donc une copie
@@ -460,6 +466,7 @@ dressing/
 │   ├── shoes3d.js    modèles 3D des chaussures (forme, semelle, coutures, laçage)
 │   ├── wear.js       conseils pour porter la tenue · podium.js  pièces qui manquent
 │   ├── precepts.js   proportions en tiers et accords de couleurs (tenues et achats)
+│   ├── closet.js     animation du matin : rangement, placement et déroulé (dessin : ui/closet.js)
 │   ├── ideas.js      idées d'achat et tendances notées · trends.js  tendances de la saison
 │   ├── hem.js        pantalon un peu long et chaussures basses
 │   ├── widget.js     widgets : données et script Scriptable
