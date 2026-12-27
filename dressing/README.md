@@ -99,6 +99,12 @@ tes goûts. Elle apprend de chacun de tes choix.
   dit (« Semelle basse » sur leur fiche) ou si c'est un modèle connu à semelle fine (Nike
   Killshot 2, Adidas Gazelle). S'il n'y a pas d'autre paire, la tenue conseille un revers
   de 3 à 4 cm.
+- **Les proportions en tiers** : une veste courte (ou un haut rentré) avec un pantalon taille haute
+  donne un tiers en haut et deux tiers en bas, la jambe paraît plus longue. Ces tenues sont
+  favorisées, et l'app te dit comment les porter (pantalon à la taille, pull qui s'arrête à la ceinture).
+- **Les accords de couleurs qui marchent** : rouge, bleu et noir ; jaune, bleu et blanc ; bleu, marron
+  et vert ; bordeaux et marine. Dans le doute, une seule couleur de haut en bas. Le gris sur gris, sans
+  rien d'autre, est un peu moins bien noté. Marine et noir restent à éviter ensemble.
 - **La tenue de demain** : en bas de l'écran du jour, un aperçu de la tenue de demain avec
   la météo de demain, sa note sur 10 et ses points forts. Touche-la pour le détail (pourquoi
   elle marche, comment la porter), une autre idée, ou « Je la garde pour demain » pour la retrouver telle
@@ -149,6 +155,10 @@ tes goûts. Elle apprend de chacun de tes choix.
   accords de couleurs, l'équilibre des coupes, la saison, tes occasions, ta colorimétrie et
   ta silhouette), puis la suite du classement. Chaque pièce dit pourquoi et avec combien de
   tes vêtements elle irait.
+- **La couleur qui complète un accord** : les conseils proposent d'abord la couleur qui forme un accord
+  avec tes pièces, et disent lesquelles (« Bordeaux et marine, avec ta surchemise marine »). Si tu
+  préfères les neutres, une seule pièce en couleur vive par liste, en haut ou en accessoire. Les
+  pantalons taille haute et les vestes courtes remontent tant que tu en as peu.
 - **Note le podium** : de 1 à 5 étoiles sur chaque pièce. 1 étoile la retire (et des idées
   d'achat), 5 étoiles la garde en tête et fait remonter les pièces du même genre. Tes notes
   orientent le classement et les prochaines idées.
@@ -445,6 +455,7 @@ dressing/
 │   ├── iso.js        modèles 3D des vêtements (dessinés sur l'appareil)
 │   ├── shoes3d.js    modèles 3D des chaussures (forme, semelle, coutures, laçage)
 │   ├── wear.js       conseils pour porter la tenue · podium.js  pièces qui manquent
+│   ├── precepts.js   proportions en tiers et accords de couleurs (tenues et achats)
 │   ├── ideas.js      idées d'achat et tendances notées · trends.js  tendances de la saison
 │   ├── hem.js        pantalon un peu long et chaussures basses
 │   ├── widget.js     widgets : données et script Scriptable

@@ -2,6 +2,7 @@
 // Des règles de mode classiques, appliquées aux pièces réellement choisies.
 import { typeInfo } from './taxonomy.js';
 import { dragsOnFloor, hemLong } from './hem.js';
+import { highWaist, shortUpper } from './precepts.js';
 
 const shape = (it) => (it ? typeInfo(it.type, it.category).shape : null);
 const form = (it) => (it ? it.formality ?? typeInfo(it.type, it.category).formality ?? 2 : 0);
@@ -19,7 +20,7 @@ const isLeather = (it) => ['derby', 'loafer', 'boot'].includes(shape(it));
 /** Bas « habillé » : on y rentre la chemise. */
 const dressyBottom = (b) => !!b && (form(b) >= 3 || isPleated(b)) && !['jeans', 'cargo', 'joggers', 'shorts'].includes(shape(b));
 
-const PRIO = { drag: -1, collar: 0, hem: 1, waist: 2, outer: 3, hood: 3, buttons: 4, sleeves: 4, cuffs: 5, cuff: 5, belt: 6, scarf: 7, socks: 8 };
+const PRIO = { drag: -1, collar: 0, hem: 1, waist: 2, thirds: 2.5, outer: 3, hood: 3, buttons: 4, sleeves: 4, cuffs: 5, cuff: 5, belt: 6, scarf: 7, socks: 8 };
 
 /**
  * Conseils de port, du plus utile au moins utile.
@@ -93,9 +94,11 @@ export function wearTips(o, P = {}, max = 4, prefs = {}) {
     const bs = shape(bottom);
     if (isPleated(bottom) || bs === 'widepants' || (form(bottom) >= 4 && bs === 'pants')) {
       add('waist', 'ruler', isPleated(bottom) || bs === 'widepants'
-        ? 'Pantalon porté à la taille, au niveau du nombril, avec une ceinture : les plis tombent droit.'
+        ? 'Pantalon porté à la taille, au niveau du nombril, avec la ceinture : un tiers en haut, deux tiers en bas, la jambe paraît plus longue.'
         : 'Pantalon porté à la taille avec une ceinture, pas sur les hanches.');
     }
+    // un pull qui descend sur les hanches coupe la silhouette en deux moitiés égales
+    if (knit && !knitIsOuter && highWaist(bottom) && !shortUpper(knit) && (!outer || shortUpper(outer))) add('thirds', 'ruler', `${/sweat|hoodie/i.test(txt(knit)) ? 'Le sweat' : 'Le pull'} s’arrête à la ceinture, pas sur les hanches : s’il descend plus bas, replie le bord vers l’intérieur.`);
     const what = bs === 'jeans' ? 'le jean' : 'le pantalon';
     if (dragsOnFloor(bottom, shoes, prefs)) add('drag', 'ruler', `Avec ces chaussures basses, ${what} traîne par terre : fais un revers de 3 à 4 cm, ou prends une paire plus haute.`);
     // (les mesures du vêtement n'entrent pas dans les conseils de la tenue : seulement ce que tu as dit)

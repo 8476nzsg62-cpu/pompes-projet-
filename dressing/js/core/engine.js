@@ -780,9 +780,10 @@ function evaluate(c, ctx, P, scores, have, recentSets) {
   // Couleurs
   const colorOrder = [c.outer, c.knit, c.top, c.dress, c.bottom, c.shoes].filter(Boolean).map((p) => ciOf(p));
   const h = harmonyFromInfos(colorOrder);
-  s += h.score * 0.65;
   // Règles de mode : accords classiques, proportions, chaussures, denim, tendances
   const st = styleAnalysis(c, ctx);
+  if (st.palette && h.score < 0.3) { h.score = 0.3; h.label = ''; }
+  s += h.score * 0.65;
   s += st.score;
   // un col mal assorti ne passe que s'il n'y a rien de mieux (clearCollar : on veut vraiment l'éviter)
   if (st.collar?.v < 0) s -= ctx.clearCollar ? 5 : 0.5;

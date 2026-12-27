@@ -6,6 +6,7 @@ import { recommend, emptyMemory, outerCap } from './engine.js';
 import { layerMatch } from './style.js';
 import { manualWeather } from './weather.js';
 import { seasonOf, paletteFit } from './colorimetry.js';
+import { paletteWith, paletteWhy, isGrey, highWaist, shortUpper } from './precepts.js';
 
 const fOf = (it) => it.formality ?? typeInfo(it.type, it.category).formality ?? 2;
 const wOf = (it) => it.warmth ?? typeInfo(it.type, it.category).warmth ?? 2;
@@ -327,8 +328,13 @@ export function evaluatePurchase(candidate, items, ctxBase = {}) {
     else if (accents.some((a) => Math.abs(((colorInfo(a.colors[0]).h - ci.h + 540) % 360) - 180) < 30)) paletteFit = 0.8;
     else paletteFit = neutralShare >= 0.7 ? 0.3 : 0.6;
   }
+  // un accord qui marche avec ce que tu as déjà : ce n'est plus une couleur isolée
+  const accord = ci ? paletteWith(ci.name, cand.category, active) : null;
+  if (accord) paletteFit = Math.max(paletteFit, 0.9);
+  const greys = ci && isGrey(ci.name) && cand.category !== 'shoes' ? active.filter((i) => !['shoes', 'accessory'].includes(i.category) && i.colors?.[0] && isGrey(colorInfo(i.colors[0]).name)).length : 0;
+  if (greys >= 3) paletteFit = Math.min(paletteFit, 0.7);
   let versatility = Math.min(1, outfits / 10);
-  if (ci && !ci.neutral && ci.s > 0.5 && ['bottom', 'outer', 'shoes'].includes(cand.category)) versatility *= 0.75;
+  if (ci && !ci.neutral && !accord && ci.s > 0.5 && ['bottom', 'outer', 'shoes'].includes(cand.category)) versatility *= 0.75;
   if (cand.pattern && !['Uni', 'Texturé'].includes(cand.pattern)) versatility *= 0.8;
   const raw = 0.3 * fitScore + 0.2 * versatility + 0.15 * Math.min(1, pairsWith.length / 8) + 0.15 * styleScore + 0.15 * paletteFit + (fillsGap ? 0.2 : 0) - (redundant.length ? 0.3 : 0) + 0.05;
   const adjusted = raw * (0.72 + 0.28 * paletteFit);
@@ -343,7 +349,11 @@ export function evaluatePurchase(candidate, items, ctxBase = {}) {
   if (redundant.length) cons.push(`Tu as déjà une pièce très proche : ${redundant[0].name}`);
   if (styleScore >= 1) pros.push('Colle à ton style');
   if (paletteFit <= 0.3) cons.push('Une couleur qu’on ne retrouve pas dans ta palette : pièce audacieuse');
-  else if (paletteFit >= 1 && ci) pros.push('Couleur neutre, facile à associer');
+  else if (paletteFit >= 1 && ci && !accord) pros.push('Couleur neutre, facile à associer');
+  if (accord) pros.push(paletteWhy(accord).replace(/\.$/, ''));
+  if (greys >= 3) cons.push(`Tu as déjà ${greys} pièces grises : une autre couleur éviterait le gris sur gris`);
+  if (highWaist(cand)) pros.push('Taille haute : deux tiers de jambe, la silhouette s’allonge');
+  else if (cand.category === 'outer' && shortUpper(cand) && active.some(highWaist)) pros.push('Veste courte : avec un pantalon taille haute, la jambe paraît plus longue');
   if (styleScore <= 0.1) cons.push('Dans un style que tu dis ne pas aimer');
   return { score, verdict, outfits, pairsWith: pairsWith.slice(0, 8), redundant, fillsGap: fillsGap || null, pros, cons, candidate: cand };
 }

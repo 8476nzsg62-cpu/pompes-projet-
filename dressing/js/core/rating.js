@@ -119,6 +119,8 @@ export function rateOutfit(ctx, slots) {
   // Couleurs : accords, harmonie générale, motifs
   const infos = [c.outer, c.knit, c.top, c.dress, c.bottom, c.shoes].filter((p) => p?.colors?.[0]).map((p) => colorInfo(p.colors[0]));
   const h = harmonyFromInfos(infos);
+  // un accord reconnu (rouge, bleu et noir…) n'est jamais « deux couleurs qui se disputent »
+  if (st.palette && h.score < 0.3) { h.score = 0.3; h.label = ''; }
   const patterned = parts.filter((p) => p.pattern && !['Uni', 'Texturé'].includes(p.pattern)).length;
   if (patterned >= 2) better.push('Deux motifs dans la même tenue : garde-en un seul');
   if (h.score < 0 && !better.some((b) => /marine et noir|noir et marine/i.test(b))) better.push(h.label);

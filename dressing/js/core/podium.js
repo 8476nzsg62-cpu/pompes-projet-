@@ -3,9 +3,11 @@
 // (les règles de la mode), ce qu'elle apporterait à TON dressing (combien de tes pièces elle
 // complète, tes couleurs, ton style, ta colorimétrie, la saison) et tes notes : chaque note que
 // tu donnes au podium oriente le classement et les idées d'achat suivantes.
-import { CATALOG, CATS, ideaCandidates, podiumTaste, tasteFactor, colorAdj } from './ideas.js';
+import { CATALOG, CATS, ideaCandidates, podiumTaste, tasteFactor, colorAdj, pairsOf } from './ideas.js';
 import { wardrobeGaps } from './shopping.js';
 import { fmtNote } from './rating.js';
+import { colorInfo } from './colors.js';
+import { paletteWhy } from './precepts.js';
 import { typeInfo } from './taxonomy.js';
 
 /*
@@ -23,7 +25,7 @@ const ESSENTIAL = {
   chelsea: [0.8, 'Une paire de boots en daim : le pont entre baskets et chaussures habillées.'],
   belt: [0.75, 'Une ceinture en cuir assortie à tes chaussures termine une tenue rentrée.'],
   overshirt: [0.75, 'La couche entre la chemise et la veste : très facile à porter.'],
-  pleated: [0.72, 'Le pantalon à pinces apporte de l’allure sans faire costume.'],
+  pleated: [0.72, 'Porté à la taille, il donne deux tiers de jambe : la silhouette s’allonge.'],
   turtle: [0.66, 'Le col roulé fin remplace la chemise sous un manteau.'],
   peacoat: [0.62, 'Un caban : chaud, intemporel et décontracté.'],
   knitpolo: [0.62, 'Plus habillé qu’un t-shirt, plus souple qu’une chemise.'],
@@ -42,7 +44,7 @@ const ESSENTIAL = {
   denimjacket: [0.52, 'La veste décontractée par excellence.'],
   chore: [0.5, 'La veste de travail en toile va avec tous les jeans.'],
   ecrujean: [0.5, 'Un jean écru éclaire les tenues foncées.'],
-  wide: [0.5, 'La silhouette ample du moment.'],
+  wide: [0.5, 'Taille haute et jambe ample, avec un haut court : la silhouette du moment.'],
   halfzip: [0.5, 'Le demi-zip : chaud, net, facile sur un polo.'],
   sweat: [0.5, 'Le sweat col rond, plus net qu’un hoodie.'],
   linen: [0.5, 'La chemise des beaux jours.'],
@@ -94,6 +96,9 @@ export function missingPodium(items, prefs = {}, opts = {}) {
   // aucune paire pour la pluie : des boots en cuir passent pour un vrai manque, pas pour une envie
   const shoes = (items || []).filter((i) => (i.status || 'active') === 'active' && i.category === 'shoes');
   const wetFeet = shoes.length > 0 && !shoes.some(dryShoes);
+  // tu préfères les neutres : une seule pièce en couleur vive au podium, les autres restent neutres
+  const calm = prefs.answers?.colors === 'neutral';
+  const vivid = (x) => !colorInfo(x.s.color).neutral;
   const cands = ideaCandidates(items, prefs, { ...opts, gaps: [], now }).filter((c) => !c.e.fav && ESSENTIAL[c.kind]);
   const out = [];
   for (const c of cands) {
@@ -109,7 +114,8 @@ export function missingPodium(items, prefs = {}, opts = {}) {
     const fit = Math.max(0, Math.min(1.15, best.s.score));
     const factor = tasteFactor(taste, c.kind);
     if (factor === 0) continue;
-    const raw = (0.5 * essential + 0.5 * fit) * (0.3 + 0.7 * missing) * factor;
+    // un vrai manque passe devant une pièce qui ferait seulement un joli accord de couleurs
+    const raw = (0.5 * essential + 0.5 * fit) * (0.3 + 0.7 * missing) * factor + (gapKinds.has(c.kind) ? 0.04 : 0);
     out.push({ c, best, raw, essential, fashion, missing, same, factor, urgent });
   }
   // Variété : pas trois pantalons sur le podium. Chaque pièce déjà retenue dans la même
@@ -127,13 +133,14 @@ export function missingPodium(items, prefs = {}, opts = {}) {
     const [x] = pool.splice(bi, 1);
     x.rank = bv;
     perCat[x.c.cat] = (perCat[x.c.cat] || 0) + 1;
+    if (calm && vivid(x.best) && ranked.some((r) => vivid(r.best))) x.best = x.c.scored.find((s) => !vivid(s)) || x.best;
     ranked.push(x);
   }
   return ranked.map((x, i) => {
     const { c, best } = x;
     const e = c.e;
     const title = e.fixed ? e.title : `${e.title} ${colorAdj(best.c, e.g, e.pl)}`;
-    const alts = c.scored.filter((s) => s !== best && s.s.score >= best.s.score - 0.12).slice(0, 2).map((s) => s.c);
+    const alts = c.scored.filter((s) => s !== best && !(calm && vivid(s)) && s.s.score >= best.s.score - 0.12).slice(0, 2).map((s) => s.c);
     const why = [];
     const gap = gaps.find((g) => g.kind === c.kind && g.priority <= 2);
     if (gap) why.push(gap.short || gap.why);
@@ -142,9 +149,10 @@ export function missingPodium(items, prefs = {}, opts = {}) {
     else if (x.same === 0 && best.s.kin > 1 && KIN[e.type]) why.push(`Tu as déjà ${best.s.kin} ${KIN[e.type]}, mais aucun${/^(ch|pai)/.test(KIN[e.type]) ? 'e' : ''} comme ça.`);
     else if (x.same === 0) why.push('Rien de tel dans ton dressing.');
     else if (x.missing >= 0.6) why.push('Tu en as une seule, dans une autre couleur.');
-    if (best.s.good >= 2) why.push(`Irait avec ${best.s.good} de tes pièces${best.s.bests[0] ? `, comme « ${best.s.bests[0].name} »` : ''}.`);
+    if (best.s.good >= 2) why.push(`Irait avec ${best.s.good} de tes pièces${best.s.bests[0] && !best.s.accord ? `, comme « ${best.s.bests[0].name} »` : ''}.`);
+    if (best.s.accord) why.push(paletteWhy(best.s.accord));
     if (best.s.seasonHit) why.push(`Le ${best.c.toLowerCase()} fait partie de tes couleurs (${best.s.season}).`);
-    else if (best.s.styleHit) why.push(`Dans l’esprit ${best.s.styleHit.toLowerCase()} que tu aimes.`);
+    else if (best.s.styleHit && !best.s.accord) why.push(`Dans l’esprit ${best.s.styleHit.toLowerCase()} que tu aimes.`);
     if (best.s.morphWhy) why.push(`Pour ta silhouette : ${best.s.morphWhy}.`);
     // note « manque » sur 10 : 10 pour un basique essentiel absent qui irait avec tout
     const note = half(Math.max(1, Math.min(10, x.rank * 10.5)));
@@ -162,7 +170,7 @@ export function missingPodium(items, prefs = {}, opts = {}) {
       note,
       noteLabel: fmtNote(note),
       good: best.s.good,
-      partners: best.s.bests || [],
+      partners: pairsOf(best.s).slice(0, 4),
       rating: taste.ratings[c.kind] || 0,
       steered: !taste.ratings[c.kind] && Math.abs(x.factor - 1) >= 0.05 ? (x.factor > 1 ? 'up' : 'down') : null,
       source: 'podium',
