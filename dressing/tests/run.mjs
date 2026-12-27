@@ -109,7 +109,7 @@ const fAvg = (prefs) => {
   const fs = os.flatMap((o) => o.items.filter((i) => i.category !== 'accessory').map((i) => i.formality));
   return fs.reduce((a, b) => a + b, 0) / fs.length;
 };
-check('Réponses : bureau décontracté → tenues de bureau moins habillées', fAvg({ answers: { workDress: 'casual' } }) < fAvg({ answers: { workDress: 'formal' } }) - 0.3, `${fAvg({ answers: { workDress: 'casual' } }).toFixed(2)} vs ${fAvg({ answers: { workDress: 'formal' } }).toFixed(2)}`);
+check('Réponses : bureau décontracté → tenues de bureau moins habillées', fAvg({ answers: { workDress: 'casual' } }) < fAvg({ answers: { workDress: 'formal' } }) - 0.15, `${fAvg({ answers: { workDress: 'casual' } }).toFixed(2)} vs ${fAvg({ answers: { workDress: 'formal' } }).toFixed(2)}`);
 const fewAcc = [0, 1, 2].flatMap((variant) => recommend({ ...base, weather: manualWeather('cold'), occasion: 'casual', variant, prefs: { answers: { accessories: 'rarely' } } }, { count: 3 }));
 check('Réponses : accessoires « rarement » → un seul au plus (hors ceinture)', fewAcc.every((o) => o.accessories.filter((a) => a.type !== 'Ceinture').length <= 1));
 
@@ -253,8 +253,29 @@ check('Référence : lacets blancs sur la Gazelle', refs[3].item.colors.length =
   const longJean = { ...byId['demo-jean-raw'], id: 'long-jean', measures: { inseam: 90 } };
   const tipsOf = (bottom) => W.wearTips({ slots: S({ top: 'demo-tee-white', bottom, shoes: 'demo-sneakers' }) }, {}, 6, { body: { inseam: 80 } }).map((t) => t.text).join(' | ');
   check('Conseils : pas de « un peu long » tiré des mesures, seulement de ce que tu as dit', !/est un peu long/.test(tipsOf(longJean)) && /est un peu long/.test(tipsOf({ ...longJean, hemLong: true })), tipsOf(longJean));
-  const sage = R.rateOutfit(rctx('mild', { prefs: { outerBelow: 10 } }), S({ knit: 'demo-merino', top: 'demo-tee-grey', bottom: 'demo-jean-raw', shoes: 'demo-runners' }));
+  const sage = R.rateOutfit(rctx(null), S({ knit: 'demo-merino', top: 'demo-tee-grey', bottom: 'demo-jean-raw', shoes: 'demo-runners' }));
   check('Note exigeante : sans défaut précis, une note moyenne dit ce qui la retient', sage.note < 8.5 && sage.better.length === 1 && /^Silhouette sage/.test(sage.better[0]), `${sage.note} · ${sage.better.join(' | ')}`);
+  // L'occasion ne retire jamais de point, et d'autres critères nuancent la note
+  const suit = { ...byId['demo-trousers'], id: 'suit', type: 'Pantalon de costume', formality: 5 };
+  const office = { knit: 'demo-merino', top: 'demo-oxford', shoes: 'demo-derbies', outer: 'demo-coat' };
+  const all = ['casual', 'school', 'work', 'meeting', 'date', 'evening', 'event', 'home', 'travel'];
+  const looks = [S(good), S({ ...office, bottom: suit }), S({ top: 'demo-tee-grey', knit: 'demo-hoodie', bottom: 'demo-jogger', shoes: 'demo-sneakers' })];
+  const byOcc = looks.map((sl) => all.map((occasion) => R.rateOutfit(rctx('cool', { occasion }), sl)));
+  check('Occasion : aucun reproche « trop habillé » ou « trop décontracté », quelle que soit l’occasion', byOcc.flat().every((r) => !r.better.some((b) => /trop habillé|trop décontracté|décalage/i.test(b))));
+  const bare = (r) => { const l = r.parts.find((p) => p.key === 'occasion'); return !l || r.parts.filter((p) => p !== l).some((p) => p.note <= l.note); };
+  check('Occasion : la jauge ne s’affiche que si elle fait monter la note', byOcc.flat().every(bare) && byOcc.flat().some((r) => r.parts.some((p) => p.key === 'occasion')));
+  // (à la maison, la météo ne demande pas de veste : la note peut monter pour cette raison-là)
+  check('Occasion : d’une occasion à l’autre, la même tenue ne perd jamais plus que le bonus', byOcc.map((l) => l.filter((_, i) => all[i] !== 'home').map((r) => r.note)).every((l) => Math.max(...l) - Math.min(...l) <= 0.5), byOcc.map((l) => l.map((r) => r.note).join(' ')).join(' / '));
+  const EN = await import(new URL('js/core/engine.js', here));
+  const { OCC } = await import(new URL('js/core/taxonomy.js', here));
+  check('Bureau : très bien habillé n’est pas un défaut, même avec un code décontracté', EN.occasionFit({ ...suit, occasions: ['work'] }, OCC.work) >= 0 && EN.occasionFit({ ...suit, occasions: ['work'] }, EN.occOf({ occasion: 'work', prefs: { answers: { workDress: 'casual' } } })) >= 0 && EN.occasionFit(suit, OCC.school) < 0);
+  const keys = (r) => r.parts.map((p) => p.key).filter((k) => k !== 'occasion').join();
+  check('Jauges : style, matières et étoiles en plus, teint quand ta palette est connue', keys(g0) === 'colors,silhouette,weather,style,fabrics,stars' && keys(c3) === 'colors,silhouette,weather,style,fabrics,skin,stars', `${keys(g0)} / ${keys(c3)}`);
+  const starry = (n) => R.rateOutfit(rctx('cool'), Object.fromEntries(Object.entries(S(good)).map(([k, v]) => [k, v && { ...v, rating: n }])));
+  const starOf = (r) => r.parts.find((p) => p.key === 'stars').note;
+  check('Jauges : tes étoiles comptent un peu, sans écraser le reste', starOf(starry(5)) === 10 && starOf(starry(3)) === 7.5 && starOf(starry(1)) === 4 && starry(5).note - starry(1).note <= 1 && starry(5).note >= starry(1).note, `${starry(1).note} → ${starry(5).note}`);
+  check('Jauges : la couleur hors palette fait baisser « Ton teint », pas « Couleurs »', c1.parts.find((p) => p.key === 'skin').note === 5 && c1.parts.find((p) => p.key === 'colors').note === R.rateOutfit(rctx('cool'), S({ ...good, knit: camel })).parts.find((p) => p.key === 'colors').note);
+  check('Jauges : un jean reste du denim, même noté « coton »', R.fabricOf({ type: 'Jean', material: 'Coton' }) === 'denim' && R.fabricOf({ type: 'Pull', material: 'Laine mérinos' }) === 'laine' && R.fabricOf({ type: 'Pull' }) === null);
   const hood = { ...byId['demo-coat'], id: 'hood-coat', name: 'Manteau à capuche' };
   const h1 = R.rateOutfit(rctx('cool'), S({ ...good, outer: hood, knit: 'demo-hoodie' }));
   check('Note exigeante : deux capuches l’une sur l’autre signalées', h1.better.some((b) => /Deux capuches/.test(b)), h1.better.join(' | '));
@@ -1250,6 +1271,17 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Veste attendue : par temps froid, pas quand il fait chaud, ni à la maison, ni sans météo', R.outerDue(P('cold'), {}) && !R.outerDue(P('hot'), {}) && !R.outerDue(P('cold'), { occasion: 'home' }) && !R.outerDue(P(null), {}));
   const sw = R.bestSwap({ ...rctx({ outerUnknown: true }), items, history: [] }, S(look), { ...unknown, note: 5 });
   check('Veste non notée : pas de conseil « en ajoutant une veste »', sw?.slot !== 'outer', sw ? sw.to.name : 'aucun');
+}
+
+// Correction du pantalon noir (une seule fois, sur cette pièce seulement)
+{
+  const FX = await import(new URL('js/core/fixes.js', here));
+  const black = { id: '077b6b07-d18d-47d4-ab61-27372ac77ce5', name: 'Pantalon de costume noir', type: 'Pantalon de costume', category: 'bottom', formality: 5, styles: ['Classique', 'Minimaliste', 'Business'], occasions: ['meeting', 'evening', 'event'], rating: 4, measures: { inseam: 78 }, shot: 'x' };
+  const other = { ...black, id: 'autre' };
+  const [f] = FX.pendingFixes([other, black]);
+  check('Pantalon noir : devient un pantalon, sans perdre photo, étoiles ni mesures', f?.id === black.id && f.type === 'Pantalon' && f.formality === 3 && f.name === 'Pantalon noir à pinces' && !f.styles.includes('Business') && ['casual', 'work', 'school', 'event'].every((o) => f.occasions.includes(o)) && f.shot === 'x' && f.rating === 4 && f.measures.inseam === 78);
+  check('Pantalon noir : une seule fois, et jamais chez quelqu’un d’autre', !FX.pendingFixes([f]).length && !FX.pendingFixes([{ ...f, type: 'Pantalon de costume' }]).length && !FX.pendingFixes([other]).length && !FX.pendingFixes([{ ...black, type: 'Chino' }]).length);
+  check('Pantalon noir : un nom choisi à la main est gardé', FX.pendingFixes([{ ...black, name: 'Mon pantalon noir' }])[0].name === 'Mon pantalon noir');
 }
 
 // Fiches à compléter

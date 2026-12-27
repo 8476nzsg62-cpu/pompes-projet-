@@ -233,10 +233,13 @@ tes goûts. Elle apprend de chacun de tes choix.
   l'oubli ne fait pas baisser la note : la météo n'est simplement pas jugée. Une surchemise
   et un manteau peuvent être notés ensemble.
 - **Note de chaque tenue** : chaque tenue du calendrier reçoit une note sur 10, avec le
-  détail (couleurs, silhouette, météo du jour, occasion), ce qui marche, ce qui pourrait
-  être mieux, et la pièce de ton dressing qui l'aurait améliorée. La note s'affiche en
+  détail par critère, ce qui marche, ce qui pourrait être mieux, et la pièce de ton dressing qui l'aurait améliorée. La note s'affiche en
   direct quand tu ajoutes un jour passé, et en pastille sur le calendrier (avec ta
   moyenne du mois). La météo d'un jour passé vient d'Open-Meteo (gratuit).
+- **Une jauge par critère** : couleurs, silhouette, météo et style (des pièces du même esprit)
+  comptent le plus ; matières, teint (si ta palette est connue) et étoiles nuancent la note.
+- **L'occasion ne retire jamais de point** : une tenue qui tombe juste gagne un petit bonus, mais
+  être « trop bien habillé » pour le bureau ou les cours n'est plus un défaut.
 - **Le froid compté une seule fois** : veste légère, couches fines et tenue pas assez chaude
   sont le même reproche. La note en retient un, pour qu'une veste portée compte vraiment.
 - **Une note exigeante, avec ses points faibles** : une tenue juste correcte tourne
@@ -249,7 +252,7 @@ tes goûts. Elle apprend de chacun de tes choix.
   Exemples de défauts : col polo
   sur un col de chemise, deux capuches l'une sur l'autre, couleur hors de ta palette
   près du visage, tenue presque identique à celle d'il y a moins de 4 jours, en plus des
-  accords de couleurs, de la météo et de l'occasion. Sans défaut précis, une note moyenne
+  accords de couleurs et de la météo. Sans défaut précis, une note moyenne
   dit ce qui la retient. Les mesures des vêtements (trop court, manches, épaules…) ne
   comptent pas dans la note et ne s'affichent pas sur la tenue : elles restent sur la
   fiche de chaque pièce.
