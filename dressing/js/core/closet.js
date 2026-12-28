@@ -108,7 +108,7 @@ function stand(out, g, sizeOf, { x0, x1, y, k, line, per }) {
       out.cells.push({ x0, x1, y0: r ? was + EDGE : y + BOARD, y1: low, led: 0.55 });
       if (r < Math.ceil(g.items.length / per) - 1) out.boards.push({ x0, x1, y: low, h: EDGE });
     }
-    out.slots.push({ id: it.id, group: g.id, x: x0 + pad + cell * ((i % per) + 0.5), y: low, drop: 0, k: ks, foot: cell, w: size.w * ks, h: size.h * ks, rest: g.id === 'shoes' ? 0.3 : 0, stand: true, order: out.slots.length, row: line });
+    out.slots.push({ id: it.id, group: g.id, x: x0 + pad + cell * ((i % per) + 0.5), y: low - (g.id === 'shoes' ? 0 : 2), drop: 0, k: ks, foot: cell, w: size.w * ks, h: size.h * ks, rest: g.id === 'shoes' ? 0.3 : 0, stand: true, order: out.slots.length, row: line });
   });
   return low;
 }
