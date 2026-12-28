@@ -10,7 +10,7 @@ import { processPhoto } from '../core/image.js';
 import { listen, voiceSupport } from '../core/voice.js';
 import * as store from '../core/store.js';
 import { parseDayKey } from '../core/util.js';
-import { shoppingIdeas, nextIdeasState, trendIdeas, bagIdeas } from '../core/ideas.js';
+import { shoppingIdeas, nextIdeasState, trendIdeas } from '../core/ideas.js';
 import { TRENDS_SEASON } from '../core/trends.js';
 import { linkInfo } from '../core/links.js';
 import { parseRef } from '../core/refs.js';
@@ -82,22 +82,19 @@ function sizeHint(advice, body) {
   return '';
 }
 
-/** Guillemets et ponctuation collés à leur mot : jamais « ou : seuls en bout de ligne. */
-const nb = (t) => String(t || '').replace(/« /g, '«\u00a0').replace(/ ([»:;?!])/g, '\u00a0$1');
-
 /** Carte d'un conseil : « Ce qui manque » ou « Idées pour toi » (même croix, même écran de raison). */
 function AdviceCard({ g, itemsById, department, onWish, index = 0 }) {
   const ref = g.orphan || g.ref;
-  return html`<div class=${'card gap-card' + (g.idea ? ' idea' : '') + (g.pic ? ' has-pic' : '')} style=${g.idea ? `animation-delay:${index * 70}ms` : ''}>
+  return html`<div class=${'card gap-card' + (g.idea ? ' idea' : '')} style=${g.idea ? `animation-delay:${index * 70}ms` : ''}>
     <div class="gap-head">
-      <span class="gap-art"><${ItemArt} item=${{ type: g.type, category: g.category, colors: toColors(g.colors.slice(0, 1)), pic: g.pic }} /></span>
+      <span class="gap-art"><${ItemArt} item=${{ type: g.type, category: g.category, colors: toColors(g.colors.slice(0, 1)) }} /></span>
       <div class="grow">
         ${g.trend ? html`<span class="tag accent idea-tag trend-tag"><${Icon} name="flame" />${g.tag}</span>` : g.idea ? html`<span class="tag accent idea-tag">${g.tag}</span>` : html`<${Prio} p=${g.priority} />`}
         <h3>${g.title}</h3>
       </div>
       <button class="icon-btn gap-x" onClick=${() => openSheet('hidegap', { gap: g })} aria-label=${'Supprimer ce conseil : ' + g.title}><${Icon} name="xmark" /></button>
     </div>
-    <p>${nb(g.why)}</p>
+    <p>${g.why}</p>
     ${ref && itemsById[ref] ? html`<div class="row"><${Thumb} item=${itemsById[ref]} /></div>` : null}
     ${!ref && g.pairs?.some((id) => itemsById[id])
       ? html`<div class="pair-row"><span class="footnote">Avec tes</span>${g.pairs.filter((id) => itemsById[id]).map((id) => html`<${Thumb} item=${itemsById[id]} onClick=${() => openSheet('item', { itemId: id })} />`)}</div>`
@@ -220,13 +217,6 @@ export function Shop() {
     [st.items, st.profile, st.memory, st.outfits, st.wishlist, gaps, trends],
   );
 
-  // Sacoches : tant qu'il n'y en a pas dans le dressing (les 2 meilleures, puis les autres modèles)
-  const [allBags, setAllBags] = useState(false);
-  const bags = useMemo(
-    () => (st.items.length ? bagIdeas(st.items, st.profile, { memory: st.memory, history: st.outfits, wishlist: st.wishlist }) : []),
-    [st.items, st.profile, st.memory, st.outfits, st.wishlist],
-  );
-
   const addWish = async (g) => {
     await store.saveWish(wishFromGap(g));
     store.toast('Ajouté à tes envies', { icon: 'heartFill' });
@@ -274,18 +264,6 @@ export function Shop() {
       </section>`
     : null;
 
-  const more = bags.length - 2;
-  const bagsSection = bags.length
-    ? html`<section class="section" id="bags">
-        <h2 class="section-title">Sacoches <small>${bags.length} modèle${bags.length > 1 ? 's' : ''}</small></h2>
-        <p class="section-sub">Des couleurs qui vont avec tes vestes, tes pulls et tes chaussures.</p>
-        ${(allBags ? bags : bags.slice(0, 2)).map((g, i) => html`<${AdviceCard} key=${g.id} g=${g} index=${i} itemsById=${itemsById} department=${st.profile.department} onWish=${addWish} />`)}
-        ${more > 0
-          ? html`<button class="btn soft block more-ideas" onClick=${() => setAllBags(!allBags)}><${Icon} name="chevronDown" class=${allBags ? 'flip' : ''} />${allBags ? 'Moins de sacoches' : `${more} autre${more > 1 ? 's' : ''} modèle${more > 1 ? 's' : ''}`}</button>`
-          : null}
-      </section>`
-    : null;
-
   return html`<main class="view">
     <div class="head"><div><h1 class="large-title">Shopping</h1><p class="subtitle">Acheter mieux, pas plus</p></div></div>
     <${Segmented} options=${[{ value: 'advice', label: 'Conseils' }, { value: 'wish', label: `Mes envies${st.wishlist.length ? ' (' + st.wishlist.length + ')' : ''}` }]} value=${tab} onChange=${setTab} />
@@ -304,7 +282,6 @@ export function Shop() {
         </section>
 
         <${PodiumSection} />
-        ${bagsSection}
         ${firstIdeas ? [trendsSection, ideasSection, gapsSection] : [gapsSection, trendsSection, ideasSection]}
         ${hiddenCount
           ? html`<div class="section" style="margin-top:-6px"><button class="btn small ghost hidden-link" onClick=${() => openSheet('hiddengaps')}><${Icon} name="trash" />${hiddenCount} conseil${hiddenCount > 1 ? 's' : ''} supprimé${hiddenCount > 1 ? 's' : ''}</button></div>`
@@ -319,7 +296,7 @@ export function Shop() {
   </main>`;
 }
 
-const wishFromGap = (g) => ({ name: g.title, category: g.category, type: g.type, colors: toColors(g.colors), note: g.why, query: g.query || g.searchQuery, priceRange: g.priceRange || '', source: g.source || 'gap', ...(g.pic ? { pic: g.pic } : {}) });
+const wishFromGap = (g) => ({ name: g.title, category: g.category, type: g.type, colors: toColors(g.colors), note: g.why, query: g.query || g.searchQuery, priceRange: g.priceRange || '', source: g.source || 'gap' });
 
 /** « Ajouter un lien » sur une idée : l'article trouvé rejoint tes envies, avec l'idée et ses conseils. */
 export function WishLinkSheet({ id, closing, gap }) {
@@ -341,7 +318,7 @@ export function WishLinkSheet({ id, closing, gap }) {
 }
 
 function wishItem(w) {
-  return { id: w.id, name: w.name, type: w.type, category: w.category, colors: w.colors, thumb: w.photo || null, isCutout: w.isCutout, pic: w.photo ? null : w.pic };
+  return { id: w.id, name: w.name, type: w.type, category: w.category, colors: w.colors, thumb: w.photo || null, isCutout: w.isCutout };
 }
 
 function WishRow({ wish: w }) {

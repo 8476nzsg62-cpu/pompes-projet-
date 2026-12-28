@@ -10,7 +10,6 @@ import { wearCountMap } from './engine.js';
 import { seasonOf, paletteFit } from './colorimetry.js';
 import { morphoBonus } from './morpho.js';
 import { TRENDS } from './trends.js';
-import { BAGS, bagPic } from './bags.js';
 
 const fOf = (it) => it.formality ?? typeInfo(it.type, it.category).formality ?? 2;
 
@@ -172,7 +171,6 @@ function context(items, prefs, { memory = {}, history = [], wishlist = [], gaps 
     gapTypes: new Set((gaps || []).filter((g) => !String(g.id).startsWith('orphan-')).map((g) => g.type)),
     palette: seasonOf(prefs),
     body: prefs.body || {},
-    uses: new Set([...(prefs.occasions || []), ...(prefs.answers?.occasions || [])]),
     podium: podiumTaste(prefs),
   };
 }
@@ -617,90 +615,4 @@ export function trendIdeas(items, prefs = {}, opts = {}) {
       pairs: pairsOf(main.s).slice(0, 3).map((p) => p.id),
     };
   });
-}
-
-/** Déjà une sacoche (ou un sac porté à l'épaule) dans ton dressing ? */
-export const hasBag = (items) => (items || []).some((i) => (i.status || 'active') === 'active' && ['Sacoche', 'Sac'].includes(i.type));
-
-/**
- * Les sacoches qui iraient avec TON dressing, de la plus à la moins adaptée. Même note que les idées
- * (tes vestes, tes pulls, tes chaussures, tes styles, tes couleurs), avec une règle en plus : un sac en
- * cuir reprend la couleur de ta ceinture ou de tes chaussures en cuir. Rien si tu as déjà une sacoche.
- */
-export function bagIdeas(items, prefs = {}, opts = {}) {
-  const { count = 5 } = opts;
-  if (!items?.length || hasBag(items)) return [];
-  // une envie retire ce modèle-là, pas toutes les sacoches de la même couleur
-  const wished = (b) => (opts.wishlist || []).some((w) => String(w.name || '').startsWith(b.title));
-  const ctx = context(items, prefs, { ...opts, gaps: [], wishlist: [] });
-  if (!ctx.active.length) return [];
-  const leather = leatherOf(ctx.active);
-  const tones = [];
-  const cands = [];
-  for (const b of BAGS) {
-    if (ctx.hiddenKinds.has(b.key) || wished(b)) continue;
-    const scored = b.colors
-      .map((c) => {
-        const s = scoreIdea(ctx, b, c, 'accessory');
-        if (!s) return null;
-        const twin = leather ? leatherMatch(c, leather.color) : 0;
-        if (b.leather && twin < 0) return null; // cuir marron avec une ceinture noire : à éviter
-        s.leather = b.leather && twin > 0 ? leather.item : null;
-        // une seule sacoche, portée tous les jours : la couleur qui va avec tout passe avant la nouveauté
-        s.score += (b.leather ? 0.1 : 0.05) * twin + (EVERYDAY[c] || 0) + (b.use && ctx.uses.has(b.use) ? 0.05 : 0) + (SEASON_FIT[ctx.season][b.season] < 0.6 ? -0.05 : 0);
-        return { c, s };
-      })
-      .filter(Boolean)
-      .sort((x, y) => y.s.score - x.s.score);
-    if (!scored.length) continue;
-    if (!applyHidden([{ id: `bag:${b.key}:${scored[0].c}`, kind: b.key, type: b.type, colors: [scored[0].c] }], prefs, opts.now).length) continue;
-    cands.push({ b, scored });
-  }
-  cands.sort((x, y) => y.scored[0].s.score - x.scored[0].s.score);
-  const used = new Set();
-  return cands.slice(0, count).map(({ b, scored }) => {
-    // la couleur varie d'un modèle à l'autre quand elle va presque aussi bien
-    const main = scored.find((x) => !tones.includes(x.c) && x.s.score >= scored[0].s.score - 0.05) || scored[0];
-    tones.push(main.c);
-    const calm = ctx.A.colors === 'neutral';
-    const alts = scored.filter((x) => x !== main && !(calm && !colorInfo(x.s.color).neutral) && x.s.score >= main.s.score - 0.12).slice(0, 2).map((x) => x.c);
-    const it = main.s.leather;
-    const lead = it && !used.has('leather') ? (used.add('leather'), `Même couleur que « ${it.name} » : ceinture, chaussures et sac en cuir s’accordent toujours.`) : '';
-    return {
-      id: `bag:${b.key}:${main.c}`,
-      kind: b.key,
-      idea: true,
-      pic: bagPic(b.key, main.c),
-      title: `${b.title} ${colorAdj(main.c, b.g)}${b.tail || ''}`,
-      why: [b.why, lead, personalWhy(main.s, main.c, used)].filter(Boolean).join(' '),
-      category: 'accessory',
-      type: b.type,
-      colors: [main.c, ...alts],
-      query: `${b.query} ${colorAdj(main.c, b.g)}`,
-      priority: 3,
-      tag: b.tag,
-      score: main.s.score,
-      source: 'bag',
-      pairs: pairsOf(main.s).slice(0, 3).map((p) => p.id),
-    };
-  });
-}
-
-const EVERYDAY = { Noir: 0.13, Marine: 0.06, Anthracite: 0.04, Gris: 0.04, Écru: 0.03 };
-
-/** La couleur de tes cuirs : la ceinture d'abord, sinon les chaussures habillées. */
-function leatherOf(active) {
-  const belt = active.find((i) => i.type === 'Ceinture' && i.colors?.[0]);
-  const shoes = active.find((i) => ['Mocassins', 'Derbies', 'Richelieu', 'Boots', 'Chelsea boots', 'Bottines'].includes(i.type) && i.colors?.[0]);
-  const item = belt || shoes;
-  return item ? { item, color: item.colors[0] } : null;
-}
-const BROWNS = ['Marron', 'Chocolat', 'Camel', 'Beige'];
-/** 1 : même famille de cuir ; -1 : noir avec marron ; 0 : sans avis. */
-function leatherMatch(name, ref) {
-  const dark = (n) => ['Noir', 'Anthracite'].includes(n);
-  if (dark(name) && dark(ref.name)) return 1;
-  if (BROWNS.includes(name) && BROWNS.includes(ref.name)) return 1;
-  if ((dark(name) && BROWNS.includes(ref.name)) || (BROWNS.includes(name) && dark(ref.name))) return -1;
-  return 0;
 }
