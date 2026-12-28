@@ -415,6 +415,10 @@ photo va sur sa pièce (retrouvée par identifiant, puis par nom, puis par mots 
 pack qui n'est pas dans ton dressing est ajoutée, et le reste ne bouge pas. Remettre le même pack
 ne crée pas de doublon. Les photos sont ensuite incluses dans tes sauvegardes.
 
+*Exporter mes photos* (au même endroit) fait le chemin inverse : seulement les photos studio, entières et
+détourées, en fichiers de 15 Mo au plus. Ni journal, ni réglages, ni clés : c'est plus léger et plus
+sûr à envoyer qu'une sauvegarde. Chaque fichier est un pack, il peut donc être remis dans l'app.
+
 Chaque pièce a la photo entière (fiche et dressing) et une version détourée (tenues, notification,
 widgets). Une pièce sans photo studio garde son modèle 3D. Pour revenir à la 3D ou à tes propres
 photos : *Profil* › *Photos* › *Visuel des pièces*.

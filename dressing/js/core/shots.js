@@ -77,3 +77,24 @@ export function packPlan(items, data) {
     lost: all.filter((m) => !m.item && !m.shot.add),
   };
 }
+
+/** Images qui partent dans l'export des photos : la photo studio et sa version détourée (les vignettes se recréent d'elles). */
+export const EXPORT_KEYS = ['shot', 'shotCut'];
+
+/**
+ * Répartit des éléments { size } en fichiers de `max` octets au plus, dans l'ordre.
+ * Un élément plus gros que la limite part seul. Renvoie [[élément, …], …].
+ */
+export function splitBySize(list, max) {
+  const out = [];
+  let total = 0;
+  for (const el of list) {
+    if (!out.length || total + el.size > max) {
+      out.push([]);
+      total = 0;
+    }
+    out[out.length - 1].push(el);
+    total += el.size;
+  }
+  return out;
+}
