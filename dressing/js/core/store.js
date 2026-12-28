@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS = {
   cutout: 'local', // 'local' (gratuit, hors ligne) | 'ai' (modèle de détourage téléchargé) | 'none'
   visual: 'shot', // affichage des pièces : 'shot' (photo studio, sinon modèle 3D) | '3d' | 'photo' (voir shots.js)
   theme: 'auto', // apparence (themes.js) : 'auto' (suit l'iPhone), 'clair' ou 'sombre'
+  closetView: 'grid', // onglet Dressing : 'grid' (vignettes) | 'rack' (portant)
   intro: true, // animation du dressing à la première ouverture de la journée
 };
 

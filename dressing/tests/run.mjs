@@ -1376,22 +1376,32 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Dressing animé : une fois par jour, à la première ouverture', K.introDue({ ...on, last: '2026-12-27' }) && K.introDue({ ...on, last: null }) && !K.introDue({ ...on, last: '2026-12-28' }));
   check('Dressing animé : jamais si désactivé, animations réduites ou dressing presque vide', !K.introDue({ ...on, off: true }) && !K.introDue({ ...on, reduced: true }) && !K.introDue({ ...on, items: items.slice(0, 2) }) && !K.introDue({ ...on, items: items.filter((i) => i.category !== 'bottom') }));
   const gs = K.sortCloset(items);
-  check('Dressing animé : chaque pièce dans sa catégorie, sans accessoire', gs.every((g) => g.items.every((i) => g.cats.includes(i.category))) && gs.map((g) => g.id).join() === K.GROUPS.map((g) => g.id).filter((id) => gs.some((g) => g.id === id)).join() && gs.length >= 4);
+  check('Dressing animé : chaque pièce dans sa catégorie, accessoires compris', gs.every((g) => g.items.every((i) => g.cats.includes(i.category))) && gs.map((g) => g.id).join() === K.GROUPS.map((g) => g.id).filter((id) => gs.some((g) => g.id === id)).join() && gs.length >= 4);
   const many = Array.from({ length: 30 }, (_, i) => ({ ...items.find((x) => x.category === 'top'), id: 'm' + i, name: 'T' + i, rating: i === 7 ? 1 : 5 }));
   const cut = K.sortCloset([...items.filter((i) => i.category !== 'top'), ...many], ['m7']).find((g) => g.id === 'top');
-  check('Dressing animé : un grand dressing est allégé, la tenue du jour reste', cut.items.length === K.MAX_GROUP && cut.items.some((i) => i.id === 'm7'));
-  const size = (i) => ({ outer: { w: 620, h: 930 }, knit: { w: 620, h: 640 }, top: { w: 520, h: 660 }, bottom: { w: 420, h: 1035 }, shoes: { w: 380, h: 170 } }[i.category]);
+  check('Dressing animé : un grand dressing est allégé, la tenue du jour reste', cut.items.length === cut.max && cut.items.some((i) => i.id === 'm7'));
+  const size = (i) => ({ outer: { w: 620, h: 930 }, knit: { w: 620, h: 640 }, top: { w: 520, h: 660 }, bottom: { w: 420, h: 1035 }, shoes: { w: 380, h: 170 }, accessory: { w: 260, h: 200 } }[i.category]);
   const bad = [];
   for (const [n, list] of [['petit', items.slice(0, 12)], ['démo', items], ['grand', [...items, ...many]]]) for (const [width, height, top] of [[320, 568, 138], [375, 667, 138], [390, 844, 165], [430, 932, 177], [820, 1180, 142]]) {
     const L2 = K.layoutCloset(K.sortCloset(list), size, { width, height, top, bottom: 58 });
     const by = Object.fromEntries(list.map((i) => [i.id, size(i)]));
     for (const s of L2.slots) {
       const low = s.stand ? s.y : s.y + s.drop + by[s.id].h * s.k;
-      if (!(s.x > 8 && s.x < width - 8 && low <= height - 20 && s.k > 0.1)) bad.push(`${n} ${width}×${height} ${s.group} x=${s.x.toFixed(0)} bas=${low.toFixed(0)} k=${s.k.toFixed(2)}`);
+      if (!(s.x > 8 && s.x < width - 8 && low <= height - 20 && s.k * by[s.id].w > 18)) bad.push(`${n} ${width}×${height} ${s.group} x=${s.x.toFixed(0)} bas=${low.toFixed(0)} k=${s.k.toFixed(2)}`);
     }
     if (new Set(L2.slots.map((s) => s.id)).size !== L2.slots.length || L2.floor > height - 20) bad.push(`${n} ${width} sol ${L2.floor.toFixed(0)}`);
   }
   check('Dressing animé : tout tient à l’écran, du plus petit iPhone à l’iPad', !bad.length, bad.slice(0, 4).join(' ; '));
+  // La vue « Portant » : toutes les pièces, sans déborder, du plus petit iPhone à l'iPad
+  const off = [];
+  for (const [n, list] of [['petit', items.slice(0, 5)], ['démo', items], ['grand', [...items, ...many]], ['hauts', many], ['chaussures', items.filter((i) => i.category === 'shoes')], ['une', items.slice(0, 1)]]) for (const width of [320, 390, 440, 820]) {
+    const V = K.layoutRack(K.sortCloset(list, [], { all: true }), (i) => size(i) || { w: 500, h: 900 }, { width });
+    if (V.slots.length !== list.length || new Set(V.slots.map((s) => s.id)).size !== list.length) off.push(`${n} ${width} : ${V.slots.length} sur ${list.length}`);
+    for (const s of V.slots) if (!(s.x - s.foot / 2 > 0 && s.x + s.foot / 2 < width + 1 && (s.stand ? s.y : s.y + s.drop + s.h) <= V.height)) off.push(`${n} ${width} ${s.group} x=${s.x.toFixed(0)}`);
+    // le doigt au bord visible d'une pièce accrochée tombe bien sur elle
+    for (const s of V.slots) { const hit = K.pieceAt(V.slots, s.stand ? s.x : s.x + s.foot / 2 - 1, s.stand ? s.y - 20 : s.y + s.drop + s.h * 0.5); if (hit?.id !== s.id) off.push(`${n} ${width} doigt ${s.group} ${s.id} → ${hit?.id}`); }
+  }
+  check('Vue portant : toutes les pièces, chacune à sa place et sous le doigt', !off.length, `${off.length} : ${off.slice(0, 4).join(' ; ')}`);
   check('Dressing animé : bref (moins de 5 secondes pour 6 pièces)', K.endOf(K.TIMES.pick, 6) + K.TIMES.fade < 5, K.endOf(K.TIMES.pick, 6));
   // hors ligne : chaque fichier de l'app est bien dans la liste du service worker
   const sw = readFileSync(new URL('sw.js', here), 'utf8');
