@@ -1047,6 +1047,32 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Pull d’office : une tenue proposée sans pull est moins bien notée, pas une tenue déjà portée', rate(shirt, { proposal: true }).note < rate(shirt).note && rate(shirt, { proposal: true }).better.some((x) => x.startsWith('Sans pull')) && !rate(shirt).better.some((x) => x.startsWith('Sans pull')), `${rate(shirt, { proposal: true }).note} ${rate(shirt).note}`);
 }
 
+// Sacoches : accordées au dressing, une photo par couleur, et plus rien une fois achetée
+{
+  const { BAGS, bagPic } = await import(new URL('js/core/bags.js', here));
+  const { existsSync } = await import('node:fs');
+  const now = new Date('2026-12-25');
+  const acc = (name, type, color, hex) => ({ id: name, name, type, category: 'accessory', colors: [{ name: color, hex }], status: 'active' });
+  const bare = items.filter((i) => i.type !== 'Ceinture' && !['Sacoche', 'Sac'].includes(i.type) && i.category !== 'shoes');
+  const black = [...bare, acc('Ceinture noire', 'Ceinture', 'Noir', '#1c1c1e')];
+  const brown = [...bare, acc('Ceinture marron', 'Ceinture', 'Marron', '#6b4327')];
+  const prefs = { likedStyles: ['Minimaliste', 'Casual'], answers: { workDress: 'casual', colors: 'neutral', accessories: 'often' }, occasions: ['casual', 'work'] };
+  const of = (list, p = prefs, o = {}) => I.bagIdeas(list, p, { now, ...o });
+  const B = of(black);
+  check('Sacoches : plusieurs modèles, chacun avec sa raison et ses liens', B.length >= 3 && B.every((b) => b.type === 'Sacoche' && b.why.length > 60 && b.query && b.pairs.length), B.map((b) => b.title).join(', '));
+  check('Sacoches : ceinture noire → cuir noir, jamais de cuir marron', B.find((b) => b.kind === 'bag-leather')?.colors[0] === 'Noir' && !B.some((b) => /leather|suede/.test(b.kind) && b.colors.some((c) => c !== 'Noir')), B.map((b) => b.colors.join('/')).join(' · '));
+  const brownBag = of(brown).find((b) => b.kind === 'bag-leather');
+  check('Sacoches : ceinture marron → cuir marron', ['Marron', 'Chocolat', 'Camel'].includes(brownBag?.colors[0]) && /Ceinture marron/.test(brownBag.why), brownBag?.title);
+  check('Sacoches : le noir passe devant pour tous les jours', B.find((b) => b.kind === 'bag-nylon')?.colors[0] === 'Noir', B.map((b) => `${b.title} ${b.score.toFixed(2)} ${b.colors.join('/')}`).join(' · '));
+  check('Sacoches : plus rien une fois la sacoche dans le dressing', of([...black, acc('Sacoche', 'Sacoche', 'Noir', '#1c1c1e')]).length === 0);
+  check('Sacoches : rien si tu ne portes pas d’accessoires', of(black, { ...prefs, answers: { ...prefs.answers, accessories: 'rarely' } }).length === 0);
+  const rest = of(black, prefs, { wishlist: [{ name: B[0].title, type: 'Sacoche', colors: [{ name: B[0].colors[0] }] }] });
+  check('Sacoches : une envie retire ce modèle, pas les autres', !rest.some((b) => b.kind === B[0].kind) && rest.length === B.length - 1);
+  check('Sacoches : « Pas mon style » retire ce modèle', !of(black, { ...prefs, shopHidden: [hideEntry(B[0], 'style', { now })] }).some((b) => b.kind === B[0].kind));
+  const missing = BAGS.flatMap((b) => b.colors.map((c) => bagPic(b.key, c))).filter((f) => !existsSync(new URL(f, here)));
+  check('Sacoches : une photo pour chaque modèle et chaque couleur', missing.length === 0, missing.join(', '));
+}
+
 // Achats : ce que tu as déjà ne revient plus, et une paire pour la pluie
 {
   const PD = await import(new URL('js/core/podium.js', here));

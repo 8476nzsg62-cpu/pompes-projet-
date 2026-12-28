@@ -179,6 +179,11 @@ tes goûts. Elle apprend de chacun de tes choix.
   dressing avec lesquels elle irait (touche-les pour ouvrir leur fiche). 4 tendances, et
   jusqu'à 8 avec « autres tendances ». La liste est à mettre à jour à chaque saison
   (`js/core/trends.js`).
+- **Sacoches** : tant qu'il n'y en a pas dans ton dressing, 4 ou 5 modèles (nylon, cuir lisse,
+  petit sac arrondi, besace pour l'ordinateur, daim) avec leur photo, dans la couleur qui va
+  avec le plus de tes pièces. Un sac en cuir reprend toujours la couleur de ta ceinture ou de
+  tes chaussures en cuir. La section disparaît quand tu ajoutes une sacoche
+  (`js/core/bags.js`, photos dans `img/bags/`).
 - **Où l'acheter : Vinted + 3 marques**, sur chaque conseil et chaque envie. Vinted d'abord
   (seconde main), puis exactement 3 marques choisies pour cette pièce parmi une sélection
   (Uniqlo, Zara, Levi's, Ralph Lauren, BonneGueule, Loom, Asphalte, COS, Arket, Saint James,
@@ -472,7 +477,7 @@ dressing/
 │   ├── precepts.js   proportions en tiers et accords de couleurs (tenues et achats)
 │   ├── closet.js     le dressing : rangement, placement et déroulé (dessin : ui/closet-gl.js,
 │   │                 animation du matin : ui/closet.js, vue Portant : ui/closet-view.js)
-│   ├── ideas.js      idées d'achat et tendances notées · trends.js  tendances de la saison
+│   ├── ideas.js      idées d'achat et tendances notées · trends.js  tendances de la saison · bags.js  sacoches
 │   ├── hem.js        pantalon un peu long et chaussures basses
 │   ├── widget.js     widgets : données et script Scriptable
 │   ├── compose.js    mise en page d'une tenue sur un mannequin invisible, à l'échelle

@@ -203,6 +203,7 @@ export function ItemArt({ item, full = false, mode, fill = false }) {
   const shape = typeInfo(item?.type, item?.category).shape;
   const hex = item?.colors?.[0]?.hex;
   const svg = useMemo(() => garmentSVG(shape, hex), [shape, hex]);
+  if (item?.pic) return html`<div class="art"><img src=${item.pic} alt="" decoding="async" /></div>`; // photo fournie avec l'app
   if (imgId && url) return html`<div class="art"><img src=${url} alt="" decoding="async" /></div>`;
   return html`<div class="art" dangerouslySetInnerHTML=${{ __html: svg }}></div>`;
 }

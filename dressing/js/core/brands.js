@@ -15,19 +15,19 @@ const site = (domain) => (q) => `https://www.google.com/search?q=${enc(`site:${d
  */
 export const BRANDS = [
   { id: 'uniqlo', name: 'Uniqlo', tier: 1, styles: ['Minimaliste', 'Casual', 'Classique'], own: /uniqlo/i, url: (q) => `https://www.uniqlo.com/fr/fr/search?q=${enc(q + ' homme')}`, hem: true,
-    g: { tee: 0.9, polo: 0.6, shirt: 0.8, knit: 0.9, sweat: 0.7, chino: 0.75, jeans: 0.6, shorts: 0.6, jacket: 0.5, coat: 0.6, puffer: 0.9, acc: 0.5 } },
+    g: { bag: 0.7, roundbag: 1, laptopbag: 0.5, tee: 0.9, polo: 0.6, shirt: 0.8, knit: 0.9, sweat: 0.7, chino: 0.75, jeans: 0.6, shorts: 0.6, jacket: 0.5, coat: 0.6, puffer: 0.9, acc: 0.5 } },
   { id: 'zara', name: 'Zara', tier: 1.5, styles: ['Streetwear', 'Minimaliste', 'Chic', 'Casual'], own: /zara/i, url: (q) => `https://www.zara.com/fr/fr/search?searchTerm=${enc(q)}&section=MAN`,
-    g: { tee: 0.5, polo: 0.5, shirt: 0.6, knit: 0.5, sweat: 0.6, chino: 0.7, jeans: 0.6, cargo: 0.6, shorts: 0.5, jacket: 0.7, coat: 0.7, tailoring: 0.6, puffer: 0.5, shoes: 0.5, sneakers: 0.4, acc: 0.4 } },
+    g: { bag: 0.5, leatherbag: 0.45, tee: 0.5, polo: 0.5, shirt: 0.6, knit: 0.5, sweat: 0.6, chino: 0.7, jeans: 0.6, cargo: 0.6, shorts: 0.5, jacket: 0.7, coat: 0.7, tailoring: 0.6, puffer: 0.5, shoes: 0.5, sneakers: 0.4, acc: 0.4 } },
   { id: 'hm', name: 'H&M', tier: 1, styles: ['Casual', 'Streetwear', 'Minimaliste'], own: /h\s?&\s?m\b/i, url: (q) => `https://www2.hm.com/fr_fr/search-results.html?q=${enc(q + ' homme')}`,
-    g: { tee: 0.5, polo: 0.4, shirt: 0.4, knit: 0.4, sweat: 0.55, chino: 0.5, jeans: 0.4, cargo: 0.5, shorts: 0.5, jacket: 0.4, acc: 0.4 } },
+    g: { bag: 0.4, roundbag: 0.5, tee: 0.5, polo: 0.4, shirt: 0.4, knit: 0.4, sweat: 0.55, chino: 0.5, jeans: 0.4, cargo: 0.5, shorts: 0.5, jacket: 0.4, acc: 0.4 } },
   { id: 'asos', name: 'ASOS', tier: 1.5, styles: ['Streetwear', 'Casual', 'Minimaliste', 'Sportswear'], own: /asos/i, url: (q) => `https://www.asos.com/fr/search/?q=${enc(q)}`, tall: true,
-    g: { tee: 0.55, polo: 0.5, shirt: 0.5, knit: 0.5, sweat: 0.55, chino: 0.6, jeans: 0.55, cargo: 0.6, shorts: 0.5, jacket: 0.55, coat: 0.55, tailoring: 0.5, sneakers: 0.6, shoes: 0.55, acc: 0.5 } },
+    g: { bag: 0.5, roundbag: 0.55, laptopbag: 0.5, leatherbag: 0.45, tee: 0.55, polo: 0.5, shirt: 0.5, knit: 0.5, sweat: 0.55, chino: 0.6, jeans: 0.55, cargo: 0.6, shorts: 0.5, jacket: 0.55, coat: 0.55, tailoring: 0.5, sneakers: 0.6, shoes: 0.55, acc: 0.5 } },
   { id: 'levis', name: 'Levi’s', tier: 2, styles: ['Casual', 'Vintage', 'Workwear'], own: /levi/i, url: (q) => `https://www.levi.com/FR/fr_FR/search/${enc(q)}`, lengths: true,
     g: { jeans: 1, jacket: 0.75, shirt: 0.45, tee: 0.4, sweat: 0.4 } },
   { id: 'rl', name: 'Ralph Lauren', tier: 3, styles: ['Preppy', 'Classique'], own: /ralph|polo r\.?l/i, url: site('ralphlauren.fr'),
-    g: { polo: 1, shirt: 0.9, knit: 0.9, chino: 0.7, jacket: 0.6, sweat: 0.55, acc: 0.5 } },
+    g: { bag: 0.55, leatherbag: 0.6, polo: 1, shirt: 0.9, knit: 0.9, chino: 0.7, jacket: 0.6, sweat: 0.55, acc: 0.5 } },
   { id: 'lacoste', name: 'Lacoste', tier: 3, styles: ['Preppy', 'Classique', 'Sportswear'], own: /lacoste/i, url: site('lacoste.com'),
-    g: { polo: 0.95, knit: 0.55, sweat: 0.5, sneakers: 0.45 } },
+    g: { bag: 0.85, laptopbag: 0.75, leatherbag: 0.85, polo: 0.95, knit: 0.55, sweat: 0.5, sneakers: 0.45 } },
   { id: 'bonnegueule', name: 'BonneGueule', tier: 3, styles: ['Classique', 'Workwear', 'Minimaliste', 'Casual'], own: /bonne ?gueule/i, url: (q) => `https://bonnegueule.fr/search?q=${enc(q)}`, discover: true,
     note: 'Française, coupes et matières très soignées',
     g: { shirt: 0.9, knit: 0.9, chino: 0.9, jeans: 0.8, jacket: 0.9, coat: 0.75, tee: 0.6 } },
@@ -39,23 +39,23 @@ export const BRANDS = [
     g: { knit: 0.95, jeans: 0.7, tee: 0.6, sweat: 0.6, jacket: 0.6, coat: 0.6 } },
   { id: 'cos', name: 'COS', tier: 2.5, styles: ['Minimaliste', 'Chic'], own: /\bcos\b/i, url: site('cos.com'), discover: true,
     note: 'Minimalisme et belles matières',
-    g: { knit: 0.8, chino: 0.8, coat: 0.9, tee: 0.7, shirt: 0.6, jacket: 0.6, tailoring: 0.6 } },
+    g: { bag: 0.6, roundbag: 0.8, leatherbag: 0.75, knit: 0.8, chino: 0.8, coat: 0.9, tee: 0.7, shirt: 0.6, jacket: 0.6, tailoring: 0.6 } },
   { id: 'arket', name: 'Arket', tier: 2, styles: ['Minimaliste', 'Workwear', 'Casual', 'Classique'], own: /arket/i, url: site('arket.com'), discover: true,
     note: 'Basiques durables, esprit scandinave',
-    g: { knit: 0.8, jacket: 0.8, tee: 0.8, sweat: 0.7, chino: 0.7, shirt: 0.7, coat: 0.7, acc: 0.6 } },
+    g: { bag: 0.65, roundbag: 0.6, laptopbag: 0.7, leatherbag: 0.65, knit: 0.8, jacket: 0.8, tee: 0.8, sweat: 0.7, chino: 0.7, shirt: 0.7, coat: 0.7, acc: 0.6 } },
   { id: 'massimo', name: 'Massimo Dutti', tier: 2.5, styles: ['Classique', 'Chic', 'Preppy'], own: /massimo/i, url: site('massimodutti.com'),
-    g: { knit: 0.8, shirt: 0.8, coat: 0.8, tailoring: 0.8, chino: 0.7, jacket: 0.7, suede: 0.9, shoes: 0.7 } },
+    g: { leatherbag: 0.75, knit: 0.8, shirt: 0.8, coat: 0.8, tailoring: 0.8, chino: 0.7, jacket: 0.7, suede: 0.9, shoes: 0.7 } },
   { id: 'carhartt', name: 'Carhartt WIP', tier: 2.5, styles: ['Workwear', 'Streetwear'], own: /carhartt/i, url: site('carhartt-wip.com'),
-    g: { cargo: 0.9, jacket: 0.9, sweat: 0.8, tee: 0.7, chino: 0.6, acc: 0.8 } },
+    g: { bag: 0.95, roundbag: 0.6, laptopbag: 0.65, cargo: 0.9, jacket: 0.9, sweat: 0.8, tee: 0.7, chino: 0.6, acc: 0.8 } },
   { id: 'af', name: 'Abercrombie & Fitch', tier: 2, styles: ['Casual', 'Preppy'], own: /abercrombie/i, url: site('abercrombie.com'),
     g: { jeans: 0.8, sweat: 0.7, knit: 0.6, tee: 0.6, polo: 0.6, chino: 0.55 } },
   { id: 'saintjames', name: 'Saint James', tier: 3, styles: ['Classique', 'Preppy'], own: /saint[- ]james/i, url: site('saint-james.com'), discover: true,
     note: 'Marinières et pulls marins faits en Normandie',
     g: { knit: 0.75, tee: 0.6, coat: 0.5 } },
   { id: 'patagonia', name: 'Patagonia', tier: 3, styles: ['Workwear', 'Sportswear', 'Casual'], own: /patagonia/i, url: site('patagonia.com'),
-    g: { fleece: 0.95, rain: 0.9, puffer: 0.8, coat: 0.6, acc: 0.6 } },
+    g: { bag: 0.6, fleece: 0.95, rain: 0.9, puffer: 0.8, coat: 0.6, acc: 0.6 } },
   { id: 'nike', name: 'Nike', tier: 2, styles: ['Sportswear', 'Streetwear', 'Casual'], own: /nike/i, url: (q) => `https://www.nike.com/fr/w?q=${enc(q)}`,
-    g: { sneakers: 0.9, sweat: 0.5 } },
+    g: { bag: 0.5, sneakers: 0.9, sweat: 0.5 } },
   { id: 'adidas', name: 'Adidas', tier: 2, styles: ['Sportswear', 'Streetwear', 'Casual', 'Vintage'], own: /adidas/i, url: (q) => `https://www.adidas.fr/search?q=${enc(q)}`,
     g: { sneakers: 0.9, retro: 1, sweat: 0.5 } },
   { id: 'nb', name: 'New Balance', tier: 2.5, styles: ['Sportswear', 'Casual', 'Streetwear'], own: /new ?balance/i, url: site('newbalance.fr'),
@@ -65,6 +65,11 @@ export const BRANDS = [
     g: { sneakers: 0.85 } },
   { id: 'clarks', name: 'Clarks', tier: 2, styles: ['Classique', 'Casual', 'Vintage'], own: /clarks/i, url: site('clarks.com'),
     g: { shoes: 0.8, boots: 0.85 } },
+  { id: 'eastpak', name: 'Eastpak', tier: 2, styles: ['Casual', 'Streetwear', 'Minimaliste'], own: /eastpak/i, url: site('eastpak.com'),
+    g: { bag: 0.85, laptopbag: 0.95 } },
+  { id: 'bleudechauffe', name: 'Bleu de Chauffe', tier: 4, styles: ['Workwear', 'Classique', 'Vintage'], own: /bleu de chauffe/i, url: site('bleu-de-chauffe.com'), discover: true,
+    note: 'Sacs en cuir fabriqués en France',
+    g: { leatherbag: 1 } },
   { id: 'paraboot', name: 'Paraboot', tier: 4, styles: ['Classique', 'Workwear'], own: /paraboot/i, url: site('paraboot.com'), discover: true,
     note: 'Chaussures françaises, cousu norvégien',
     g: { shoes: 1, boots: 0.9 } },
@@ -82,6 +87,11 @@ export function familyOf({ type = '', category = '', kind = '' } = {}) {
   if (/Sneakers|Baskets/.test(t)) return ['sneakers'];
   if (/Boots|Bottines|Chelsea/.test(t)) return ['boots', 'shoes'];
   if (category === 'shoes') return ['shoes'];
+  // les sacs : le cuir (lisse ou daim) n'est pas fait par les mêmes marques que le nylon et la toile
+  if (['bag-leather', 'bag-suede'].includes(kind)) return ['leatherbag'];
+  if (kind === 'bag-round') return ['roundbag'];
+  if (kind === 'bag-laptop') return ['laptopbag'];
+  if (['Sacoche', 'Sac', 'Sac à dos'].includes(t)) return ['bag', 'acc'];
   if (category === 'accessory') return ['acc'];
   if (t === 'Polo') return ['polo', 'tee'];
   if (/^T-shirt|Débardeur/.test(t)) return ['tee'];
@@ -99,7 +109,7 @@ export function familyOf({ type = '', category = '', kind = '' } = {}) {
 }
 
 const PRICE = { 1: 25, 1.5: 40, 2: 60, 2.5: 90, 3: 140, 4: 320 };
-const priceOf = (tier, fam) => PRICE[tier] * (fam.some((f) => ['coat', 'shoes', 'boots', 'puffer', 'rain', 'tailoring', 'suede'].includes(f)) ? 2.2 : fam.some((f) => ['sneakers', 'retro', 'runner', 'jacket', 'jeans'].includes(f)) ? 1.5 : 1);
+const priceOf = (tier, fam) => PRICE[tier] * (fam.some((f) => ['coat', 'shoes', 'boots', 'puffer', 'rain', 'tailoring', 'suede', 'leatherbag'].includes(f)) ? 2.2 : fam.some((f) => ['sneakers', 'retro', 'runner', 'jacket', 'jeans'].includes(f)) ? 1.5 : 1);
 
 /** « 50 € par pièce » → 50 */
 export function budgetOf(prefs = {}) {
