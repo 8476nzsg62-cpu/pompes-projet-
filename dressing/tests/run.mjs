@@ -1265,6 +1265,9 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
     const y1 = (id) => c.pieces.find((p) => p.item.id === id).content.y1;
     check(`Photos dans une tenue : le bas du dessous (${shape}) ne dépasse pas du pull`, y1('t') <= y1('k') - 45, `${y1('t')} / ${y1('k')}`);
   }
+  const im = { type: 'x', data: '' };
+  check('Films 3D : un pack de films est reconnu, un pack de photos non', SH.onlyFilms([{ images: { film: im, filmEnd: im } }]) && !SH.onlyFilms([{ images: { film: im } }, { images: { shot: im } }]) && !SH.onlyFilms([]));
+  check('Films 3D : le visuel de la fiche ne change pas', SH.visualOf({ film: 'f', iso: 'i' }, 'shot') === 'iso' && SH.visualOf({ film: 'f' }, 'shot') === 'own');
   check('Pack de photos : une sauvegarde n’est pas prise pour un pack', !SH.isPack({ app: 'dressing', items: [] }) && SH.isPack(pack));
 }
 
@@ -1370,6 +1373,13 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
 {
   // L'animation du matin : une fois par jour, tout le dressing rangé et visible à l'écran
   const K = await import(new URL('js/core/closet.js', here));
+  {
+    const f = (id, category, film = 'v') => ({ id, category, film });
+    const all = [f('ch', 'shoes'), f('ve', 'outer'), f('ce', 'accessory'), f('mo', 'accessory'), f('pa', 'bottom'), f('ts', 'top'), f('pu', 'knit')];
+    check('Dressing 3D : les pièces sortent dans l’ordre où l’on s’habille, six au plus', K.filmOrder(all).map((i) => i.id).join() === 'ts,pu,ve,pa,ch,ce', K.filmOrder(all).map((i) => i.id).join());
+    check('Dressing 3D : une pièce sans film est passée', K.filmOrder([f('a', 'top'), f('b', 'knit', null), f('c', 'bottom'), undefined]).map((i) => i.id).join() === 'a,c');
+    check('Dressing 3D : trop peu de films, l’animation dessinée prend le relais', K.filmOrder([f('a', 'top'), f('m', 'accessory')]).length === 0);
+  }
   const { readFileSync, readdirSync } = await import('node:fs');
   const items = demoItems();
   const on = { today: '2026-12-28', items };

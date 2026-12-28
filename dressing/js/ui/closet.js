@@ -13,7 +13,7 @@ import { createScene, closetPieces, garmentOf, drawInside, drawFront, drawPiece,
 
 const LS_KEY = 'dressing-intro';
 const lastPlayed = () => { try { return localStorage.getItem(LS_KEY); } catch (_) { return null; } };
-const markPlayed = () => { try { localStorage.setItem(LS_KEY, dayKey()); } catch (_) { /* stockage plein */ } };
+export const markPlayed = () => { try { localStorage.setItem(LS_KEY, dayKey()); } catch (_) { /* stockage plein */ } };
 const reduced = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export function shouldPlay(st = getState()) {
@@ -22,7 +22,7 @@ export function shouldPlay(st = getState()) {
 }
 
 /** Les pièces affichées dans « Ta tenue du jour » : identifiant, cadre de l'image à l'écran, ordre. Vide si pas prêt. */
-function boardPieces() {
+export function boardPieces() {
   const out = [];
   for (const b of document.querySelectorAll('.shell > .view .outfit-card .outfit-top ~ .board .piece[data-id]')) {
     const img = b.querySelector('.art img, .art svg');
@@ -32,6 +32,20 @@ function boardPieces() {
     out.push({ id: b.dataset.id, z: Number(b.style.zIndex) || 0, x: host.left + b.offsetLeft, y: host.top + b.offsetTop, w: b.offsetWidth, h: b.offsetHeight });
   }
   return out;
+}
+
+/** Surveille l'écran : renvoie une fonction (t en secondes) → les pièces, dès que la tenue est prête (météo comprise) et stable. */
+export function watchOutfit() {
+  let seen = '', since = 0;
+  return (t) => {
+    const list = boardPieces();
+    const s = getState(), w = s.weather;
+    const key = list.length ? `${list.map((p) => p.id)}@${w?.at || 0}` : '';
+    if (key !== seen) { seen = key; since = t; }
+    // la météo du jour peut encore changer la tenue : on lui laisse le temps d'arriver (hors ligne, on n'attend pas plus)
+    const wx = !s.settings.location || t > 3 || (w && (w.manual || Date.now() - w.at < 30 * 60 * 1000));
+    return key && wx && t - since > 0.35 ? list : null;
+  };
 }
 
 export function ClosetIntro({ onDone }) {
@@ -79,21 +93,12 @@ export function ClosetIntro({ onDone }) {
     });
 
     let t0 = 0, last = 0, slow = 0, frames = 0;
-    let pickAt = Infinity, chosen = [], seen = '', since = 0;
+    let pickAt = Infinity, chosen = [];
     const opened = performance.now();
     let ready = false;
     Promise.race([loading, new Promise((r) => setTimeout(r, 2200))]).then(() => { ready = true; });
 
-    /** La tenue est-elle prête (météo comprise) et stable depuis un instant ? */
-    const lookForOutfit = (t) => {
-      const list = boardPieces();
-      const s = getState(), w = s.weather;
-      const key = list.length ? `${list.map((p) => p.id)}@${w?.at || 0}` : '';
-      if (key !== seen) { seen = key; since = t; }
-      // la météo du jour peut encore changer la tenue : on lui laisse le temps d'arriver (hors ligne, on n'attend pas plus)
-      const wx = !s.settings.location || t > 3 || (w && (w.manual || Date.now() - w.at < 30 * 60 * 1000));
-      return key && wx && t - since > 0.35 ? list : null;
-    };
+    const lookForOutfit = watchOutfit();
 
     const frame = (now) => {
       if (!alive) return;

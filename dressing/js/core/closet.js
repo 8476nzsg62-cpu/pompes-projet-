@@ -12,6 +12,20 @@ export function introDue({ last, today, items = [], off = false, reduced = false
   return has('top', 'knit', 'dress') && has('bottom', 'dress') && items.filter((i) => (i.status || 'active') === 'active').length >= 6;
 }
 
+/** Le film 3D du matin : durée d'une pièce, pause sur la dernière, fondu entre deux (secondes). */
+export const FILM = { step: 1.3, last: 0.55, fade: 0.3, max: 6 };
+
+/**
+ * Les pièces de la tenue à montrer en 3D, dans l'ordre où l'on s'habille. Les accessoires ne passent que
+ * s'il reste de la place. Vide si moins de deux vêtements ont leur film : l'autre animation se joue alors.
+ */
+export function filmOrder(items) {
+  const rank = ['top', 'knit', 'dress', 'outer', 'bottom', 'shoes', 'accessory'];
+  const list = items.filter((i) => i?.film).sort((a, b) => rank.indexOf(a.category) - rank.indexOf(b.category));
+  if (list.filter((i) => i.category !== 'accessory').length < 2) return [];
+  return list.slice(0, FILM.max);
+}
+
 /** Les groupes du dressing, dans l'ordre : deux tringles, et des étagères là où il reste de la place dessous. */
 export const GROUPS = [
   { id: 'outer', label: 'Vestes', cats: ['outer'], rail: 0, max: 14 },

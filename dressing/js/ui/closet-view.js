@@ -6,6 +6,7 @@ import { artSource } from './outfit-art.js';
 import { Icon } from './icons.js';
 import { isDark } from '../core/themes.js';
 import { EYE, sortCloset, layoutRack, pieceAt, outCubic, smooth, clamp, swing } from '../core/closet.js';
+import { PieceFilm } from './closet-film.js';
 import { createScene, closetPieces, drawInside, drawFront, drawPiece, drawFlying, flightPose, restPose } from './closet-gl.js';
 
 export const canRack = () => !!globalThis.WebGL2RenderingContext;
@@ -194,7 +195,7 @@ export function ClosetView({ items, onOpen, describe }) {
     return () => removeEventListener('resize', onSize);
   }, [key, failed, gen]);
 
-  const take = (id) => { api.current?.take(id); setFocus(id); setTip(null); };
+  const take = (id) => { if (!byId.get(id)?.film) api.current?.take(id); setFocus(id); setTip(null); }; // avec un film, la pièce sort en 3D
   const back = () => { api.current?.back(); setFocus(null); };
 
   /* Le doigt : glisser en travers feuillette les cintres, monter ou descendre fait défiler la page. */
@@ -240,6 +241,7 @@ export function ClosetView({ items, onOpen, describe }) {
     <div class="rack-hit" role="img" aria-label=${`Ton dressing sur portant, ${items.length} pièce${items.length > 1 ? 's' : ''}`} onPointerDown=${onDown} onPointerMove=${onMove} onPointerUp=${onUp} onPointerCancel=${onCancel} onPointerLeave=${(e) => { if (e.pointerType === 'mouse' && !touch.current) onCancel(); }}></div>
     ${tip && !focus ? html`<span class="rack-tip" style=${`left:${clamp(tip.x, 120, lay.W - 120)}px;top:${Math.max(4, tip.y)}px`}>${tip.name}</span>` : null}
     <ul class="sr-only">${items.map((i) => html`<li key=${i.id}><button type="button" onClick=${() => onOpen(i.id)}>${i.name || i.type}</button></li>`)}</ul>
+    ${cur?.film ? html`<${PieceFilm} item=${cur} onOpen=${() => onOpen(cur.id)} onClose=${back} />` : null}
     ${cur ? html`<div class="rack-card" key=${cur.id}>
       <button type="button" class="grow" onClick=${() => onOpen(cur.id)}><b>${cur.name || cur.type || 'Sans nom'}</b><span>${describe(cur)}</span></button>
       <button type="button" class="btn primary small" aria-label="Voir la fiche" onClick=${() => onOpen(cur.id)}>Fiche</button>

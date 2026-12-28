@@ -18,7 +18,8 @@ import { BigQuizSheet, MorphoSheet, ColorSheet, MeasureSheet } from './morpho.js
 import { syncNotifier } from '../core/notify.js';
 import { applyTheme, onMode } from '../core/themes.js';
 import { TabBar } from './tabbar.js';
-import { ClosetIntro, shouldPlay } from './closet.js';
+import { shouldPlay } from './closet.js';
+import { MorningIntro } from './closet-film.js';
 import * as store from '../core/store.js';
 
 const SHEETS = {
@@ -135,7 +136,7 @@ function App() {
     <${TabBar} tabs=${TABS} tab=${tab} go=${go} />
     <${Sheets} />
     <${Toast} toast=${st.toast} />
-    ${intro ? html`<${ClosetIntro} key=${intro} onDone=${() => setIntro(0)} />` : null}
+    ${intro ? html`<${MorningIntro} key=${intro} onDone=${() => setIntro(0)} />` : null}
   </div>`;
 }
 

@@ -6,7 +6,7 @@ import { uid, dayKey } from './util.js';
 import { demoItems } from './demo.js';
 import { fetchWeather } from './weather.js';
 import { withOccasions, OCC_V } from './taxonomy.js';
-import { isPack, packPlan, SHOT_KEYS } from './shots.js';
+import { isPack, packPlan, onlyFilms, SHOT_KEYS } from './shots.js';
 import { pendingFixes } from './fixes.js';
 
 export const DEFAULT_SETTINGS = {
@@ -475,7 +475,7 @@ export async function importShots(data) {
       patch[k] = uid();
       images.push([patch[k], { type: im.type, data: b64ToBuf(im.data) }]);
     }
-    todo.push({ base: item || newItem(shot.add), patch: { ...patch, shotH: shot.h || null } });
+    todo.push({ base: item || newItem(shot.add), patch: onlyFilms([shot]) ? patch : { ...patch, shotH: shot.h || null } });
   }
   await idb.putMany('images', images);
   // les images ont pris un moment : on repart de la fiche du moment (un modèle 3D a pu être refait entre-temps)
@@ -490,7 +490,7 @@ export async function importShots(data) {
   state.items = [...recs, ...state.items.filter((i) => !ids.has(i.id))].sort(byCreated);
   await idb.putMany('items', recs.map((r) => [r.id, r]));
   for (const id of old) await deleteImage(id);
-  if (plan.update.length + plan.add.length) await updateSettings({ visual: 'shot' });
+  if (plan.update.length + plan.add.length && !onlyFilms(data.shots)) await updateSettings({ visual: 'shot' });
   return { updated: plan.update.length, added: plan.add.map((m) => m.shot.add.name), lost: plan.lost.map((m) => m.shot.label || m.shot.match?.name || 'Photo') };
 }
 
