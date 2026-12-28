@@ -15,6 +15,7 @@ import { hemLong, lowShoe } from '../core/hem.js';
 import { visualsOf } from '../core/shots.js';
 import { INFOS, completeness, missingInfos, missingLabel, infoLabel } from '../core/complete.js';
 import { OnYouCard } from './morpho.js';
+import { ClosetView, canRack } from './closet-view.js';
 
 /** Ce que changent les étoiles d'une pièce sur la fréquence à laquelle elle t'est proposée. */
 export const STAR_WORD = { 1: 'Bof', 2: 'Moyen', 3: 'Bien', 4: 'J’adore', 5: 'Coup de cœur' };
@@ -62,23 +63,30 @@ export function Wardrobe() {
   const hasDemo = st.items.some((i) => i.demo);
   const total = st.items.filter((i) => (i.status || 'active') !== 'archived').length;
 
+  const rack = st.settings.closetView === 'rack' && canRack();
+
   return html`<main class="view">
     <div class="head">
       <div>
         <h1 class="large-title">Dressing</h1>
         <p class="subtitle">${total} pièce${total > 1 ? 's' : ''}${laundry ? ` · ${laundry} au lavage` : ''}</p>
       </div>
-      <div class="actions"><button class="icon-btn accent" onClick=${() => openSheet('add')} aria-label="Ajouter une pièce"><${Icon} name="plus" /></button></div>
+      <div class="actions">
+        ${canRack() && st.items.length ? html`<div class="view-pick" role="group" aria-label="Affichage du dressing">
+          ${[['grid', 'grid', 'Vignettes'], ['rack', 'hanger', 'Portant']].map(([id, icon, label]) => html`<button type="button" key=${id} class=${rack === (id === 'rack') ? 'on' : ''} aria-pressed=${rack === (id === 'rack')} aria-label=${label} onClick=${() => store.updateSettings({ closetView: id })}><${Icon} name=${icon} /></button>`)}
+        </div>` : null}
+        <button class="icon-btn accent" onClick=${() => openSheet('add')} aria-label="Ajouter une pièce"><${Icon} name="plus" /></button>
+      </div>
     </div>
     <div class="toolbar">
       <div class="input-wrap"><${Icon} name="search" /><input class="input search" type="search" placeholder="Rechercher (couleur, marque…)" value=${q} onInput=${(e) => setQ(e.currentTarget.value)} /></div>
     </div>
     <${Chips} scroll options=${[{ value: 'all', label: 'Tout', count: inStatus.length }, ...(todo.items.length || todoOn ? [{ value: 'todo', label: 'À compléter', count: todo.items.length }] : []), ...CATEGORIES.filter((c) => counts[c.id] || cat === c.id).map((c) => ({ value: c.id, label: c.label, count: counts[c.id] }))]} value=${cat} onChange=${(v) => { setCat(v); if (v === 'todo') { setStatus('active'); setLack('all'); } }} />
     <div style="margin-top:8px">
-      ${todoOn ? html`<${Chips} key="todo" scroll small options=${[{ value: 'all', label: 'Tout ce qui manque' }, ...INFOS.filter((x) => todo.counts[x.id]).map((x) => ({ value: x.id, label: x.label, count: todo.counts[x.id] }))]} value=${need} onChange=${setLack} />` : html`<${Chips} key="sort"
+      ${rack && !todoOn && !laundry && !archived ? null : todoOn ? html`<${Chips} key="todo" scroll small options=${[{ value: 'all', label: 'Tout ce qui manque' }, ...INFOS.filter((x) => todo.counts[x.id]).map((x) => ({ value: x.id, label: x.label, count: todo.counts[x.id] }))]} value=${need} onChange=${setLack} />` : html`<${Chips} key="sort"
         scroll
         small
-        options=${[...SORTS, ...(laundry || status === 'laundry' ? [{ value: 'st:laundry', label: `Au lavage (${laundry})`, icon: 'washer' }] : []), ...(archived || status === 'archived' ? [{ value: 'st:archived', label: `Archivées (${archived})` }] : [])]}
+        options=${[...(rack ? [] : SORTS), ...(laundry || status === 'laundry' ? [{ value: 'st:laundry', label: `Au lavage (${laundry})`, icon: 'washer' }] : []), ...(archived || status === 'archived' ? [{ value: 'st:archived', label: `Archivées (${archived})` }] : [])]}
         value=${status !== 'active' ? 'st:' + status : sort}
         onChange=${(v) => (v.startsWith('st:') ? setStatus(status === v.slice(3) ? 'active' : v.slice(3)) : (setStatus('active'), setSort(v)))}
       />`}
@@ -88,7 +96,9 @@ export function Wardrobe() {
       ? html`<div class="demo-banner" style="margin-top:14px"><${Icon} name="info" /><span class="grow">Ce sont des pièces d'exemple pour essayer l'app.</span>
           <button class="btn small" onClick=${async () => { if (await askConfirm({ title: "Retirer le dressing d'exemple ?", confirm: 'Retirer', destructive: true })) store.removeDemo(); }}>Retirer</button></div>`
       : null}
-    ${list.length
+    ${list.length && rack && !todoOn
+      ? html`<${ClosetView} items=${list} onOpen=${(id) => openSheet('item', { itemId: id })} describe=${(i) => [i.type || CAT[i.category]?.one, i.colors?.[0]?.name, wear[i.id] ? `portée ${wear[i.id]}×` : ''].filter(Boolean).join(' · ')} />`
+      : list.length
       ? html`<div class="grid" style="margin-top:14px">${list.map((it, i) => html`<${ItemCard} key=${it.id} item=${it} index=${i} count=${wear[it.id] || 0} todo=${todoOn && need} />`)}</div>`
       : todoOn && !todo.items.length
         ? html`<${Empty} title="Tout est complet" text="Il ne manque plus rien sur tes fiches." />`

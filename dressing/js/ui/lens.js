@@ -117,6 +117,9 @@ export function createLens(host, page) {
       n.removeAttribute('id');
       n.removeAttribute('name');
     }
+    // une toile ne se clone pas : la vue « Portant » recopie la sienne
+    const drawn = twin.querySelectorAll('canvas');
+    from.querySelectorAll('canvas').forEach((c, i) => c.paint?.(drawn[i]));
     const imgs = [...twin.querySelectorAll('img')];
     for (const i of imgs) i.decoding = 'sync';
     // on attend les images de la copie, pour que la barre ne clignote pas

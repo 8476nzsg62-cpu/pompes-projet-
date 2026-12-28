@@ -2,11 +2,15 @@
 // modèle 3D, et la même pièce détourée pour composer les tenues.
 // Champs d'une pièce : shot (photo), shotThumb (vignette), shotCut (détourée), shotMini (détourée, petite),
 // shotH (hauteur de la pièce dans une tenue, en unités de compose.js, si elle diffère de son type).
+// film (petite vidéo : la pièce sort du dressing en 3D) et filmEnd (sa dernière image, si la vidéo est refusée).
 // Les photos arrivent par un « pack » (fichier .json) importé depuis Profil › Sauvegarde et données :
 // il n'ajoute que des images, sans toucher au reste du dressing.
 // Module pur (sans DOM ni stockage), testé par tests/run.mjs.
 
-export const SHOT_KEYS = ['shot', 'shotThumb', 'shotCut', 'shotMini'];
+export const SHOT_KEYS = ['shot', 'shotThumb', 'shotCut', 'shotMini', 'film', 'filmEnd'];
+
+/** Un pack qui n'apporte que des films 3D : les photos et leur taille restent celles d'avant. */
+export const onlyFilms = (shots) => shots.length > 0 && shots.every((s) => s.images?.film && !s.images.shot && !s.images.shotCut);
 
 /**
  * Quel visuel montrer : 'shot' (photo studio), 'iso' (modèle 3D) ou 'own' (ta photo, sinon une illustration).

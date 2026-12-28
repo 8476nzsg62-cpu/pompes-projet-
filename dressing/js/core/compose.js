@@ -52,6 +52,9 @@ function measureOf(m, item, cat) {
   return { imgW, imgH, box, anchor };
 }
 
+/** Taille d'une image et boîte du vêtement, en unités de vêtement (pour ranger le dressing à l'échelle). */
+export const sizeUnits = (m, shape, cat) => measureOf(m, { shape }, cat);
+
 function place(entry, ax, ay, mode = 'anchor') {
   // mode 'anchor' : le point d'accroche de la pièce va en (ax, ay)
   // mode 'top' : le milieu du haut du vêtement va en (ax, ay) ; 'center' : son centre

@@ -18,7 +18,7 @@ import { KnowYou } from './questions.js';
 import { Calendar } from './history.js';
 import { MorphoColorCard } from './morpho.js';
 import { THEMES, themeById, isDark } from '../core/themes.js';
-import { isPack, packPlan } from '../core/shots.js';
+import { isPack, packPlan, onlyFilms } from '../core/shots.js';
 
 export function Profile() {
   const st = useStore();
@@ -91,6 +91,8 @@ export function Profile() {
     <div class="group-title">Réglages</div>
     <div class="group">
       <${Cell} icon="palette" color="#af52de" label="Thème" value=${themeById(st.settings.theme).name} onClick=${() => openSheet('theme')} />
+      <${Cell} icon="hanger" color="#5e5ce6" label="Animation du matin"><${Switch} checked=${st.settings.intro !== false} label="Animation du matin" onChange=${(intro) => store.updateSettings({ intro })} /><//>
+      ${st.settings.intro !== false ? html`<${Cell} icon="refresh" color="#5e5ce6" label="Revoir l’animation" onClick=${() => dispatchEvent(new Event('dressing-intro'))} />` : null}
       <${Cell} icon="bell" color="#ff3b30" label="Réveil et notifications" value=${st.settings.notifier.enabled ? st.settings.wakeTime : 'Désactivées'} onClick=${() => openSheet('notif')} />
       <${Cell} icon="layers" color="#34c759" label="Widgets" value=${st.settings.notifier.enabled && st.settings.notifier.widget ? `${WIDGETS.length} widgets` : 'Désactivés'} onClick=${() => openSheet('notif', st.settings.notifier.enabled && st.settings.notifier.ownerKey ? { focus: 'widgets' } : {})} />
       <${Cell} icon="speaker" color="#34c759" label="Voix" value=${st.settings.voice.speak ? 'Questions lues' : 'Muette'} onClick=${() => openSheet('voice')} />
@@ -555,22 +557,22 @@ export function DataSheet({ id, closing }) {
   // pack de photos studio : ajoute des images, sans rien remplacer d'autre
   const addShots = async (data) => {
     const plan = packPlan(store.getState().items, data);
-    const n = plan.update.length, extra = plan.add.map((m) => m.shot.add.name);
+    const n = plan.update.length, extra = plan.add.map((m) => m.shot.add.name), films = onlyFilms(data.shots);
     if (!n && !extra.length) {
-      store.toast('Aucune pièce ne correspond à ces photos', { tone: 'bad', icon: 'info' });
+      store.toast(films ? 'Aucune pièce ne correspond à ce fichier' : 'Aucune pièce ne correspond à ces photos', { tone: 'bad', icon: 'info' });
       return;
     }
     const message = [
-      n ? (n > 1 ? `${n} pièces reçoivent leur photo.` : 'Une pièce reçoit sa photo.') : '',
+      n ? (films ? `${n > 1 ? `${n} pièces sortiront` : 'Une pièce sortira'} du dressing en 3D.` : n > 1 ? `${n} pièces reçoivent leur photo.` : 'Une pièce reçoit sa photo.') : '',
       extra.length ? `${extra.length > 1 ? 'Nouvelles pièces' : 'Nouvelle pièce'} : ${extra.join(', ')}.` : '',
       'Le reste de ton dressing ne change pas.',
     ].filter(Boolean).join(' ');
-    if (!(await askConfirm({ title: 'Ajouter les photos studio ?', message, confirm: 'Ajouter' }))) return;
+    if (!(await askConfirm({ title: films ? 'Ajouter le dressing en 3D ?' : 'Ajouter les photos studio ?', message, confirm: 'Ajouter' }))) return;
     setBusy('shots');
     try {
       const res = await store.importShots(data);
       const total = res.updated + res.added.length;
-      store.toast(`${total} photo${total > 1 ? 's' : ''} ajoutée${total > 1 ? 's' : ''}`, { icon: 'photo' });
+      store.toast(films ? `${total} pièce${total > 1 ? 's' : ''} en 3D ajoutée${total > 1 ? 's' : ''}` : `${total} photo${total > 1 ? 's' : ''} ajoutée${total > 1 ? 's' : ''}`, { icon: films ? 'hanger' : 'photo' });
       closeSheet(id);
     } catch (e) {
       store.toast(e.message || 'Ajout impossible', { tone: 'bad', icon: 'info' });

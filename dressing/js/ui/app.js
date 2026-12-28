@@ -18,6 +18,8 @@ import { BigQuizSheet, MorphoSheet, ColorSheet, MeasureSheet } from './morpho.js
 import { syncNotifier } from '../core/notify.js';
 import { applyTheme, onMode } from '../core/themes.js';
 import { TabBar } from './tabbar.js';
+import { shouldPlay } from './closet.js';
+import { MorningIntro } from './closet-film.js';
 import * as store from '../core/store.js';
 
 const SHEETS = {
@@ -71,6 +73,7 @@ function App() {
   const st = useStore();
   const [tab, setTab] = useState(tabFromHash());
   const [, setMode] = useState(null);
+  const [intro, setIntro] = useState(null); // null : pas encore décidé · 0 : rien · n : n-ième passage
 
   useEffect(() => {
     const onHash = () => setTab(tabFromHash());
@@ -102,6 +105,22 @@ function App() {
     return () => clearTimeout(t);
   }, [st.ready, st.settings.wakeTime, st.settings.location?.lat, st.settings.location?.lon, st.profile.name, st.settings.notifier.ical]);
 
+  // L'animation du matin : à la première ouverture du jour, ou au retour sur l'app un autre jour
+  useEffect(() => {
+    if (!st.ready) return undefined;
+    const back = () => {
+      if (document.visibilityState !== 'visible' || topSheet() || !shouldPlay()) return;
+      if (location.hash && location.hash !== '#today') location.hash = 'today';
+      setIntro((n) => (n || 0) + 1);
+    };
+    const again = () => { location.hash = 'today'; setIntro((n) => (n || 0) + 1); };
+    document.addEventListener('visibilitychange', back);
+    addEventListener('dressing-intro', again);
+    return () => { document.removeEventListener('visibilitychange', back); removeEventListener('dressing-intro', again); };
+  }, [st.ready]);
+  // décidé avant le premier affichage, pour ne pas laisser voir l'app une fraction de seconde
+  if (intro === null && st.ready) setIntro(st.profile.onboarded && tab === 'today' && shouldPlay() ? 1 : 0);
+
   if (!st.ready) return html`<div class="loading-screen"><span class="spinner"></span></div>`;
   if (!st.profile.onboarded) return html`<${Onboarding} /><${Sheets} /><${Toast} toast=${st.toast} />`;
 
@@ -117,6 +136,7 @@ function App() {
     <${TabBar} tabs=${TABS} tab=${tab} go=${go} />
     <${Sheets} />
     <${Toast} toast=${st.toast} />
+    ${intro ? html`<${MorningIntro} key=${intro} onDone=${() => setIntro(0)} />` : null}
   </div>`;
 }
 

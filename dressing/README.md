@@ -141,6 +141,10 @@ tes goûts. Elle apprend de chacun de tes choix.
   widgets). Voir *Les photos studio*.
 - **Modèle 3D** épuré de chaque pièce, créé automatiquement sur ton téléphone, tant qu'elle n'a pas
   de photo studio (bouton *Studio / 3D / Ma photo* sur chaque fiche), et effet « relief ».
+- **Deux façons de voir tes pièces**, au choix en haut de l'onglet : *Vignettes* (la grille) ou
+  *Portant*, le même dressing que l'animation du matin. Glisse le doigt sur les cintres, ils
+  s'entrouvrent avec le nom de la pièce ; lâche ou touche, elle sort en grand, avec sa fiche. Les
+  catégories et la recherche marchent aussi. Ton choix est gardé.
 - **À compléter** : une catégorie à part, juste après *Tout*, réunit les fiches où il manque une
   info (mesures, taille, prix, marque, matière, coupe, couleur, photo). Les bulles du dessous
   gardent un seul manque, par exemple *Mesures*. Touche une pièce, puis l'info à ajouter : tu
@@ -224,6 +228,16 @@ tes goûts. Elle apprend de chacun de tes choix.
   très douce, boutons et bulles en gouttes de verre, le bleu réservé à l'action
   principale et à ce qui est choisi. La nuit, tes pièces sont détourées sur un fond
   anthracite.
+- **Animation du matin** (*Profil* › *Réglages*) : à la première ouverture de la journée, un vrai
+  dressing apparaît, en chêne clair (ou fumé la nuit), éclairé sous les étagères, avec tes pièces
+  suspendues par catégorie et du clair au foncé, tes chaussures et tes accessoires sur les
+  étagères. Celles du jour sortent des cintres, se tournent vers toi et se posent à leur place
+  dans *Ta tenue du jour*. Environ 4 secondes, une fois par jour ; touche l'écran pour passer.
+  Rien ne se joue si ton iPhone réduit les animations.
+- **Dressing en 3D** : avec ton fichier de films 3D (à ajouter dans *Profil* › *Sauvegarde et
+  données*), le matin, chaque pièce du jour sort pour de vrai de ton dressing et se tourne vers
+  toi ; dans la vue *Portant*, touche un vêtement pour le voir sortir. Le fichier reste sur ton
+  iPhone. En mode économie d'énergie, la pièce s'affiche directement sortie.
 - **Barre d'onglets** : une goutte de verre. Ce qui défile dessous se courbe sur ses bords,
   et la bulle glisse d'un onglet à l'autre en s'étirant ; tu peux aussi la faire glisser du
   doigt. Safari ne sait pas déformer un arrière-plan : la barre contient donc une copie
@@ -460,6 +474,9 @@ dressing/
 │   ├── shoes3d.js    modèles 3D des chaussures (forme, semelle, coutures, laçage)
 │   ├── wear.js       conseils pour porter la tenue · podium.js  pièces qui manquent
 │   ├── precepts.js   proportions en tiers et accords de couleurs (tenues et achats)
+│   ├── closet.js     le dressing : rangement, placement et déroulé (dessin : ui/closet-gl.js,
+│   │                 animation du matin : ui/closet.js, films 3D : ui/closet-film.js,
+│   │                 vue Portant : ui/closet-view.js)
 │   ├── ideas.js      idées d'achat et tendances notées · trends.js  tendances de la saison
 │   ├── hem.js        pantalon un peu long et chaussures basses
 │   ├── widget.js     widgets : données et script Scriptable

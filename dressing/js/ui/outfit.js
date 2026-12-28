@@ -48,6 +48,7 @@ export function OutfitBoard({ outfit, mini = false, onPiece }) {
       (p, i) => html`<button
         type="button"
         key=${p.item.id + p.role}
+        data-id=${p.item.id}
         class=${'piece' + (srcs.get(p.item.id).kind === 'photo' ? ' photo' : '')}
         style=${`left:${p.left}%;top:${(p.top / 108) * 100}%;width:${p.width}%;height:${(p.height / 108) * 100}%;--d:${mini ? 0 : i * 60}ms;z-index:${p.z}`}
         onClick=${mini ? undefined : () => onPiece?.(p)}

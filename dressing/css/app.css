@@ -1073,3 +1073,49 @@ ol.steps b { color: var(--ink); font-weight: 600; }
 .wk-wait { display: grid; place-items: center; padding: 18px; }
 .wk-foot { margin: 14px 4px 0; line-height: 1.45; }
 .wk-foot svg { width: 13px; height: 13px; vertical-align: -2px; color: var(--accent); }
+
+/* ---------------- L'animation du matin : le dressing vu de côté ---------------- */
+
+.closet {
+  position: fixed; inset: 0; z-index: 120; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer;
+  background: radial-gradient(120% 70% at 50% 24%, #ffffff, #f3f3f5 58%, #e6e6ea); transition: opacity 0.45s var(--ease);
+}
+:root[data-mode='dark'] .closet { background: radial-gradient(120% 70% at 50% 24%, #37373b, #1d1d20 58%, #0c0c0e); }
+.closet canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.closet-safe { position: absolute; top: var(--safe-t); bottom: var(--safe-b); }
+.closet .closet-head { position: absolute; left: 0; right: 0; top: 0; max-width: 600px; margin: 0 auto; padding: calc(var(--safe-t) + 22px) 20px 0; animation: closetFade 0.5s var(--ease) both; }
+.closet-skip { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 14px); transform: translateX(-50%); padding: 9px 20px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--ink); background: var(--glass-strong); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: var(--drop); animation: closetFade 0.6s 1s var(--ease) both; transition: opacity 0.3s; }
+.closet.is-pick .closet-skip, .closet.is-out .closet-skip { opacity: 0; animation: none; }
+.closet.is-out { opacity: 0; pointer-events: none; }
+.closet.is-skip { opacity: 0; pointer-events: none; transition-duration: 0.24s; }
+@keyframes closetFade { from { opacity: 0; } }
+/* Le dressing en 3D (films des pièces) */
+.closet.film { background: #8f7355; }
+.closet.film video, .piece-film video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; opacity: 0; transition: opacity 0.3s linear; }
+.closet.film video.on { opacity: 1; }
+.closet.film video.top { z-index: 1; }
+.closet.film .closet-skip { z-index: 2; }
+.film-name { position: absolute; z-index: 2; left: 20px; right: 20px; bottom: calc(var(--safe-b) + 40px); text-align: center; color: #fff; font-size: 19px; font-weight: 600; letter-spacing: -0.01em; text-shadow: 0 1px 14px rgba(40, 24, 8, 0.55); animation: closetFade 0.4s 0.45s var(--ease) both; }
+.piece-film { position: fixed; inset: 0; z-index: 2; pointer-events: auto; background: rgba(0, 0, 0, 0.42); animation: closetFade 0.25s var(--ease) both; }
+.piece-film video { inset: calc(var(--safe-t) + 20px) 0 calc(var(--safe-b) + var(--tab-h) + 112px); margin: 0 auto; width: auto; height: auto; max-width: calc(100% - 32px); aspect-ratio: 506 / 900; max-height: calc(100% - var(--safe-t) - var(--safe-b) - var(--tab-h) - 132px); border-radius: 28px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35); }
+.piece-film video.on { opacity: 1; }
+
+/* Vue « Portant » de l'onglet Dressing */
+.view-pick { display: flex; padding: 3px; border-radius: 999px; background: var(--fill-2); box-shadow: var(--drop-dim); }
+.view-pick button { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2); transition: color 0.2s, transform 0.25s var(--spring); }
+.view-pick button.on { background: var(--drop-fill), var(--glass-strong); box-shadow: var(--drop); color: var(--ink); }
+.view-pick button:active { transform: scale(0.92); }
+.view-pick svg { width: 19px; height: 19px; }
+.rack { position: relative; display: flex; flex-direction: column; justify-content: flex-end; margin: -38px -16px 0; min-height: 320px; pointer-events: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.rack canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rack-hit { position: absolute; inset: 44px 0 0; touch-action: pan-y; cursor: pointer; pointer-events: auto; }
+.rack-tip { position: absolute; z-index: 2; transform: translate(-50%, -100%); max-width: 240px; padding: 6px 12px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; animation: closetFade 0.16s both; transition: left 0.14s var(--ease); }
+.lens-page .rack-card, .lens-page .piece-film { display: none; }
+.rack-card { position: sticky; z-index: 3; bottom: calc(var(--safe-b) + var(--tab-h) + 26px); width: calc(100% - 32px); max-width: 420px; margin: 0 auto 12px; pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 18px; border-radius: 26px; background: var(--pane); -webkit-backdrop-filter: saturate(125%) blur(28px); backdrop-filter: saturate(125%) blur(28px); box-shadow: inset 0 0.5px 0 var(--pane-line), var(--shadow-lg); animation: rackCard 0.45s 0.12s var(--spring) both; }
+.rack-card .grow { flex: 1; min-width: 0; text-align: left; color: var(--ink); }
+.rack-card b, .rack-card span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rack-card b { font-size: 15px; font-weight: 600; }
+.rack-card span { font-size: 13px; color: var(--ink-2); margin-top: 1px; }
+.rack-card .btn { flex: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@keyframes rackCard { from { opacity: 0; transform: translateY(18px) scale(0.97); } }
