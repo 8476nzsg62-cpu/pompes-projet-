@@ -6,7 +6,7 @@ import { uid, dayKey } from './util.js';
 import { demoItems } from './demo.js';
 import { fetchWeather } from './weather.js';
 import { withOccasions, OCC_V } from './taxonomy.js';
-import { isPack, packPlan, onlyFilms, SHOT_KEYS } from './shots.js';
+import { isPack, packPlan, onlyFilms, splitBySize, SHOT_KEYS, EXPORT_KEYS } from './shots.js';
 import { pendingFixes } from './fixes.js';
 
 export const DEFAULT_SETTINGS = {
@@ -438,6 +438,32 @@ export async function exportAll() {
     memory: state.memory,
     images: images.map(([id, rec]) => ({ id, type: rec.type, data: bufToB64(rec.data) })),
   };
+}
+
+/**
+ * Uniquement les photos studio, réparties en petits fichiers (15 Mo au plus) faciles à envoyer.
+ * Chaque fichier est un pack de photos complet : il peut être remis dans l'app tel quel.
+ * Rien d'autre n'en sort : ni journal, ni réglages, ni clés. Renvoie [{ name, blob, count }].
+ */
+export async function exportShots(max = 15e6) {
+  const list = [];
+  for (const it of state.items) {
+    if (it.demo || !EXPORT_KEYS.some((k) => it[k])) continue;
+    const images = {};
+    for (const k of EXPORT_KEYS) {
+      const rec = it[k] && (await idb.get('images', it[k]));
+      if (rec) images[k] = { type: rec.type, data: bufToB64(rec.data) };
+    }
+    if (!images.shot && !images.shotCut) continue;
+    const shot = { match: { id: it.id, name: it.name, category: it.category }, label: it.name, ...(it.shotH ? { h: it.shotH } : {}), images };
+    list.push({ shot, size: Object.values(images).reduce((n, im) => n + im.data.length, 400) });
+  }
+  const parts = splitBySize(list, max);
+  return parts.map((part, i) => ({
+    name: parts.length > 1 ? `dressing-photos-${i + 1}-sur-${parts.length}.json` : 'dressing-photos.json',
+    count: part.length,
+    blob: new Blob([JSON.stringify({ app: 'dressing', kind: 'photos', version: 1, shots: part.map((el) => el.shot) })], { type: 'application/json' }),
+  }));
 }
 
 export async function importAll(data) {

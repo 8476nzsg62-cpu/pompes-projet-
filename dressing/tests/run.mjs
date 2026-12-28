@@ -1268,6 +1268,9 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   const im = { type: 'x', data: '' };
   check('Films 3D : un pack de films est reconnu, un pack de photos non', SH.onlyFilms([{ images: { film: im, filmEnd: im } }]) && !SH.onlyFilms([{ images: { film: im } }, { images: { shot: im } }]) && !SH.onlyFilms([]));
   check('Films 3D : le visuel de la fiche ne change pas', SH.visualOf({ film: 'f', iso: 'i' }, 'shot') === 'iso' && SH.visualOf({ film: 'f' }, 'shot') === 'own');
+  const cut = (sizes, max) => SH.splitBySize(sizes.map((size) => ({ size })), max).map((g) => g.map((e) => e.size).join('+')).join(' | ');
+  check('Export des photos : réparti en fichiers sous la limite, dans l’ordre', cut([4, 5, 3, 9, 1, 12, 2], 10) === '4+5 | 3 | 9+1 | 12 | 2', cut([4, 5, 3, 9, 1, 12, 2], 10));
+  check('Export des photos : un seul fichier si tout tient, aucun s’il n’y a rien', cut([1, 2, 3], 10) === '1+2+3' && cut([], 10) === '');
   check('Pack de photos : une sauvegarde n’est pas prise pour un pack', !SH.isPack({ app: 'dressing', items: [] }) && SH.isPack(pack));
 }
 

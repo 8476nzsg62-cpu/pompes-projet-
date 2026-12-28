@@ -554,6 +554,43 @@ export function DataSheet({ id, closing }) {
       setBusy('');
     }
   };
+  // seulement les photos studio, en plusieurs petits fichiers si besoin
+  const [ready, setReady] = useState(null);
+  const sendShots = async (parts) => {
+    const files = parts.map((p) => new File([p.blob], p.name, { type: 'application/json' }));
+    if (navigator.canShare?.({ files })) await navigator.share({ files });
+    else {
+      for (const f of files) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(f);
+        a.download = f.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+        await new Promise((r) => setTimeout(r, 350));
+      }
+    }
+  };
+  const doExportShots = async () => {
+    setBusy('photos');
+    let parts = ready;
+    try {
+      parts ||= await store.exportShots();
+      if (!parts.length) {
+        store.toast('Aucune photo studio à exporter', { tone: 'bad', icon: 'info' });
+        return;
+      }
+      await sendShots(parts);
+      setReady(null);
+    } catch (e) {
+      // préparation trop longue : l'iPhone veut un nouveau toucher pour ouvrir le partage
+      if (e.name === 'NotAllowedError' && parts?.length) setReady(parts);
+      else if (e.name === 'AbortError') setReady(null);
+      else store.toast('Export impossible', { tone: 'bad', icon: 'info' });
+    } finally {
+      setBusy('');
+    }
+  };
+  const shotCount = st.items.filter((i) => !i.demo && (i.shot || i.shotCut)).length;
   // pack de photos studio : ajoute des images, sans rien remplacer d'autre
   const addShots = async (data) => {
     const plan = packPlan(store.getState().items, data);
@@ -617,6 +654,7 @@ export function DataSheet({ id, closing }) {
     ${preview ? html`<div class="hint"><${Icon} name="info" /><span>Dans l'aperçu, rien n'est conservé ni exportable : la sauvegarde fonctionne dans l'app installée sur ton téléphone.</span></div>` : null}
     <div class="group" style=${preview ? 'display:none' : ''}>
       <button class="cell" onClick=${doExport} disabled=${!!busy}><span class="ic" style="background:#0a84ff"><${Icon} name="upload" /></span><span class="label">Exporter une sauvegarde</span>${busy === 'export' ? html`<${Spinner} />` : null}</button>
+      ${shotCount ? html`<button class="cell" onClick=${doExportShots} disabled=${!!busy}><span class="ic" style="background:#5856d6"><${Icon} name="photo" /></span><span class="label">${ready ? 'Partager les photos' : 'Exporter mes photos'}</span>${busy === 'photos' ? html`<${Spinner} />` : html`<span class="value">${ready ? `${ready.length} fichier${ready.length > 1 ? 's' : ''}` : shotCount}</span>`}</button>` : null}
       <label class="cell" style="position:relative"><span class="ic" style="background:#34c759"><${Icon} name="download" /></span><span class="label">Restaurer une sauvegarde</span>
         <input type="file" accept="application/json,.json" style="position:absolute;inset:0;opacity:0" onChange=${(e) => { doImport(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label>
       <label class="cell" style="position:relative"><span class="ic" style="background:#ff2d55"><${Icon} name="photo" /></span><span class="label">Ajouter un pack de photos</span>${busy === 'shots' ? html`<${Spinner} />` : null}
