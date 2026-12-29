@@ -36,7 +36,7 @@ void main(){
   p += (cross(p - vec3(0.,0.,u_box.x), u_lagR) + u_lagT) * f * u_box.z;
   vec3 n = normalize(a_nor), w = u_rot*p, nw = u_rot*n;
   float s = studio(nw), sheet = floor(a_tag.x*255. + .5);
-  vec3 cap = sheet == 1. || sheet == 4. ? vec3(-n.x, -n.y, n.z) : n;                 // la lumière qu'il y avait sur la photo
+  vec3 cap = sheet == 1. || sheet == 4. || (sheet == 0. && u_obj < .5 && u_angle.y < 0.) ? vec3(-n.x, -n.y, n.z) : n;                 // la lumière qu'il y avait sur la photo
   vec3 side = n.x < 0. ? vec3(-n.y, n.x, n.z) : vec3(-n.y, -n.x, n.z);
   v_rm = clamp(s / studio(cap), .45, 2.4); v_rs = clamp(s / studio(side), .45, 2.4);
   v_n = nw;
@@ -56,7 +56,7 @@ void main(){
 const F = `#version 300 es
 precision highp float;
 in vec2 v_uv, v_us; in float v_sheet, v_w, v_rm, v_rs, v_hol, v_cut, v_deep; in vec3 v_n;
-uniform sampler2D u_front, u_side, u_back; uniform vec3 u_lining; uniform float u_alpha, u_solid, u_inside, u_clear, u_obj, u_photo, u_first; uniform vec4 u_air; uniform vec2 u_angle;
+uniform sampler2D u_front, u_side, u_back; uniform vec3 u_lining; uniform float u_alpha, u_solid, u_inside, u_clear, u_obj, u_photo, u_first; uniform vec4 u_air; uniform vec2 u_angle, u_mor;
 out vec4 o;
 vec3 lin(vec3 c){ return c*c*(c*.305306011 + .682171111) + c*.012522878; }
 vec3 srgb(vec3 c){ return max(1.055*pow(max(c, 0.), vec3(.416666667)) - .055, 0.); }
@@ -86,10 +86,11 @@ void main(){
   else {
     vec3 s = lin(texture(u_side, v_us).rgb) * v_rs;
     // dedans : plus on est loin d'une ouverture, moins la lumière entre
-    vec3 deep = (u_inside > .5 ? s * u_clear * vec3(1., .985, .95) : u_lining * (.55 + .5*v_rs)) * mix(u_inside > .5 ? .40 : .22, 1., exp(-v_deep*v_deep/.0144));
+    vec3 deep = (u_inside > .5 ? s * u_clear * vec3(1., .985, .95) : u_lining * (.55 + .5*v_rs)) * mix(1., mix(u_inside > .5 ? .40 : .22, 1., exp(-v_deep*v_deep/.0144)), max(smoothstep(-.35, .1, u_angle.y), u_mor.y)); // de dos et à plat, rien de l'intérieur ne se voit : un repli reste clair
     if (!gl_FrontFacing) c = deep;
     else {
-      vec3 m = lin(v_sheet > .5 && v_sheet < 1.5 ? texture(u_back, vec2(1. - fract(v_uv.x*2.), v_uv.y)).rgb : f.rgb) * v_rm;
+      bool behind = v_sheet > .5 && v_sheet < 1.5 || (v_sheet < .5 && u_angle.y < 0.);   // vu de dos, le bord du devant prend la photo du dos
+      vec3 m = lin(behind ? texture(u_back, vec2(1. - fract(v_uv.x*2.), v_uv.y)).rgb : f.rgb) * v_rm;
       c = mix(s, m, v_w) * v_hol;
       if (v_sheet > 1.5 && v_sheet < 2.5) c = mix(c, deep, (1. - smoothstep(.0, .2, v_cut)) * smoothstep(.04, .3, u_angle.x));   // le fond du col se fond dans l'ombre
     }
