@@ -68,7 +68,7 @@ export function Wardrobe() {
   const space = can3D() && st.items.some((i) => i.status !== 'archived') && closetMode(st.settings, st.items) === '3d';
   const groups = useMemo(() => (space ? sortCloset(st.items.filter((i) => i.status !== 'archived')) : []), [space, st.items]);
 
-  return html`<main class="view">
+  return html`<main class=${'view' + (space ? ' view-room' : '')}>
     <div class="head">
       <div>
         <h1 class="large-title">Dressing</h1>

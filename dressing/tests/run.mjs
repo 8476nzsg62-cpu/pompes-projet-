@@ -1388,16 +1388,21 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Dressing 3D : chaque pièce une seule fois, dans son rayon', flat.length === items.length && new Set(flat.map((i) => i.id)).size === items.length && gs.every((g) => g.items.every((i) => g.cats.includes(i.category))));
   check('Dressing 3D : le raccourci de chaque rayon tombe sur sa première pièce', gs.every((g) => flat[g.start] === g.items[0]));
   {
-    const six = [0.72, 0.65, 0.7, 0.72, 0.82, 0.95].map((h) => ({ w: 0.42, h })), r = K.shelve('outer', six, 358), xs = r.at.map((p) => p.x);
-    check('Niches : six vestes tiennent dans la largeur, sans rien à faire défiler, toutes à moitié visibles au moins', r.W === 358 && r.at[0].x - r.at[0].w / 2 >= 15 && r.at[5].x + r.at[5].w / 2 <= 343 && xs.every((x, i) => !i || x - xs[i - 1] >= 40));
-    check('Niches : les vêtements sont alignés en haut, le manteau reste le plus long, rien ne touche le sol', new Set(r.at.map((p) => (p.y - p.h / 2).toFixed(2))).size === 1 && r.at[5].h === Math.max(...r.at.map((p) => p.h)) && r.at.every((p) => p.y + p.h / 2 < r.H - 24));
-    check('Niches : toucher une pièce à moitié cachée la choisit bien, et à côté, la plus proche', six.every((_, i) => K.touched(r.at, r.at[i].x + r.at[i].w * 0.4) === i) && K.touched(r.at, 0) === 0 && K.touched(r.at, 357) === 5);
-    const many = K.shelve('top', Array.from({ length: 24 }, () => ({ w: 0.4, h: 0.7 })), 358), two = K.shelve('knit', six.slice(0, 2), 358);
-    check('Niches : un très grand rayon défile, un petit reste centré', many.W > 358 && many.at[1].x - many.at[0].x >= 26 && Math.abs((two.at[0].x + two.at[1].x) / 2 - 179) < 4);
-    const sept = K.shelve('top', Array.from({ length: 7 }, () => ({ w: 0.4, h: 0.7 })), 288);
-    check('Niches : sept hauts tiennent aussi sur le plus petit iPhone', sept.W === 288 && sept.at[6].x + sept.at[6].w / 2 <= 272.01);
-    const acc = K.shelve('accessory', [{ w: 0.12, h: 0.05 }, { w: 0.05, h: 0.09 }, { w: 0.07, h: 0.02 }], 358);
-    check('Niches : ceinture, montre et bracelet ont chacun une taille lisible, posés au sol', acc.at.every((p) => Math.max(p.w, p.h) > 60) && new Set(acc.at.map((p) => (p.y + p.h / 2).toFixed(2))).size === 1);
+    const R = await import('../js/core/room.js'), { SHAPES } = await import('../js/core/room-shapes.js');
+    const lot = (n, w = 0.5, h = 0.72) => Array.from({ length: n }, () => ({ w, h })), inside = (p, s) => p.z + (s.h * p.k) / 2 <= p.row[1] + 1e-6 && p.z - (s.h * p.k) / 2 >= p.row[0] - 1e-6;
+    const bays = R.furnish(gs), all = bays.flatMap((b) => b.items);
+    check('La pièce : chaque vêtement a sa place, une seule fois, dans le meuble de son rayon', all.length === items.length && new Set(all.map((i) => i.id)).size === items.length && bays.every((b) => b.items.length <= R.KINDS[b.kind].most && SHAPES[b.kind]) && bays.find((b) => b.group === 'shoes').kind === 'chaussures');
+    check('La pièce : un rayon trop plein prend un deuxième module, réparti à parts égales', JSON.stringify(R.furnish([{ id: 'top', label: 'Hauts', items: lot(20) }]).map((b) => b.items.length)) === '[10,10]');
+    check('La pièce : à tout nombre, rien ne dépasse des étagères ni des côtés', Object.entries(R.KINDS).every(([kind, { most }]) => Array.from({ length: most }, (_, n) => lot(n + 1, kind === 'chaussures' ? 0.3 : kind === 'vitrine' ? 0.06 : 0.5, kind === 'chaussures' ? 0.13 : kind === 'vitrine' ? 0.08 : 0.72)).every((l) => R.arrange(kind, l).every((p, i) => inside(p, l[i]) && Math.abs(p.x) + (l[i].w * p.k) / 2 <= 0.735))));
+    const six = [0.72, 0.65, 0.7, 0.72, 0.82, 0.95].map((h) => ({ w: 0.5, h })), at = R.arrange('double', six), tops = at.map((p, i) => p.z + (six[i].h * p.k) / 2);
+    check('La pièce : six vestes sur deux lignes, le haut aligné sous la lumière, le manteau reste le plus long', new Set(tops.map((t) => t.toFixed(3))).size === 2 && at.filter((p) => p.row[0] > 1).length === 3 && six[5].h * at[5].k > six[3].h * at[3].k);
+    const screens = [[390, 844], [375, 667], [430, 932], [820, 1180], [1180, 820]];
+    check('La pièce : sur tous les écrans, le meuble tient en largeur et le regard reste à hauteur d’homme', screens.every(([W, H]) => { const f = R.frame(W, H, { top: 100, low: 130 }, 'double'), l = R.project([-0.75, 0, 1.2], { ...f, x: 0 }, W, H)[0], y = R.project([0, 0, 1.22], { ...f, x: 0 }, W, H)[1]; return l >= -1 && Math.abs(y - (100 + (H - 230) / 2)) < 0.5; }));
+    const near = R.project([0.3, 0, 1], { s: 240, up: 1.2, x: 0 }, 390, 844), deep = R.project([0.3, 0.5, 1], { s: 240, up: 1.2, x: 0 }, 390, 844);
+    check('La pièce : plus c’est au fond, plus c’est petit', near[2] === 240 && deep[2] < near[2] && deep[0] < near[0]);
+    check('La pièce : un glissé change de module, un petit mouvement revient, et on ne sort jamais du dressing', R.rest(0.3, 0, 0, 6) === 1 && R.rest(0.1, 0, 0, 6) === 0 && R.rest(0.12, 4, 0, 6) === 1 && R.rest(2.9, -4, 3, 6) === 2 && R.rest(-0.2, -5, 0, 6) === 0 && R.rest(5.2, 5, 5, 6) === 5);
+    const pics = [...Object.keys(SHAPES), 'floor', 'roof'].flatMap((k) => [`room/${k}-day.webp`, `room/${k}-led.webp`]), sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+    check('La pièce : tout le décor est là, léger, et disponible hors ligne', pics.every((f) => sw.includes(`'${f}'`) && readFileSync(new URL('../' + f, import.meta.url)).length < 420000));
   }
   check('Dressing 3D : affiché dès que des pièces ont leur modèle, sinon les vignettes ; le choix fait passe avant', K.closetMode({}, [{ model: 'm' }]) === '3d' && K.closetMode({}, [{}]) === 'grid' && K.closetMode({ closetMode: 'grid' }, [{ model: 'm' }]) === 'grid' && K.closetMode({ closetMode: '3d' }, [{}]) === '3d');
   check('Dressing 3D : un coup bref change de pièce, un geste lent ou penché la fait tourner', K.flick({ dx: -90, dy: 8, ms: 120 }) === 1 && K.flick({ dx: 90, dy: 8, ms: 120 }) === -1 && !K.flick({ dx: -90, dy: 8, ms: 400 }) && !K.flick({ dx: -90, dy: 60, ms: 120 }) && !K.flick({ dx: -20, dy: 0, ms: 90 }));
@@ -1421,8 +1426,29 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   const file = Buffer.concat([Buffer.from('VET1'), Buffer.from(Uint32Array.of(head.length).buffer), Buffer.from(head), z, img]), ab = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
   const m = await V.readModel(ab(file));
   check('Modèle 3D : relu exactement comme il a été écrit', m.pos.join() === '0,0,-100,32767,5,0,-32767,9,100' && m.uv.join() === '0,65535,65535,0,32768,1' && m.idx.join() === '0,1,2' && m.nor[1 * 4] === 127 && m.wei[0] === 255 && m.tag[2 * 4 + 2] === 127 && m.images[0].join() === '1,2,3,4');
+  const cap = V.hoodOf({ capuche: 0.22, hi: [0.4, 0.1, 0.42] });
+  check('Capuche : elle tient au col et bouge jusqu’en haut ; les pièces sans capuche ne changent pas', cap[0] === 0.22 && Math.abs(cap[1] * 0.2 - 1) < 1e-9 && V.hoodOf(m) === null && V.hoodOf({ capuche: 0.42, hi: [0.4, 0.1, 0.42] }) === null);
   const fails = async (b) => { try { await V.readModel(ab(b)); return false; } catch (_) { return true; } };
   check('Modèle 3D : un fichier abîmé est refusé, la photo prendra le relais', (await fails(Buffer.from('pas un modèle 3D, vraiment pas'))) && (await fails(file.subarray(0, 12))));
+
+  {
+  // l'étoffe : grain, manches et capuche qui pendent
+  const ET = await import(new URL('js/core/cloth.js', here));
+  const kinds = ['jersey', 'molleton', 'maille', 'cotes', 'pique', 'oxford', 'popeline', 'denim', 'serge', 'nylon', 'laine', 'cuir'];
+  const means = kinds.map((k) => { const S = 64, t = ET.weave(k, S), m = [0, 0, 0]; for (let i = 0; i < S * S; i++) for (let j = 0; j < 3; j++) m[j] += t[i * 4 + j] / (S * S); return [k, m]; });
+  check('Étoffe : douze grains, neutres en moyenne (ils ne changent pas la couleur du vêtement)', means.every(([, m]) => m.every((x) => Math.abs(x - 127.5) < 4)) && ET.weave('inconnu') === null, JSON.stringify(means.find(([, m]) => !m.every((x) => Math.abs(x - 127.5) < 4))));
+  const pull = () => ET.limbsOf({ genre: 'haut', membres: [[[-0.2, 0, 0.2], [-0.25, 0, 0], [-0.3, 0, -0.2]], [[0.2, 0, 0.2], [0.25, 0, 0], [0.3, 0, -0.2]]], rabat: [0, 0.06, 0.25] });
+  const L1 = pull(); let stir = 0;
+  for (let i = 0; i < 60; i++) stir = ET.swing(L1, V.qTurn(0, 0, 1, i * 0.08), [0, 0, 5], 1 / 60);
+  const lifted = [...L1.out], up1 = L1.drape[0];
+  for (let i = 0; i < 600; i++) stir = ET.swing(L1, V.FRONT, [0, 0, 0], 1 / 60);
+  check('Manches : elles s’écartent quand la pièce tourne, puis se posent pile à leur place', lifted.some((a) => Math.abs(a) > 0.1) && stir < 0.002 && L1.out.every((a) => Math.abs(a) < 0.002), `${lifted} ${stir}`);
+  check('Capuche rabattue : elle s’envole un peu quand ça tourne et retombe dans le dos, sans le traverser', up1 > 0.1 && Math.abs(L1.drape[0]) < 0.002, `${up1} ${L1.drape[0]}`);
+  const L2 = pull(); let low = 9;
+  for (let i = 0; i < 400; i++) { ET.swing(L2, V.qTurn(1, 0, 0, i < 200 ? -1.2 : 1.2), [0, 0, 0], 1 / 60); low = Math.min(low, L2.drape[0]); }
+  check('Capuche rabattue : penchée d’un côté elle s’ouvre, de l’autre le dos l’arrête', low >= -0.07, String(low));
+  check('Étoffe : une pièce sans manches ni jambes (chaussure, montre) ne pend pas', ET.limbsOf({ genre: 'objet' }) === null);
+  }
 
   // sans modèle : la photo détourée prend du volume
   const W = 60, H = 70, alpha = new Uint8Array(W * H);
