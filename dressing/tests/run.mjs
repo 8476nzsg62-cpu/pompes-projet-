@@ -1426,11 +1426,12 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   const fails = async (b) => { try { await V.readModel(ab(b)); return false; } catch (_) { return true; } };
   check('Modèle 3D : un fichier abîmé est refusé, la photo prendra le relais', (await fails(Buffer.from('pas un modèle 3D, vraiment pas'))) && (await fails(file.subarray(0, 12))));
 
+  {
   // l'étoffe : grain, manches et capuche qui pendent
   const ET = await import(new URL('js/core/cloth.js', here));
   const kinds = ['jersey', 'molleton', 'maille', 'cotes', 'pique', 'oxford', 'popeline', 'denim', 'serge', 'nylon', 'laine', 'cuir'];
-  const flat = kinds.map((k) => { const S = 64, t = ET.weave(k, S), m = [0, 0, 0]; for (let i = 0; i < S * S; i++) for (let j = 0; j < 3; j++) m[j] += t[i * 4 + j] / (S * S); return [k, m]; });
-  check('Étoffe : douze grains, neutres en moyenne (ils ne changent pas la couleur du vêtement)', flat.every(([, m]) => m.every((x) => Math.abs(x - 127.5) < 4)) && ET.weave('inconnu') === null, JSON.stringify(flat.find(([, m]) => !m.every((x) => Math.abs(x - 127.5) < 4))));
+  const means = kinds.map((k) => { const S = 64, t = ET.weave(k, S), m = [0, 0, 0]; for (let i = 0; i < S * S; i++) for (let j = 0; j < 3; j++) m[j] += t[i * 4 + j] / (S * S); return [k, m]; });
+  check('Étoffe : douze grains, neutres en moyenne (ils ne changent pas la couleur du vêtement)', means.every(([, m]) => m.every((x) => Math.abs(x - 127.5) < 4)) && ET.weave('inconnu') === null, JSON.stringify(means.find(([, m]) => !m.every((x) => Math.abs(x - 127.5) < 4))));
   const pull = () => ET.limbsOf({ genre: 'haut', membres: [[[-0.2, 0, 0.2], [-0.25, 0, 0], [-0.3, 0, -0.2]], [[0.2, 0, 0.2], [0.25, 0, 0], [0.3, 0, -0.2]]], rabat: [0, 0.06, 0.25] });
   const L1 = pull(); let stir = 0;
   for (let i = 0; i < 60; i++) stir = ET.swing(L1, V.qTurn(0, 0, 1, i * 0.08), [0, 0, 5], 1 / 60);
@@ -1442,6 +1443,7 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   for (let i = 0; i < 400; i++) { ET.swing(L2, V.qTurn(1, 0, 0, i < 200 ? -1.2 : 1.2), [0, 0, 0], 1 / 60); low = Math.min(low, L2.drape[0]); }
   check('Capuche rabattue : penchée d’un côté elle s’ouvre, de l’autre le dos l’arrête', low >= -0.07, String(low));
   check('Étoffe : une pièce sans manches ni jambes (chaussure, montre) ne pend pas', ET.limbsOf({ genre: 'objet' }) === null);
+  }
 
   // sans modèle : la photo détourée prend du volume
   const W = 60, H = 70, alpha = new Uint8Array(W * H);
