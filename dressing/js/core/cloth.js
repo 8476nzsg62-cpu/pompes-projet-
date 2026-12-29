@@ -64,7 +64,7 @@ export function weave(kind, S = 512) {
 
 // Chaque membre a deux charnières : en haut (épaule, hanche) et au milieu (coude, genou). Deux angles pour chacune :
 // d'avant en arrière, et de côté (positif : vers l'extérieur). Limites : [avant-arrière, vers l'extérieur, vers le corps].
-const LIMIT = { haut: [[0.42, 0.5, 0.03], [0.4, 0.34, 0.12]], court: [[0.1, 0.14, 0.02], [0, 0, 0]], bas: [[0.2, 0.09, 0.012], [0.26, 0.07, 0.03]] };
+const LIMIT = { haut: [[0.27, 0.26, 0.03], [0.26, 0.2, 0.12]], court: [[0.1, 0.14, 0.02], [0, 0, 0]], bas: [[0.2, 0.09, 0.012], [0.26, 0.07, 0.03]] };
 
 /** Les membres d'un modèle, au repos. Null s'il n'en a pas. */
 export function limbsOf({ membres, genre, court, rabat }) {
@@ -84,11 +84,11 @@ export function swing(L, q, w, dt, air = 0, clock = 0) {
   for (let side = 0; side < 2; side++) {
     const s = side ? -1 : 1, [p] = L.at[side]; // s : +1 à gauche de l'écran, où « vers l'extérieur » est vers la gauche
     // l'air retient le tissu : il part à l'opposé du mouvement ; la rotation l'écarte du corps
-    const vx = t[1] * p[2] - t[2] * p[1], vy = t[2] * p[0] - t[0] * p[2], open = 0.016 * t[2] * t[2];
+    const vx = t[1] * p[2] - t[2] * p[1], vy = t[2] * p[0] - t[0] * p[2], open = Math.min(0.1, 0.006 * t[2] * t[2]);
     for (let j = 0; j < 2; j++) {
       const [fb, outside, inside] = L.rule[j], k = j * 4 + side * 2, up = j ? 0.45 : 0.8;
       const breath = air * (j ? 0.03 : 0.022) * Math.sin(clock * (1.1 + side * 0.13) + side * 1.9 - j * 0.7);
-      const a = clamp(fall * up - vy * 0.3 + breath, -fb, fb) - (j ? L.v[side * 2] * 0.05 : 0);
+      const a = clamp(fall * up - vy * 0.2 + breath, -fb, fb) - (j ? L.v[side * 2] * 0.05 : 0);
       const b = clamp(tilt * s * up + (vx * s) * 0.22 + open + breath * 0.5 * (outside > 0.1 ? 1 : 0), -inside, outside) - (j ? L.v[side * 2 + 1] * 0.03 : 0);
       [L.a[k], L.v[k]] = spring(L.a[k], L.v[k], a, dt, j ? 58 : 84, j ? 5 : 6.6);
       [L.a[k + 1], L.v[k + 1]] = spring(L.a[k + 1], L.v[k + 1], b, dt, j ? 58 : 84, j ? 6 : 8);

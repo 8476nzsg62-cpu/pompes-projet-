@@ -58,15 +58,17 @@ void main(){
   vec3 side = n0.x < 0. ? vec3(-n0.y, n0.x, n0.z) : vec3(-n0.y, -n0.x, n0.z);
   v_rm = clamp(s / studio(cap), .45, 2.4); v_rs = clamp(s / studio(side), .45, 2.4);
   v_n = nw;
-  float main_ = sheet == 1. ? max(a_wei.z, u_obj) : a_wei.x;
+  float main_ = sheet == 1. ? max(a_wei.z, u_obj) : sheet == 0. && u_obj < .5 && u_angle.y < 0. ? max(a_wei.x, a_wei.z) : a_wei.x;   // au raccord, le devant et le dos pèsent pareil
   float a = pow((main_ + .02)*(1.-t) + 1e-4, 3.), b = pow(a_wei.y*pow(t,.8)*(1. - a_tag.y*(1.-smoothstep(.55,.95,t))), 3.);
   v_w = sheet == 2. ? 1. : a / (a + b + 1e-12);
+  if (u_obj < .5) v_rm = mix(v_rm, min(v_rm, 1.06), smoothstep(.5, .9, abs(n0.x)) * t);  // sur le flanc, la photo est déjà claire : pas de halo
   if (sheet == 2. || sheet == 4.) v_rm = mix(1., .72, max(t, u_mor.y));
   if (sheet == 3.) v_rm = 1.;
   if (sheet == 5.) { v_w = a_wei.x; v_rm = .72 + .42*studio(nw); }                      // la doublure qui ferme le dedans : son ombre est dans le modèle
   if (sheet == 6.) v_w = 1.;
   if (u_solid > .5) v_w = a_wei.x;                                                      // un vrai modèle : la lumière qui arrive au fond des creux
-  v_hol = 1. - (.40 + .42*u_shine) * a_wei.w * smoothstep(.12, .5, t);
+  float leve = u_limbs > .5 ? smoothstep(.03, .24, length(a_pos.x < 0. ? u_bend[0] : u_bend[1])) : 0.;   // le bras s'écarte : son ombre aussi
+  v_hol = 1. - (.40 + .42*u_shine) * a_wei.w * smoothstep(.12, .5, t) * (1. - .7*leve);
   v_sheet = sheet; v_cut = a_tag.z - .50196;
   v_us = a_us*1.5 - .25;
   v_uv = u_obj > .5 ? mix(a_uv, v_us, max(smoothstep(.03, .25, t), u_mor.y)) : a_uv;
