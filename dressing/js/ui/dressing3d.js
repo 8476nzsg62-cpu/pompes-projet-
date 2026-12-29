@@ -180,8 +180,9 @@ export function Dressing3D({ groups, onOpen, describe, onGroup }) {
     const onPiece = (x, y) => {
       const p = main();
       if (!p?.g || Math.abs(s.pos - s.shown) > 0.3) return false;
+      // de profil, elle garde la largeur qu'elle a de face : on peut continuer à la tourner
       const k = scale(p.g) * s.zoom, [hx, hz] = extent(p.g, p.q);
-      return Math.abs(x - s.cx - s.px) < Math.max(56, hx * k + 14) && Math.abs(y - s.cy - s.py) < Math.max(56, hz * k + 22);
+      return Math.abs(x - s.cx - s.px) < Math.max(56, Math.max(hx, extent(p.g, p.g.base)[0]) * k + 14) && Math.abs(y - s.cy - s.py) < Math.max(56, hz * k + 22);
     };
     const pair = () => { const [a, b] = [...touch.points.values()]; return { d: Math.hypot(b[0] - a[0], b[1] - a[1]), t: Math.atan2(b[1] - a[1], b[0] - a[0]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; };
     const hold = () => { s.held = true; s.v = 0; };
@@ -222,7 +223,7 @@ export function Dressing3D({ groups, onOpen, describe, onGroup }) {
         touch.vx += (dx / dt - touch.vx) * f; touch.vy += (dy / dt - touch.vy) * f;
         Object.assign(touch, { x, y, t: now });
         if (touch.mode === 'turn' && p) {
-          const r = 1 / clamp((p.g ? scale(p.g) * extent(p.g, p.g.base)[0] : 150) * Math.sqrt(s.zoom), 105, 210);
+          const r = 1 / clamp((p.g ? scale(p.g) * extent(p.g, p.g.base)[0] : 150) * 0.68 * Math.sqrt(s.zoom), 80, 160); // un grand glissé : elle montre son dos
           p.q = drag(p.q, dx * r, dy * r); touch.r = r;
         } else if (touch.mode === 'slide' && touch.far > 5) {
           hold();
@@ -307,7 +308,7 @@ export function Dressing3D({ groups, onOpen, describe, onGroup }) {
     <div class="vd-hit" tabindex="0" role="group" aria-label="Ton dressing en 3D. Flèches gauche et droite pour changer de pièce, Entrée pour ouvrir sa fiche." onKeyDown=${onKey} ...${zone('stage')}></div>
     <button type="button" class=${'icon-btn vd-home' + (turned ? ' on' : '')} aria-label="Remettre de face" tabindex=${turned ? 0 : -1} onClick=${() => api.current?.home()}><${Icon} name="refresh" /></button>
     <div class="vd-foot" ref=${foot}>
-      ${hint ? html`<p class="vd-hint">Fais-la tourner du doigt. À côté, tu passes à la suivante.</p>` : null}
+      ${hint ? html`<p class="vd-hint">Tourne-la du doigt, un coup rapide pour la suivante.</p>` : null}
       <div class="vd-line">
         <button type="button" class="vd-name" onClick=${() => onOpen(item.id)}><b>${item.name || item.type || 'Sans nom'}</b><span>${describe(item)}</span></button>
         <button type="button" class="btn small" onClick=${() => onOpen(item.id)}>Fiche</button>
