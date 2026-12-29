@@ -25,7 +25,7 @@ layout(location=5) in vec4 a_wei;  // devant, côté, dos, creux sous la manche
 layout(location=6) in vec4 a_tag;  // nappe (0 devant, 1 dos, 2 intérieur du col, 5 doublure qui ferme le dedans, 6 capuche rabattue), couture de l'emmanchure, distance au bord du col, manche ou jambe
 uniform mat3 u_rot; uniform vec2 u_mor, u_res, u_angle, u_hood; uniform vec3 u_at, u_lagR, u_lagT, u_hoodR, u_box; uniform float u_e, u_dist, u_shine, u_px, u_obj;
 uniform vec3 u_joint[4]; uniform vec2 u_bend[4]; uniform float u_limbs; uniform vec3 u_nape; uniform vec2 u_drape; uniform float u_solid;   // charnières (haut gauche, haut droite, milieu gauche, milieu droite) et leurs angles
-out vec2 v_uv, v_us; out float v_sheet, v_w, v_rm, v_rs, v_hol, v_cut, v_deep; out vec3 v_n, v_p;
+out vec2 v_uv, v_us; out float v_sheet, v_w, v_rm, v_rs, v_hol, v_cut, v_deep, v_y; out vec3 v_n, v_p;
 ${LIGHT}
 // plie autour d'une charnière : d'avant en arrière, puis de côté
 void fold(inout vec3 p, inout vec3 n, vec3 at, vec2 a){
@@ -70,15 +70,16 @@ void main(){
   v_sheet = sheet; v_cut = a_tag.z - .50196;
   v_us = a_us*1.5 - .25;
   v_uv = u_obj > .5 ? mix(a_uv, v_us, max(smoothstep(.03, .25, t), u_mor.y)) : a_uv;
+  v_y = w.y;
   float wc = 1. + (w.y + u_at.z) / u_dist;
   gl_Position = vec4((w.x*u_px + u_at.x*wc)*2./u_res.x, (w.z*u_px - u_at.y*wc)*2./u_res.y, clamp((w.y + u_at.z)/4., -1., 1.)*wc, wc);
 }`;
 
 const F = `#version 300 es
 precision highp float;
-in vec2 v_uv, v_us; in float v_sheet, v_w, v_rm, v_rs, v_hol, v_cut, v_deep; in vec3 v_n, v_p;
+in vec2 v_uv, v_us; in float v_sheet, v_w, v_rm, v_rs, v_hol, v_cut, v_deep, v_y; in vec3 v_n, v_p;
 uniform sampler2D u_front, u_side, u_back; uniform vec3 u_lining; uniform float u_alpha, u_solid, u_bump, u_inside, u_clear, u_obj, u_photo, u_first; uniform vec4 u_air; uniform vec2 u_angle, u_mor;
-uniform sampler2D u_weave; uniform vec4 u_cloth; uniform float u_shine; uniform mat3 u_rot;   // le grain : relief, nuance, duvet, carreaux par mètre
+uniform sampler2D u_weave; uniform vec4 u_cloth; uniform float u_far; uniform float u_shine; uniform mat3 u_rot;   // le grain : relief, nuance, duvet, carreaux par mètre
 out vec4 o;
 ${LIGHT}
 vec3 lin(vec3 c){ return c*c*(c*.305306011 + .682171111) + c*.012522878; }
@@ -169,6 +170,7 @@ void main(){
     }
   }
   o = vec4(mix(srgb(min(c, vec3(1.))), u_air.rgb, u_air.a), 1.) * (u_alpha * cut);
+  if (u_far > 0.) o = vec4(vec3(clamp(v_y/u_far*.5 + .5, 0., 1.)), 1.);
 }`;
 
 const SV = `#version 300 es
@@ -178,7 +180,7 @@ const SF = `#version 300 es
 precision highp float; in vec2 v; uniform float u_a; out vec4 o;
 void main(){ float r = dot(v, v); o = vec4(0., 0., 0., u_a * pow(max(0., 1. - r), 2.2)); }`;
 
-function program(gl, vs, fs) {
+export function program(gl, vs, fs) {
   const p = gl.createProgram();
   for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
     const s = gl.createShader(type);
@@ -282,9 +284,10 @@ export function openStage(canvas) {
      * Dessine une pièce. x, y : sa place depuis le milieu de l'écran (points) ; px : points par mètre ; q : son orientation ;
      * back : recul en mètres ; far : distance de l'œil (grande : aucune perspective) ; lagR, lagT : retard du tissu ; hoodR : celui de la capuche ;
      * bend, drape : les angles des manches ou des jambes, et de la capuche rabattue (core/cloth.js, swing) ;
+     * deep : au lieu des couleurs, la profondeur, de −deep (noir : près) à +deep mètres (blanc : loin) ;
      * air : [r, v, b, part] la couleur du fond, qui voile une pièce plus lointaine.
      */
-    draw(g, { x = 0, y = 0, px, q, back = 0, far = 2.6, alpha = 1, air, lagR, lagT, hoodR = lagR, bend, drape }) {
+    draw(g, { x = 0, y = 0, px, q, back = 0, far = 2.6, alpha = 1, air, deep = 0, lagR, lagT, hoodR = lagR, bend, drape }) {
       const { u, p } = body, m = qMat(q);
       gl.useProgram(p); gl.enable(gl.DEPTH_TEST);
       // l'œil, vu depuis la pièce : 0 de face ou de dos, 1 de profil (entre les deux quand on la regarde du dessus)
@@ -298,7 +301,7 @@ export function openStage(canvas) {
       gl.uniform3f(u.u_box, g.hi[2] - (g.hi[2] - g.lo[2]) * 0.06, g.hi[2] - g.lo[2], g.supple);
       gl.uniform1f(u.u_e, g.E); gl.uniform1f(u.u_dist, far); gl.uniform1f(u.u_shine, g.shine); gl.uniform1f(u.u_px, px); gl.uniform1f(u.u_obj, g.obj ? 1 : 0); gl.uniform1f(u.u_solid, g.solid ? 1 : 0); gl.uniform1f(u.u_bump, g.bump ? 1 : 0);
       gl.uniform3fv(u.u_lining, g.lining); gl.uniform1f(u.u_inside, g.inside); gl.uniform1f(u.u_clear, g.clear);
-      gl.uniform1f(u.u_photo, g.photo ? 1 : 0); gl.uniform4fv(u.u_air, air || [0, 0, 0, 0]); gl.uniform1f(u.u_alpha, alpha); gl.uniform1f(u.u_first, 0.02);
+      gl.uniform1f(u.u_photo, g.photo ? 1 : 0); gl.uniform4fv(u.u_air, air || [0, 0, 0, 0]); gl.uniform1f(u.u_alpha, alpha); gl.uniform1f(u.u_first, 0.02); gl.uniform1f(u.u_far, deep);
       for (let i = 0; i < 3; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, g.tex[i] || g.tex[0]); }
       gl.uniform1i(u.u_front, 0); gl.uniform1i(u.u_side, 1); gl.uniform1i(u.u_back, 2);
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, g.weave || g.tex[0]); gl.uniform1i(u.u_weave, 3); gl.uniform4fv(u.u_cloth, g.cloth);

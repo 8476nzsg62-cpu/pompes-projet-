@@ -1,5 +1,5 @@
-// Le dressing virtuel. Une niche par rayon, où tes pièces en 3D sont rangées de profil, toutes visibles d'un coup d'œil.
-// Tu en touches une : elle sort de sa niche, se tourne vers toi et vient au milieu de l'écran, où que tu sois dans la page.
+// Le dressing virtuel : une vraie pièce (room3d.js), un module par rayon, où tes vêtements en 3D flottent sous la lumière.
+// Tu en touches un : il sort de son meuble, se tourne vers toi et vient au milieu de l'écran ; la pièce devient floue derrière.
 //  - un coup rapide : la suivante ; un glissé : elle tourne dans tous les sens, le tissu suit avec un temps de retard ;
 //  - à deux doigts : tu zoomes, tu l'inclines et tu la déplaces ;
 //  - à côté, ou sur la croix : elle retourne à sa place.
@@ -8,12 +8,13 @@ import { html, render, useState, useEffect, useRef, useMemo } from '../vendor/pr
 import { Icon } from './icons.js';
 import { isDark } from '../core/themes.js';
 import { artSource } from './outfit-art.js';
-import { clamp, lerp, smooth, inOut, outCubic, spring, flick, settle, shelve, touched, FLIGHT } from '../core/closet.js';
+import { clamp, lerp, smooth, inOut, outCubic, spring, flick, settle, FLIGHT } from '../core/closet.js';
 import { qMul, qNorm, qTurn, qSlerp, qBack, drag, FRONT } from '../core/volume.js';
 import { swing } from '../core/cloth.js';
 import { openStage } from './stage-gl.js';
 import { readPiece, setPiece, extent } from './piece3d.js';
 import { profiles, sideOf, eyeOf } from './profile3d.js';
+import { Room } from './room3d.js';
 
 export const can3D = () => !!globalThis.WebGL2RenderingContext;
 const calm = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -23,49 +24,12 @@ const FLOAT = 14; // secondes pendant lesquelles la pièce flotte encore, une fo
 
 const same = (q) => { const a = Math.abs(q[3]); return 2 * Math.acos(Math.min(1, a)); }; // angle avec la position de face
 
-/** Un rayon : son nom, et ses pièces rangées de profil dans une niche. */
-function Rayon({ group, shots, out, onTake, onNear, spots }) {
-  const box = useRef(null);
-  const [W, setW] = useState(0);
-  const [near, setNear] = useState(-1);
-  useEffect(() => {
-    const read = () => setW(box.current.clientWidth), o = new ResizeObserver(read);
-    o.observe(box.current); read();
-    return () => o.disconnect();
-  }, []);
-  const ready = W && group.items.every((i) => shots.has(i.id));
-  const items = ready ? group.items.filter((i) => shots.get(i.id)) : [];
-  const lay = useMemo(() => shelve(group.id, items.length ? items.map((i) => shots.get(i.id)) : [{ w: 1, h: 1 }], W || 1), [W, ready, items.map((i) => i.id).join()]);
-  const find = (e) => {
-    if (e.target.dataset?.n !== undefined && !e.clientX) return Number(e.target.dataset.n); // au clavier
-    return touched(lay.at, e.clientX - box.current.firstElementChild.getBoundingClientRect().left);
-  };
-  return html`<section class="rayon">
-    <h2>${group.label}<span>${group.items.length}</span></h2>
-    <div class=${'niche' + (lay.W > W + 1 ? ' long' : '')} ref=${box}>
-      <div class=${'niche-in' + (items.length ? ' on' : '')} style=${`width:${lay.W}px;height:${lay.H}px`}
-        onPointerDown=${(e) => { if (items.length) { const n = find(e); setNear(n); onNear(items[n].id); } }}
-        onPointerUp=${() => setNear(-1)} onPointerCancel=${() => setNear(-1)} onPointerLeave=${() => setNear(-1)}
-        onClick=${(e) => items.length && onTake(items[find(e)].id)}>
-        ${items.map((i, n) => {
-          const p = lay.at[n], s = shots.get(i.id), m = s.pad * p.k;
-          return html`<button type="button" key=${i.id} data-n=${n} aria-label=${i.name || i.type} class=${'rangee' + (n === near ? ' near' : '') + (out === i.id ? ' out' : '') + (i.status === 'laundry' ? ' wash' : '')}
-            ref=${(el) => { if (el) spots.set(i.id, { el, s, k: p.k }); else spots.delete(i.id); }}
-            style=${`left:${p.x - p.w / 2 - m}px;top:${p.y - p.h / 2 - m}px;width:${p.w + 2 * m}px;height:${p.h + 2 * m}px;z-index:${items.length - n};--n:${n}`}>
-            <img src=${s.url} alt="" draggable="false" /></button>
-            <i class="sol" key=${i.id + 's'} style=${`left:${p.x - p.w * 0.56}px;width:${p.w * 1.12}px`}></i>`;
-        })}
-      </div>
-    </div>
-  </section>`;
-}
-
 export function Dressing3D({ groups, onOpen, describe }) {
   const items = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const key = items.map((i) => `${i.id}:${i.model || artSource(i, { full: true }).id}`).join();
   const [shots, setShots] = useState(() => new Map());
   const [out, setOut] = useState(null);
-  const host = useRef(null), viewer = useRef(null), spots = useRef(new Map()), shown = useRef(null);
+  const host = useRef(null), viewer = useRef(null), room = useRef(null), shown = useRef(null);
 
   useEffect(() => {
     let on = true;
@@ -83,31 +47,19 @@ export function Dressing3D({ groups, onOpen, describe }) {
     return () => { document.documentElement.classList.remove('piece-out'); render(null, host.current); host.current.remove(); };
   }, []);
   useEffect(() => {
-    /** La place d'une pièce dans sa niche, à l'écran. Si elle n'est plus visible, la page y revient (cachée par la vue). */
-    const spot = (id) => {
-      const p = spots.current.get(id);
-      if (!p) return null;
-      const r0 = p.el.getBoundingClientRect();
-      if (r0.top < 80 || r0.bottom > innerHeight - 110) p.el.closest('.rayon').scrollIntoView({ block: 'center', behavior: 'instant' });
-      const strip = p.el.closest('.niche'), b = strip.getBoundingClientRect(), r1 = p.el.getBoundingClientRect();
-      if (r1.left < b.left || r1.right > b.right) strip.scrollLeft += r1.left + r1.width / 2 - b.left - b.width / 2;
-      const r = p.el.getBoundingClientRect();
-      return { x: r.left + r.width / 2 - p.s.cx * p.k, y: r.top + r.height / 2 - p.s.cy * p.k, k: p.k };
-    };
-    const show = (id) => { if (!id) spots.current.get(shown.current)?.el.focus({ preventScroll: true }); shown.current = id; setOut(id); };
-    render(html`<${Viewer} items=${items} groups=${groups} key_=${key} describe=${describe} onOpen=${onOpen} spot=${spot} onShow=${show} api=${viewer} />`, host.current);
+    const spot = (id) => room.current?.spot(id) || null;
+    const show = (id) => { if (!id && shown.current) room.current?.focus(shown.current); shown.current = id; setOut(id); };
+    render(html`<${Viewer} items=${items} groups=${groups} key_=${key} describe=${describe} onOpen=${onOpen} spot=${spot} onShow=${show} onLeave=${() => room.current?.leave()} api=${viewer} />`, host.current);
   });
 
-  return html`<div class="dress">
-    ${groups.map((g) => html`<${Rayon} key=${g.id} group=${g} shots=${shots} out=${out} spots=${spots.current} onNear=${(id) => viewer.current?.near(id)} onTake=${(id) => viewer.current?.take(id)} />`)}
-  </div>`;
+  return html`<${Room} groups=${groups} shots=${shots} out=${out} api=${room} onNear=${(id) => viewer.current?.near(id)} onTake=${(id) => viewer.current?.take(id)} />`;
 }
 
-/** La pièce sortie de sa niche, au milieu de l'écran. Toujours prête, invisible tant que rien n'est sorti. */
-function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, api }) {
+/** La pièce sortie de son meuble, au milieu de l'écran. Toujours prête, invisible tant que rien n'est sorti. */
+function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, onLeave, api }) {
   const root = useRef(null), canvasRef = useRef(null), foot = useRef(null);
   const live = useRef({});
-  live.current = { spot, onShow };
+  live.current = { spot, onShow, onLeave };
   const [cur, setCur] = useState(0);
   const [open, setOpen] = useState(false);
   const [turned, setTurned] = useState(false);
@@ -136,7 +88,7 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, api 
       pos: 0, v: 0, to: 0, held: false, shown: -1,
       zoom: 1, zv: 0, zoomTo: 1, px: 0, py: 0, // zoom et déplacement à deux doigts
       raf: 0, last: 0, slow: 0, touched: performance.now(), float: 0, clock: 0, turned: false,
-      mode: 'shut', f: 0, t: 0, from: null, want: null, // sortie : shut (rangée), in (elle vient), on (elle est là), out (elle rentre) ; f : 0 dans sa niche, 1 devant toi
+      mode: 'shut', f: 0, t: 0, from: null, want: null, // sortie : shut (rangée), in (elle vient), on (elle est là), out (elle rentre) ; f : 0 dans son meuble, 1 devant toi
     };
     // une case par pièce : son volume, son orientation, son élan, le retard de son tissu
     const air = dark ? [0.075, 0.075, 0.085] : [0.95, 0.95, 0.955];
@@ -176,8 +128,8 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, api 
       if (alive) { kick(); feed(); }
     };
 
-    /* ---- elle sort de sa niche, elle y retourne ---- */
-    const seat = (p) => { const r = live.current.spot(p.item.id), c = canvas.getBoundingClientRect(); return r && { x: r.x - c.left - c.width / 2, y: r.y - c.top - c.height / 2, k: r.k, q: sideOf(p.item, p.g) }; };
+    /* ---- elle sort de son meuble, elle y retourne ---- */
+    const seat = (p) => { const r = live.current.spot(p.item.id), c = canvas.getBoundingClientRect(); return r && { x: r.x - c.left - c.width / 2, y: r.y - c.top - c.height / 2, k: r.k, q: qMul(qTurn(0, 0, 1, r.yaw), sideOf(p.item, p.g)) }; };
     const begin = () => {
       const i = s.list.findIndex((p) => p.item.id === s.want), p = s.list[i];
       s.want = null;
@@ -222,6 +174,7 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, api 
           s.mode = 'on'; s.f = 1; s.touched = now; feed();
         }
       }
+      if (s.mode === 'out' && s.f < 0.05 && !s.back) { s.back = true; live.current.onShow(null); } // rangée : la pièce du meuble réapparaît juste dessous, on passe de l'une à l'autre
       const fly = s.f, around = smooth((fly - 0.7) / 0.3); // les voisines n'apparaissent qu'à l'arrivée
       const step = s.W * STEP, was = s.pos;
       if (!s.held) {
@@ -268,7 +221,7 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, api 
           if (g.hood) for (let n = 0; n < 3; n++) { [p.cap[n], p.cv[n]] = spring(p.cap[n], p.cv[n], aim[n] * 1.4, dt, 62, 5.8); go = Math.max(go, Math.abs(p.cap[n]), Math.abs(p.cv[n]) * 0.05); }
           [p.slide, p.sv] = spring(p.slide, p.sv, clamp(speed * step * 0.00006, -0.07, 0.07), dt, 130, 10.5);
           // manches, jambes et capuche pendent pour de vrai : elles se balancent, puis se posent
-          if (g.limbs && !still) go = Math.max(go, swing(g.limbs, q, [0, 1, 2].map((n) => clamp(r[n] * k, -9, 9)), dt, drift, s.clock) * 0.12);
+          if (g.limbs && !still) go = Math.max(go, swing(g.limbs, q, [0, 1, 2].map((n) => clamp(r[n] * k * (s.mode === 'out' ? 0.3 : 1), -9, 9)), dt, drift, s.clock) * 0.12);
           if (go > 0.002 || Math.abs(p.slide) > 0.0006) busy = true;
         }
         p.seen = q;
@@ -276,7 +229,7 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, api 
         const [hx, hz] = extent(g, q), bob = Math.sin(s.clock * 1.25) * 5 * drift;
         let x = s.cx + d * step * (1 - 0.06 * a) + (main ? s.px : 0), y = s.cy + bob + (main ? s.py : 0);
         if (main && fly < 1 && s.from) { x = lerp(s.from.x, x, fly); y = lerp(s.from.y, y, fly); size = s.from.k * Math.pow(size / s.from.k, fly); }
-        const alpha = come * clamp((1.72 - Math.abs(d)) / 0.4) * (main ? (s.mode === 'out' ? clamp(fly / 0.05) : 1) : around);
+        const alpha = come * clamp((1.72 - Math.abs(d)) / 0.4) * (main ? (s.mode === 'out' ? smooth(clamp(fly / 0.05) * 1.3) : 1) : around);
         const ground = Math.min(y + hz * size + 26 - bob * 0.6, s.H / 2);
         stage.shadow(x, ground, hx * size * 0.86, 13 + hx * size * 0.05, alpha * around * (dark ? 0.5 : 0.17) * (1 - bob * 0.02) * clamp(2.2 - zoom));
         stage.over();
@@ -383,7 +336,7 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, api 
       },
       /** Le doigt se pose sur une pièce : elle se prépare déjà. */
       near(id) { if (s.mode === 'shut') { const i = s.list.findIndex((p) => p.item.id === id); if (i >= 0) { s.pos = s.to = i; s.want = 'near'; feed(); } } },
-      /** Sort une pièce de sa niche. */
+      /** Sort une pièce de son meuble. */
       take(id) {
         const i = s.list.findIndex((p) => p.item.id === id);
         if (i < 0 || s.mode !== 'shut') return;
@@ -395,7 +348,7 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, api 
         if (s.mode !== 'on' && s.mode !== 'in') return;
         const p = main(), to = p?.g && seat(p);
         if (!to) return shut();
-        s.from = to; s.f0 = s.f; s.t = 0; s.mode = 'out'; s.held = false; p.w = [0, 0]; p.home = false;
+        s.from = to; s.f0 = s.f; s.t = 0; s.mode = 'out'; s.back = false; live.current.onLeave(); document.documentElement.classList.remove('piece-out'); s.held = false; p.w = [0, 0]; p.home = false;
         root.current.classList.remove('on', 'near'); setOpen(false);
         kick();
       },
