@@ -139,7 +139,7 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, api 
     };
     // une case par pièce : son volume, son orientation, son élan, le retard de son tissu
     const air = dark ? [0.075, 0.075, 0.085] : [0.95, 0.95, 0.955];
-    const slot = (item) => ({ item, g: null, born: 0, q: FRONT, w: [0, 0], home: false, seen: null, lag: [0, 0, 0], lv: [0, 0, 0], slide: 0, sv: 0, load: 0 });
+    const slot = (item) => ({ item, g: null, born: 0, q: FRONT, w: [0, 0], home: false, seen: null, lag: [0, 0, 0], lv: [0, 0, 0], cap: [0, 0, 0], cv: [0, 0, 0], slide: 0, sv: 0, load: 0 });
 
     const measure = () => {
       const r = canvas.getBoundingClientRect(), f = foot.current.getBoundingClientRect();
@@ -263,6 +263,8 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, api 
           const aim = [0, 1, 2].map((n) => clamp(r[n] * k * 0.085, -0.5, 0.5));
           let go = 0;
           for (let n = 0; n < 3; n++) { [p.lag[n], p.lv[n]] = spring(p.lag[n], p.lv[n], aim[n], dt, 130, 10.5); go = Math.max(go, Math.abs(p.lag[n]), Math.abs(p.lv[n]) * 0.05); }
+          // la capuche est plus légère : elle part plus loin et met plus de temps à se poser
+          if (g.hood) for (let n = 0; n < 3; n++) { [p.cap[n], p.cv[n]] = spring(p.cap[n], p.cv[n], aim[n] * 1.4, dt, 62, 5.8); go = Math.max(go, Math.abs(p.cap[n]), Math.abs(p.cv[n]) * 0.05); }
           [p.slide, p.sv] = spring(p.slide, p.sv, clamp(speed * step * 0.00006, -0.07, 0.07), dt, 130, 10.5);
           if (go > 0.002 || Math.abs(p.slide) > 0.0006) busy = true;
         }
@@ -275,7 +277,7 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, api 
         const ground = Math.min(y + hz * size + 26 - bob * 0.6, s.H / 2);
         stage.shadow(x, ground, hx * size * 0.86, 13 + hx * size * 0.05, alpha * around * (dark ? 0.5 : 0.17) * (1 - bob * 0.02) * clamp(2.2 - zoom));
         stage.over();
-        stage.draw(g, { x, y, px: size, q, far: eyeOf(g), alpha, air: [...air, 0.42 * a], lagR: qBack(q, p.lag), lagT: qBack(q, [p.slide, 0, 0]) });
+        stage.draw(g, { x, y, px: size, q, far: eyeOf(g), alpha, air: [...air, 0.42 * a], lagR: qBack(q, p.lag), hoodR: qBack(q, p.cap), lagT: qBack(q, [p.slide, 0, 0]) });
         if (main) {
           const off = same(qMul(p.q, [-g.base[0], -g.base[1], -g.base[2], g.base[3]])) > 0.16 || s.zoomTo > 1.04;
           if (off !== s.turned) { s.turned = off; setTurned(off); }

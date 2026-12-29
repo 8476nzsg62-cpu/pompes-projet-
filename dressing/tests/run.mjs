@@ -1421,6 +1421,8 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   const file = Buffer.concat([Buffer.from('VET1'), Buffer.from(Uint32Array.of(head.length).buffer), Buffer.from(head), z, img]), ab = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
   const m = await V.readModel(ab(file));
   check('Modèle 3D : relu exactement comme il a été écrit', m.pos.join() === '0,0,-100,32767,5,0,-32767,9,100' && m.uv.join() === '0,65535,65535,0,32768,1' && m.idx.join() === '0,1,2' && m.nor[1 * 4] === 127 && m.wei[0] === 255 && m.tag[2 * 4 + 2] === 127 && m.images[0].join() === '1,2,3,4');
+  const cap = V.hoodOf({ capuche: 0.22, hi: [0.4, 0.1, 0.42] });
+  check('Capuche : elle tient au col et bouge jusqu’en haut ; les pièces sans capuche ne changent pas', cap[0] === 0.22 && Math.abs(cap[1] * 0.2 - 1) < 1e-9 && V.hoodOf(m) === null && V.hoodOf({ capuche: 0.42, hi: [0.4, 0.1, 0.42] }) === null);
   const fails = async (b) => { try { await V.readModel(ab(b)); return false; } catch (_) { return true; } };
   check('Modèle 3D : un fichier abîmé est refusé, la photo prendra le relais', (await fails(Buffer.from('pas un modèle 3D, vraiment pas'))) && (await fails(file.subarray(0, 12))));
 

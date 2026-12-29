@@ -2,7 +2,7 @@
 // Chaque pièce porte jusqu'à trois photos (devant, côté, dos). Selon l'angle, la matière passe de l'une à l'autre
 // en fondu ; une lumière de studio fixe glisse dessus quand elle tourne ; le tissu suit le mouvement avec un temps de retard.
 // De face, sans perspective, l'image est exactement la photo studio.
-import { qMat } from '../core/volume.js';
+import { qMat, hoodOf } from '../core/volume.js';
 
 const LIGHT = `
 const vec3 L0 = vec3(-.5441,-.6134,.5441), L1 = vec3(.6519,-.6309,.4206), L2 = vec3(0.,-.3490,.9371), L3 = vec3(-.9656,-.2541,.0508);
@@ -22,7 +22,7 @@ layout(location=3) in vec2 a_us;
 layout(location=4) in vec3 a_nor;
 layout(location=5) in vec4 a_wei;  // devant, côté, dos, creux sous la manche
 layout(location=6) in vec3 a_tag;  // nappe (0 devant, 1 dos, 2 intérieur du col), couture de l'emmanchure, distance au bord du col
-uniform mat3 u_rot; uniform vec2 u_mor, u_res, u_angle; uniform vec3 u_at, u_lagR, u_lagT, u_box; uniform float u_e, u_dist, u_shine, u_px, u_obj;
+uniform mat3 u_rot; uniform vec2 u_mor, u_res, u_angle, u_hood; uniform vec3 u_at, u_lagR, u_lagT, u_hoodR, u_box; uniform float u_e, u_dist, u_shine, u_px, u_obj;
 out vec2 v_uv, v_us; out float v_sheet, v_w, v_rm, v_rs, v_hol, v_cut, v_deep; out vec3 v_n;
 ${LIGHT}
 void main(){
@@ -33,7 +33,8 @@ void main(){
   p.z += a_mor.y * u_mor.x * (u_obj > .5 ? u_angle.y : sk);            // chaussure : le col du fond dépasse toujours de celui de devant
   float low = u_box.x + .06*u_box.y - p.z; v_deep = min(low, u_box.y - low);          // profondeur sous l'ouverture la plus proche
   float d = clamp((u_box.x - p.z) / u_box.y, 0., 1.), f = d*sqrt(d);  // plus c'est bas, plus ça traîne
-  p += (cross(p - vec3(0.,0.,u_box.x), u_lagR) + u_lagT) * f * u_box.z;
+  float h = clamp((p.z - u_hood.x) * u_hood.y, 0., 1.); h *= h*(3. - 2.*h);            // la capuche, elle, tient au col et bouge par le haut
+  p += (cross(p - vec3(0.,0.,u_box.x), u_lagR) + u_lagT) * f * u_box.z + (cross(p - vec3(0.,0.,u_hood.x), u_hoodR) + u_lagT) * h;
   vec3 n = normalize(a_nor), w = u_rot*p, nw = u_rot*n;
   float s = studio(nw), sheet = floor(a_tag.x*255. + .5);
   vec3 cap = sheet == 1. || sheet == 4. || (sheet == 0. && u_obj < .5 && u_angle.y < 0.) ? vec3(-n.x, -n.y, n.z) : n;                 // la lumière qu'il y avait sur la photo
@@ -95,7 +96,7 @@ void main(){
       vec3 m = lin(behind ? texture(u_back, vec2(1. - fract(v_uv.x*2.), v_uv.y)).rgb : f.rgb) * v_rm;
       c = mix(s, m, v_w) * v_hol;
       if (v_sheet > 1.5 && v_sheet < 2.5) {   // le fond du col : de côté, la même ombre que le reste du dedans, pour que les deux se rejoignent sans trace
-        float t = smoothstep(.04, .3, u_angle.x);
+        float t = smoothstep(.04, .3, max(u_angle.x, u_mor.y));
         c = lin(f.rgb) * mix(1., (u_inside > .5 ? u_clear : .72) * hole, t);
         c = mix(c, deep, (1. - smoothstep(.0, .2, v_cut)) * t);
       }
@@ -175,7 +176,7 @@ export function openStage(canvas) {
       gl.bindVertexArray(null);
       const tex = images.map((img) => texture(img, m.photo)), { E, Em, lo, hi } = m;
       return {
-        vao, bufs, tex, n: m.nf * 3, E, Em, lo, hi, shine: m.brille, inside: m.envers, clear: m.clarte > 0.99 ? 0.6 : m.clarte, lining: m.doublure, obj: m.genre === 'chaussure' || m.genre === 'objet' || m.photo, photo: !!m.photo, solid: !!m.plein, supple: { haut: 1, bas: 0.8 }[m.genre] || 0,
+        vao, bufs, tex, n: m.nf * 3, E, Em, lo, hi, shine: m.brille, inside: m.envers, clear: m.clarte > 0.99 ? 0.6 : m.clarte, lining: m.doublure, obj: m.genre === 'chaussure' || m.genre === 'objet' || m.photo, photo: !!m.photo, solid: !!m.plein, supple: { haut: 1, bas: 0.8 }[m.genre] || 0, hood: hoodOf(m),
         free() { gl.deleteVertexArray(vao); bufs.forEach((b) => gl.deleteBuffer(b)); tex.forEach((t) => gl.deleteTexture(t)); },
       };
     },
@@ -195,10 +196,10 @@ export function openStage(canvas) {
     },
     /**
      * Dessine une pièce. x, y : sa place depuis le milieu de l'écran (points) ; px : points par mètre ; q : son orientation ;
-     * back : recul en mètres ; far : distance de l'œil (grande : aucune perspective) ; lagR, lagT : retard du tissu ;
+     * back : recul en mètres ; far : distance de l'œil (grande : aucune perspective) ; lagR, lagT : retard du tissu ; hoodR : celui de la capuche ;
      * air : [r, v, b, part] la couleur du fond, qui voile une pièce plus lointaine.
      */
-    draw(g, { x = 0, y = 0, px, q, back = 0, far = 2.6, alpha = 1, air, lagR, lagT }) {
+    draw(g, { x = 0, y = 0, px, q, back = 0, far = 2.6, alpha = 1, air, lagR, lagT, hoodR = lagR }) {
       const { u, p } = body, m = qMat(q);
       gl.useProgram(p); gl.enable(gl.DEPTH_TEST);
       // l'œil, vu depuis la pièce : 0 de face ou de dos, 1 de profil (entre les deux quand on la regarde du dessus)
@@ -208,6 +209,7 @@ export function openStage(canvas) {
       const up = Math.min(1, Math.max(0, (Math.abs(m[7]) - 0.12) / 0.4));
       gl.uniform2f(u.u_mor, g.Em, up * up * (3 - 2 * up)); gl.uniform2f(u.u_res, W, H); gl.uniform3f(u.u_at, x, y, back);
       gl.uniform3fv(u.u_lagR, lagR || [0, 0, 0]); gl.uniform3fv(u.u_lagT, lagT || [0, 0, 0]);
+      gl.uniform2fv(u.u_hood, g.hood || [0, 0]); gl.uniform3fv(u.u_hoodR, (g.hood && hoodR) || [0, 0, 0]);
       gl.uniform3f(u.u_box, g.hi[2] - (g.hi[2] - g.lo[2]) * 0.06, g.hi[2] - g.lo[2], g.supple);
       gl.uniform1f(u.u_e, g.E); gl.uniform1f(u.u_dist, far); gl.uniform1f(u.u_shine, g.shine); gl.uniform1f(u.u_px, px); gl.uniform1f(u.u_obj, g.obj ? 1 : 0); gl.uniform1f(u.u_solid, g.solid ? 1 : 0);
       gl.uniform3fv(u.u_lining, g.lining); gl.uniform1f(u.u_inside, g.inside); gl.uniform1f(u.u_clear, g.clear);

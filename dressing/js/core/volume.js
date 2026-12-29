@@ -19,6 +19,12 @@ function column(src, at, count, out, k, n) {
   for (let i = 0; i < count; i++) { v += src[at + i]; out[i * n + k] = v; }
 }
 
+/** La capuche d'un modèle : hauteur du col où elle tient, et 1 / sa hauteur ; rien pour une pièce sans capuche. */
+export function hoodOf({ capuche, hi }) {
+  const h = hi[2] - capuche;
+  return h > 0.02 ? [capuche, 1 / h] : null;
+}
+
 /** Lit un modèle : { nv, nf, pos, mor, uv, us, nor, wei, tag, idx, images: [Uint8Array…], …entête }. */
 export async function readModel(buffer) {
   const d = new DataView(buffer);
