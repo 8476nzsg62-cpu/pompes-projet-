@@ -91,7 +91,7 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, onLe
       mode: 'shut', f: 0, t: 0, from: null, want: null, // sortie : shut (rangée), in (elle vient), on (elle est là), out (elle rentre) ; f : 0 dans son meuble, 1 devant toi
     };
     // une case par pièce : son volume, son orientation, son élan, le retard de son tissu
-    const air = dark ? [0.075, 0.075, 0.085] : [0.95, 0.95, 0.955];
+    const air = dark ? [0.075, 0.065, 0.055, 0.34] : [0.93, 0.89, 0.83, 0.1];   // les voisines s'effacent un peu dans l'air de la pièce
     const slot = (item) => ({ item, g: null, born: 0, q: FRONT, w: [0, 0], home: false, seen: null, lag: [0, 0, 0], lv: [0, 0, 0], cap: [0, 0, 0], cv: [0, 0, 0], slide: 0, sv: 0, load: 0 });
 
     const measure = () => {
@@ -233,7 +233,7 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, onLe
         const ground = Math.min(y + hz * size + 26 - bob * 0.6, s.H / 2);
         stage.shadow(x, ground, hx * size * 0.86, 13 + hx * size * 0.05, alpha * around * (dark ? 0.5 : 0.17) * (1 - bob * 0.02) * clamp(2.2 - zoom));
         stage.over();
-        stage.draw(g, { x, y, px: size, q, far: eyeOf(g), alpha, air: [...air, 0.42 * a], lagR: qBack(q, p.lag), hoodR: qBack(q, p.cap), lagT: qBack(q, [p.slide, 0, 0]), bend: still ? null : g.limbs?.out, drape: g.limbs?.drape });
+        stage.draw(g, { x, y, px: size, q, far: eyeOf(g), alpha, air: [air[0], air[1], air[2], air[3] * a], lagR: qBack(q, p.lag), hoodR: qBack(q, p.cap), lagT: qBack(q, [p.slide, 0, 0]), bend: still ? null : g.limbs?.out, drape: g.limbs?.drape });
         if (main) {
           const off = same(qMul(p.q, [-g.base[0], -g.base[1], -g.base[2], g.base[3]])) > 0.16 || s.zoomTo > 1.04;
           if (off !== s.turned) { s.turned = off; setTurned(off); }
