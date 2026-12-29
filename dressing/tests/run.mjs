@@ -1387,6 +1387,16 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   const gs = K.sortCloset(items), flat = gs.flatMap((g) => g.items);
   check('Dressing 3D : chaque pièce une seule fois, dans son rayon', flat.length === items.length && new Set(flat.map((i) => i.id)).size === items.length && gs.every((g) => g.items.every((i) => g.cats.includes(i.category))));
   check('Dressing 3D : le raccourci de chaque rayon tombe sur sa première pièce', gs.every((g) => flat[g.start] === g.items[0]));
+  {
+    const six = [0.72, 0.65, 0.7, 0.72, 0.82, 0.95].map((h) => ({ w: 0.42, h })), r = K.shelve('outer', six, 358), xs = r.at.map((p) => p.x);
+    check('Niches : six vestes tiennent dans la largeur, sans rien à faire défiler, toutes à moitié visibles au moins', r.W === 358 && r.at[0].x - r.at[0].w / 2 >= 15 && r.at[5].x + r.at[5].w / 2 <= 343 && xs.every((x, i) => !i || x - xs[i - 1] >= 40));
+    check('Niches : les vêtements sont alignés en haut, le manteau reste le plus long, rien ne touche le sol', new Set(r.at.map((p) => (p.y - p.h / 2).toFixed(2))).size === 1 && r.at[5].h === Math.max(...r.at.map((p) => p.h)) && r.at.every((p) => p.y + p.h / 2 < r.H - 24));
+    check('Niches : toucher une pièce à moitié cachée la choisit bien, et à côté, la plus proche', six.every((_, i) => K.touched(r.at, r.at[i].x + r.at[i].w * 0.4) === i) && K.touched(r.at, 0) === 0 && K.touched(r.at, 357) === 5);
+    const many = K.shelve('top', Array.from({ length: 24 }, () => ({ w: 0.4, h: 0.7 })), 358), two = K.shelve('knit', six.slice(0, 2), 358);
+    check('Niches : un très grand rayon défile, un petit reste centré', many.W > 358 && many.at[1].x - many.at[0].x >= 34 && Math.abs((two.at[0].x + two.at[1].x) / 2 - 179) < 4);
+    const acc = K.shelve('accessory', [{ w: 0.12, h: 0.05 }, { w: 0.05, h: 0.09 }, { w: 0.07, h: 0.02 }], 358);
+    check('Niches : ceinture, montre et bracelet ont chacun une taille lisible, posés au sol', acc.at.every((p) => Math.max(p.w, p.h) > 60) && new Set(acc.at.map((p) => (p.y + p.h / 2).toFixed(2))).size === 1);
+  }
   check('Dressing 3D : affiché dès que des pièces ont leur modèle, sinon les vignettes ; le choix fait passe avant', K.closetMode({}, [{ model: 'm' }]) === '3d' && K.closetMode({}, [{}]) === 'grid' && K.closetMode({ closetMode: 'grid' }, [{ model: 'm' }]) === 'grid' && K.closetMode({ closetMode: '3d' }, [{}]) === '3d');
   check('Dressing 3D : un coup bref change de pièce, un geste lent ou penché la fait tourner', K.flick({ dx: -90, dy: 8, ms: 120 }) === 1 && K.flick({ dx: 90, dy: 8, ms: 120 }) === -1 && !K.flick({ dx: -90, dy: 8, ms: 400 }) && !K.flick({ dx: -90, dy: 60, ms: 120 }) && !K.flick({ dx: -20, dy: 0, ms: 90 }));
   check('Dressing 3D : le défilement s’arrête toujours pile sur une pièce', K.settle(2.2, 0, 2, 9) === 3 && K.settle(2.05, 0, 2, 9) === 2 && K.settle(-0.3, -9, 0, 9) === 0 && K.settle(8.4, 12, 8, 9) === 8 && K.settle(3.4, 9, 3, 9) === 5);

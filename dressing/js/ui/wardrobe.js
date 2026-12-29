@@ -67,14 +67,8 @@ export function Wardrobe() {
   // en 3D : tout le dressing côte à côte, rayon par rayon ; les bulles du haut servent de raccourcis
   const space = can3D() && st.items.some((i) => i.status !== 'archived') && closetMode(st.settings, st.items) === '3d';
   const groups = useMemo(() => (space ? sortCloset(st.items.filter((i) => i.status !== 'archived')) : []), [space, st.items]);
-  const [zone, setZone] = useState(null);
-  const chips = useRef(null);
-  useEffect(() => {
-    const box = chips.current?.querySelector('.chips'), on = box?.querySelector('.on');
-    if (space && on) box.scrollTo({ left: on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' });
-  }, [space, zone?.id]);
 
-  return html`<main class=${'view' + (space ? ' vd-view' : '')}>
+  return html`<main class="view">
     <div class="head">
       <div>
         <h1 class="large-title">Dressing</h1>
@@ -88,8 +82,7 @@ export function Wardrobe() {
       </div>
     </div>
     ${space
-      ? html`<div class="vd-chips" ref=${chips}><${Chips} scroll options=${groups.map((g) => ({ value: g.id, label: g.label, count: g.items.length }))} value=${zone?.id} onChange=${(id) => zone?.go(groups.find((g) => g.id === id))} /></div>
-        <${Dressing3D} groups=${groups} onGroup=${setZone} onOpen=${(id) => openSheet('item', { itemId: id })} describe=${(i) => [i.type || CAT[i.category]?.one, i.colors?.[0]?.name, i.status === 'laundry' ? 'au lavage' : wear[i.id] ? `portée ${wear[i.id]}×` : ''].filter(Boolean).join(' · ')} />`
+      ? html`<${Dressing3D} groups=${groups} onOpen=${(id) => openSheet('item', { itemId: id })} describe=${(i) => [i.type || CAT[i.category]?.one, i.colors?.[0]?.name, i.status === 'laundry' ? 'au lavage' : wear[i.id] ? `portée ${wear[i.id]}×` : ''].filter(Boolean).join(' · ')} />`
       : html`<div class="toolbar">
       <div class="input-wrap"><${Icon} name="search" /><input class="input search" type="search" placeholder="Rechercher (couleur, marque…)" value=${q} onInput=${(e) => setQ(e.currentTarget.value)} /></div>
     </div>

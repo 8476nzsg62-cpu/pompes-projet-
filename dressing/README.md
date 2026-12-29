@@ -231,12 +231,13 @@ tes goûts. Elle apprend de chacun de tes choix.
   pièces du jour arrivent en flottant, pivotent vers toi et se posent exactement à leur place
   dans *Ta tenue du jour*. Moins de 2 secondes, une fois par jour ; touche l'écran pour passer.
   Rien ne se joue si ton iPhone réduit les animations.
-- **Dressing en 3D** : l'onglet *Dressing* n'est plus une liste mais un présentoir. Chaque pièce
-  flotte devant toi : fais-la tourner du doigt dans tous les sens (avec de l'élan), écarte deux
-  doigts pour la voir de près, touche-la deux fois pour la remettre de face. Un coup de doigt
-  rapide, un glissé à côté ou les vignettes du bas font passer à la suivante ; les bulles du haut
-  sautent d'un rayon à l'autre. *Fiche* ouvre la pièce. Les modèles s'ajoutent avec ton fichier
-  3D (*Profil* › *Sauvegarde et données* › *Ajouter un pack de photos*) et restent sur ton
+- **Dressing en 3D** : une niche par rayon, claire le jour, graphite la nuit, sans meuble ni cintre.
+  Tes pièces en 3D y flottent de profil, toutes visibles d'un coup d'œil. Touche celle que tu veux :
+  elle sort, se tourne vers toi et vient au milieu de l'écran avec son nom, où que tu sois dans la
+  page. Un glissé la fait tourner dans tous les sens (avec de l'élan), un coup rapide passe à la
+  suivante, deux doigts la montrent de près, deux petits touchers la remettent de face. La croix,
+  ou un toucher à côté, la range ; *Fiche* ouvre ses détails. Les modèles s'ajoutent avec ton
+  fichier 3D (*Profil* › *Sauvegarde et données* › *Ajouter un pack de photos*) et restent sur ton
   iPhone ; une pièce sans modèle prend du volume à partir de sa photo. Le bouton à côté du *+*
   revient aux vignettes, avec la recherche, le tri et le linge.
 - **Barre d'onglets** : une goutte de verre. Ce qui défile dessous se courbe sur ses bords,
@@ -479,7 +480,7 @@ dressing/
 │   ├── shoes3d.js    modèles 3D des chaussures (forme, semelle, coutures, laçage)
 │   ├── wear.js       conseils pour porter la tenue · podium.js  pièces qui manquent
 │   ├── precepts.js   proportions en tiers et accords de couleurs (tenues et achats)
-│   ├── closet.js     le dressing 3D : rangement, gestes, durées (vue : ui/dressing3d.js,
+│   ├── closet.js     le dressing 3D : niches, gestes, durées (vue : ui/dressing3d.js, profils : ui/profile3d.js,
 │   │                 animation du matin : ui/intro.js, dessin WebGL : ui/stage-gl.js)
 │   ├── volume.js     modèles 3D : lecture, photo mise en volume, rotations (ui/piece3d.js)
 │   ├── ideas.js      idées d'achat et tendances notées · trends.js  tendances de la saison

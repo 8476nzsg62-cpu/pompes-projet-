@@ -86,13 +86,19 @@ void main(){
   else {
     vec3 s = lin(texture(u_side, v_us).rgb) * v_rs;
     // dedans : plus on est loin d'une ouverture, moins la lumière entre
-    vec3 deep = (u_inside > .5 ? s * u_clear * vec3(1., .985, .95) : u_lining * (.55 + .5*v_rs)) * mix(1., mix(u_inside > .5 ? .40 : .22, 1., exp(-v_deep*v_deep/.0144)), max(smoothstep(-.35, .1, u_angle.y), u_mor.y)); // de dos et à plat, rien de l'intérieur ne se voit : un repli reste clair
+    float seen = max(smoothstep(-.35, .1, u_angle.y), u_mor.y);                         // de dos et à plat, l'ourlet ne laisse voir aucun fond
+    float hole = mix(1., mix(u_inside > .5 ? .52 : .22, 1., exp(-v_deep*v_deep/.0144)), seen);
+    vec3 deep = (u_inside > .5 ? lin(texture(u_side, v_us).rgb) * u_clear * vec3(1., .985, .95) : u_lining * (.55 + .5*v_rs)) * hole;
     if (!gl_FrontFacing) c = deep;
     else {
       bool behind = v_sheet > .5 && v_sheet < 1.5 || (v_sheet < .5 && u_angle.y < 0.);   // vu de dos, le bord du devant prend la photo du dos
       vec3 m = lin(behind ? texture(u_back, vec2(1. - fract(v_uv.x*2.), v_uv.y)).rgb : f.rgb) * v_rm;
       c = mix(s, m, v_w) * v_hol;
-      if (v_sheet > 1.5 && v_sheet < 2.5) c = mix(c, deep, (1. - smoothstep(.0, .2, v_cut)) * smoothstep(.04, .3, u_angle.x));   // le fond du col se fond dans l'ombre
+      if (v_sheet > 1.5 && v_sheet < 2.5) {   // le fond du col : de côté, la même ombre que le reste du dedans, pour que les deux se rejoignent sans trace
+        float t = smoothstep(.04, .3, u_angle.x);
+        c = lin(f.rgb) * mix(1., (u_inside > .5 ? u_clear : .72) * hole, t);
+        c = mix(c, deep, (1. - smoothstep(.0, .2, v_cut)) * t);
+      }
     }
   }
   o = vec4(mix(srgb(min(c, vec3(1.))), u_air.rgb, u_air.a), 1.) * (u_alpha * cut);
