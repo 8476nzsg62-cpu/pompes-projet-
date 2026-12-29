@@ -2,6 +2,7 @@
 // et les mesures de chaque vêtement comparées aux tiennes.
 import { html, useState, useEffect, useMemo, useStore, openSheet, closeSheet, Sheet } from './kit.js';
 import { Icon } from './icons.js';
+import { Mannequin } from './tryon3d.js';
 import * as store from '../core/store.js';
 import { BODY_FIELDS, BODY, cleanMeasure, sizesFor, sizesLabel, silhouette, garmentFields, garmentFit } from '../core/morpho.js';
 import { SEASONS, SEASON, COLOR_QUESTIONS, seasonFromAnswers, seasonOf, wardrobeMatch, paletteFit, nearFace, avoidTip } from '../core/colorimetry.js';
@@ -261,10 +262,14 @@ export function MorphoSheet({ id, closing }) {
   const st = useStore();
   const body = st.profile.body || {};
   const [focus, setFocus] = useState(null);
+  const [flat, setFlat] = useState(false); // pas de 3D sur cet appareil
   const sil = silhouette(body);
   const sizes = sizesFor(body);
   const f = focus ? BODY[focus] : null;
   return html`<${Sheet} id=${id} closing=${closing} title="Ma morphologie" full>
+    ${flat
+      ? null
+      : html`<${Mannequin} slots=${{}} body=${body} mini onFail=${() => setFlat(true)}><p class="tryon-cap">${body.height ? 'Ton mannequin, à tes mesures' : 'Un mannequin moyen : ajoute ta taille pour qu’il te ressemble'}</p><//>`}
     ${sil
       ? html`<div class="card morpho-card">
           <div class="row between"><b class="morpho-shape">${sil.shape ? shapeName(sil.shape) : 'Ta silhouette'}</b>${sil.tags.map((t) => html`<span class="tag accent">${t}</span>`)}</div>

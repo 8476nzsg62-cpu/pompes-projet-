@@ -23,7 +23,7 @@ layout(location=3) in vec2 a_us;
 layout(location=4) in vec3 a_nor;
 layout(location=5) in vec4 a_wei;  // devant, côté, dos, creux sous la manche
 layout(location=6) in vec4 a_tag;  // nappe (0 devant, 1 dos, 2 intérieur du col, 5 doublure qui ferme le dedans, 6 capuche rabattue), couture de l'emmanchure, distance au bord du col, manche ou jambe
-uniform mat3 u_rot; uniform vec2 u_mor, u_res, u_angle, u_hood; uniform vec3 u_at, u_lagR, u_lagT, u_hoodR, u_box; uniform float u_e, u_dist, u_shine, u_px, u_obj;
+uniform mat3 u_rot; uniform vec2 u_mor, u_res, u_angle, u_hood; uniform vec3 u_at, u_lagR, u_lagT, u_hoodR, u_box; uniform float u_e, u_dist, u_shine, u_px, u_obj, u_sink, u_hole;
 uniform vec3 u_joint[4]; uniform vec2 u_bend[4]; uniform float u_limbs; uniform vec3 u_nape; uniform vec2 u_drape; uniform float u_solid;   // charnières (haut gauche, haut droite, milieu gauche, milieu droite) et leurs angles
 out vec2 v_uv, v_us; out float v_sheet, v_w, v_rm, v_rs, v_hol, v_cut, v_deep, v_y; out vec3 v_n, v_p;
 ${LIGHT}
@@ -73,14 +73,15 @@ void main(){
   v_us = a_us*1.5 - .25;
   v_uv = u_obj > .5 ? mix(a_uv, v_us, max(smoothstep(.03, .25, t), u_mor.y)) : a_uv;
   v_y = w.y;
+  float under = u_sink * (limb > .5 ? mix(1., .25, (limb - (limb > 127.5 ? 129. : 1.)) / 126.) : 1.) + (sheet == 2. || sheet == 5. ? u_hole : 0.);   // une main passe devant la veste, une manche du dessous reste dans celle du dessus
   float wc = 1. + (w.y + u_at.z) / u_dist;
-  gl_Position = vec4((w.x*u_px + u_at.x*wc)*2./u_res.x, (w.z*u_px - u_at.y*wc)*2./u_res.y, clamp((w.y + u_at.z)/4., -1., 1.)*wc, wc);
+  gl_Position = vec4((w.x*u_px + u_at.x*wc)*2./u_res.x, (w.z*u_px - u_at.y*wc)*2./u_res.y, clamp((w.y + u_at.z + under)/4., -1., 1.)*wc, wc);
 }`;
 
 const F = `#version 300 es
 precision highp float;
 in vec2 v_uv, v_us; in float v_sheet, v_w, v_rm, v_rs, v_hol, v_cut, v_deep, v_y; in vec3 v_n, v_p;
-uniform sampler2D u_front, u_side, u_back; uniform vec3 u_lining; uniform float u_alpha, u_solid, u_bump, u_inside, u_clear, u_obj, u_photo, u_first; uniform vec4 u_air; uniform vec2 u_angle, u_mor;
+uniform sampler2D u_front, u_side, u_back; uniform vec3 u_lining; uniform float u_alpha, u_worn, u_solid, u_bump, u_inside, u_clear, u_obj, u_photo, u_first; uniform vec4 u_air; uniform vec2 u_angle, u_mor;
 uniform sampler2D u_weave; uniform vec4 u_cloth; uniform float u_far; uniform float u_shine; uniform mat3 u_rot;   // le grain : relief, nuance, duvet, carreaux par mètre
 out vec4 o;
 ${LIGHT}
@@ -140,10 +141,12 @@ void main(){
   }
   else {
     vec3 s = lin(texture(u_side, v_us).rgb) * v_rs;
+    if (u_worn > .5) s = max(s, lin(f.rgb) * .5 * v_rs);                                // sur le mannequin, le bras laisse voir ce qu'il cachait sur la photo de côté : pas de tache noire
     // dedans : plus on est loin d'une ouverture, moins la lumière entre
     float seen = max(smoothstep(-.35, .1, u_angle.y), u_mor.y);                         // de dos et à plat, l'ourlet ne laisse voir aucun fond
     float hole = mix(1., mix(u_inside > .5 ? .52 : .22, 1., exp(-v_deep*v_deep/.0144)), seen);
     vec3 deep = (u_inside > .5 ? lin(texture(u_side, v_us).rgb) * u_clear * vec3(1., .985, .95) : u_lining * (.55 + .5*v_rs)) * hole;
+    if (u_worn > .5) deep = s * .5;                                                    // portée, une pièce ne montre son dedans que par un jour entre deux coutures : un pli dans l'ombre
     if (v_sheet > 5.5) {   // la capuche rabattue : un vrai volume, éclairé pour lui-même
       vec3 n = normalize(v_n); float e = 1. - abs(n.y);
       vec3 a = texture(u_weave, v_p.xz*u_cloth.w).rgb*2. - 1., b = texture(u_weave, v_p.yz*u_cloth.w).rgb*2. - 1.;
@@ -245,8 +248,8 @@ export function openStage(canvas) {
       const x = Math.round(w * dpr), y = Math.round(h * dpr);
       if (canvas.width !== x || canvas.height !== y) { canvas.width = x; canvas.height = y; }
     },
-    /** Pose un modèle et ses images (déjà décodées) sur la carte graphique. */
-    load(m, images) {
+    /** Pose un modèle et ses images (déjà décodées) sur la carte graphique. kept : les images d'une pièce déjà posée (son .tex), à reprendre telles quelles. */
+    load(m, images, kept) {
       const vao = gl.createVertexArray(), bufs = [];
       gl.bindVertexArray(vao);
       const put = (loc, data, n, type, stride) => {
@@ -260,12 +263,13 @@ export function openStage(canvas) {
       const ib = gl.createBuffer(); bufs.push(ib);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.STATIC_DRAW);
       gl.bindVertexArray(null);
-      const tex = images.map((img) => texture(img, m.photo)), { E, Em, lo, hi } = m, f = clothOf(m.tissu), limbs = limbsOf(m);
+      const tex = kept || images.map((img) => texture(img, m.photo)), { E, Em, lo, hi } = m, f = clothOf(m.tissu), limbs = limbsOf(m);
       return {
-        vao, bufs, tex, n: m.nf * 3, E, Em, lo, hi, shine: m.brille, inside: m.envers, clear: m.clarte > 0.99 ? 0.6 : m.clarte, lining: m.doublure, obj: m.genre === 'chaussure' || m.genre === 'objet' || m.photo, photo: !!m.photo, solid: !!m.plein, bump: !!m.plein && images.length > 2, supple: { haut: 1, bas: 0.8 }[m.genre] || 0, hood: hoodOf(m),
+        vao, bufs, tex, n: m.nf * 3, E, Em, lo, hi, shine: m.brille, inside: m.envers, clear: m.clarte > 0.99 ? 0.6 : m.clarte, lining: m.doublure, obj: m.genre === 'chaussure' || m.genre === 'objet' || m.photo, photo: !!m.photo, solid: !!m.plein, bump: !!m.plein && tex.length > 2, supple: { haut: 1, bas: 0.8 }[m.genre] || 0, hood: hoodOf(m),
         weave: grain(m.tissu), cloth: f ? [f.relief, f.nuance, f.duvet, 1 / f.tile] : [0, 0, 0, 0], limbs,
         joints: limbs && new Float32Array([0, 1].flatMap((j) => limbs.at.flatMap((l) => l[j]))),
-        free() { gl.deleteVertexArray(vao); bufs.forEach((b) => gl.deleteBuffer(b)); tex.forEach((t) => gl.deleteTexture(t)); },
+        /** Rend la mémoire ; keep : garder ses images, pour les reprendre plus tard. */
+        free(keep = false) { gl.deleteVertexArray(vao); bufs.forEach((b) => gl.deleteBuffer(b)); if (!keep) tex.forEach((t) => gl.deleteTexture(t)); },
       };
     },
     begin() {
@@ -273,6 +277,8 @@ export function openStage(canvas) {
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     },
+    /** Efface des images gardées par free(true). */
+    drop(tex) { tex.forEach((t) => gl.deleteTexture(t)); },
     /** Ce qui suit passe devant tout ce qui est déjà dessiné. */
     over() { gl.clear(gl.DEPTH_BUFFER_BIT); },
     /** Une ombre douce : centre et demi-axes en points, depuis le milieu de l'écran. */
@@ -286,10 +292,12 @@ export function openStage(canvas) {
      * Dessine une pièce. x, y : sa place depuis le milieu de l'écran (points) ; px : points par mètre ; q : son orientation ;
      * back : recul en mètres ; far : distance de l'œil (grande : aucune perspective) ; lagR, lagT : retard du tissu ; hoodR : celui de la capuche ;
      * bend, drape : les angles des manches ou des jambes, et de la capuche rabattue (core/cloth.js, swing) ;
+     * sink : à combien de mètres derrière les autres pièces la compter (une couche du dessous ne perce jamais celle du dessus) ;
+     * hole : de combien reculer son dedans, pour que ce qu'elle contient — un pull, un cou, une cheville — passe toujours devant ;
      * deep : au lieu des couleurs, la profondeur, de −deep (noir : près) à +deep mètres (blanc : loin) ;
      * air : [r, v, b, part] la couleur du fond, qui voile une pièce plus lointaine.
      */
-    draw(g, { x = 0, y = 0, px, q, back = 0, far = 2.6, alpha = 1, air, deep = 0, lagR, lagT, hoodR = lagR, bend, drape }) {
+    draw(g, { x = 0, y = 0, px, q, back = 0, far = 2.6, alpha = 1, air, sink = 0, hole = 0, deep = 0, lagR, lagT, hoodR = lagR, bend, drape }) {
       const { u, p } = body, m = qMat(q);
       gl.useProgram(p); gl.enable(gl.DEPTH_TEST);
       // l'œil, vu depuis la pièce : 0 de face ou de dos, 1 de profil (entre les deux quand on la regarde du dessus)
@@ -303,7 +311,7 @@ export function openStage(canvas) {
       gl.uniform3f(u.u_box, g.hi[2] - (g.hi[2] - g.lo[2]) * 0.06, g.hi[2] - g.lo[2], g.supple);
       gl.uniform1f(u.u_e, g.E); gl.uniform1f(u.u_dist, far); gl.uniform1f(u.u_shine, g.shine); gl.uniform1f(u.u_px, px); gl.uniform1f(u.u_obj, g.obj ? 1 : 0); gl.uniform1f(u.u_solid, g.solid ? 1 : 0); gl.uniform1f(u.u_bump, g.bump ? 1 : 0);
       gl.uniform3fv(u.u_lining, g.lining); gl.uniform1f(u.u_inside, g.inside); gl.uniform1f(u.u_clear, g.clear);
-      gl.uniform1f(u.u_photo, g.photo ? 1 : 0); gl.uniform4fv(u.u_air, air || [0, 0, 0, 0]); gl.uniform1f(u.u_alpha, alpha); gl.uniform1f(u.u_first, 0.02); gl.uniform1f(u.u_far, deep);
+      gl.uniform1f(u.u_photo, g.photo ? 1 : 0); gl.uniform4fv(u.u_air, air || [0, 0, 0, 0]); gl.uniform1f(u.u_alpha, alpha); gl.uniform1f(u.u_first, 0.02); gl.uniform1f(u.u_far, deep); gl.uniform1f(u.u_worn, hole > 0 ? 1 : 0);
       for (let i = 0; i < 3; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, g.tex[i] || g.tex[0]); }
       gl.uniform1i(u.u_front, 0); gl.uniform1i(u.u_side, 1); gl.uniform1i(u.u_back, 2);
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, g.weave || g.tex[0]); gl.uniform1i(u.u_weave, 3); gl.uniform4fv(u.u_cloth, g.cloth);
@@ -314,10 +322,12 @@ export function openStage(canvas) {
       gl.depthFunc(gl.LESS);
       // le dedans d'abord, reculé de quelques millimètres : il ne perce jamais l'étoffe
       const paint = () => {
+        gl.uniform1f(u.u_sink, sink); gl.uniform1f(u.u_hole, 0);
         if (g.obj || g.photo) return gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_SHORT, 0);
+        gl.uniform1f(u.u_sink, sink + hole);
         gl.enable(gl.CULL_FACE); gl.enable(gl.POLYGON_OFFSET_FILL); gl.cullFace(gl.FRONT); gl.polygonOffset(1, 8000);
         gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_SHORT, 0);
-        gl.cullFace(gl.BACK); gl.disable(gl.POLYGON_OFFSET_FILL);
+        gl.cullFace(gl.BACK); gl.disable(gl.POLYGON_OFFSET_FILL); gl.uniform1f(u.u_sink, sink); gl.uniform1f(u.u_hole, hole);
         gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_SHORT, 0);
         gl.disable(gl.CULL_FACE);
       };

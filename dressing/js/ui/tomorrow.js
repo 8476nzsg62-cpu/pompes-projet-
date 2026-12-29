@@ -2,6 +2,7 @@
 import { html, useMemo, useStore, openSheet, Sheet, Thumb } from './kit.js';
 import { Icon, WeatherIcon } from './icons.js';
 import { OutfitBoard, toRecord, localTitle } from './outfit.js';
+import { TryOnRow } from './tryon3d.js';
 import { rateOutfit, fmtNote } from '../core/rating.js';
 import { OCC } from '../core/taxonomy.js';
 import { formatLongDate, parseDayKey } from '../core/util.js';
@@ -113,6 +114,7 @@ export function TomorrowSheet({ id, closing, date }) {
       await store.setPlan(plan.date, { ...toRecord(o), title: '', occasion: plan.ctx.occasion, planned: true, chosen: true, week: !!plan.week, shown: plan.shown || [] });
     },
   });
+  const choose = (o) => store.setPlan(plan.date, { ...toRecord(o), title: '', occasion: plan.ctx.occasion, planned: true, chosen: true, week: !!plan.week, shown: plan.shown || [] });
   return html`<${Sheet} id=${id} closing=${closing} title=${isTomorrow ? 'Demain' : dayName(plan.date).replace(/ \d.*/, '')}>
     <div class="tm-head">
       <div class="footnote">${dayName(plan.date)}</div>
@@ -125,6 +127,7 @@ export function TomorrowSheet({ id, closing, date }) {
       <button class="btn icon" onClick=${another} aria-label="Autre idée pour ce jour"><${Icon} name="shuffle" /></button>
       <button class=${'btn ' + (plan.chosen ? 'soft' : 'primary')} onClick=${keep}><${Icon} name=${plan.chosen ? 'checkCircle' : 'check'} />${plan.chosen ? (isTomorrow ? 'Gardée pour demain' : 'Gardée') : isTomorrow ? 'Je la garde pour demain' : 'Je la garde'}</button>
     </div>
+    <${TryOnRow} outfit=${outfit} ctx=${plan.ctx} onChoose=${choose} />
     ${rating ? html`<${RatingCard} rating=${rating} />` : null}
     <ul class="reasons" style="margin-top:14px">
       ${(outfit.reasons || []).map((r) => html`<li><${Icon} name=${r.icon === 'occasion' ? 'checkCircle' : r.icon} />${r.text}</li>`)}

@@ -2,19 +2,20 @@
 // sinon sa photo détourée, gonflée sur place. Sert au dressing virtuel et à l'animation du matin.
 import * as idb from '../core/idb.js';
 import { readModel, canInflate, puff, qMul, qTurn, qMat, FRONT } from '../core/volume.js';
+import { toMeasure } from '../core/truesize.js';
 import { sizeUnits } from '../core/compose.js';
 import { artSource, cleanURL, loadImage, measureSource, metricsFor, shapeOf } from './outfit-art.js';
 
 const RAD = Math.PI / 180;
 
 /** Le modèle 3D rangé avec la pièce. Null s'il manque ou si l'iPhone ne sait pas le lire. */
-async function fromModel(item) {
+async function fromModel(item, raw) {
   if (!item.model || !canInflate()) return null;
   const blob = await idb.getImage(item.model);
   if (!blob) return null;
   const m = await readModel(await blob.arrayBuffer());
   const images = await Promise.all(m.images.map((b) => createImageBitmap(new Blob([b], { type: 'image/webp' }))));
-  return { m, images };
+  return { m: raw ? m : toMeasure(m, item.measures), images }; // ses vraies mesures, si tu les as notées
 }
 
 /** La photo détourée, gonflée. */
@@ -42,10 +43,10 @@ async function fromPhoto(item) {
   return { m: { ...puff(a, W, H, { category: item.category, size }), size }, images: [c] };
 }
 
-/** Prépare une pièce (sans toucher à la carte graphique). photo : forcer la photo, pour qu'elle se pose pile à sa place. */
-export async function readPiece(item, { photo = false } = {}) {
+/** Prépare une pièce (sans toucher à la carte graphique). photo : forcer la photo, pour qu'elle se pose pile à sa place ; raw : le modèle d'origine, sans le mettre à ses mesures (l'essayage le fait). */
+export async function readPiece(item, { photo = false, raw = false } = {}) {
   if (!photo) {
-    try { const r = await fromModel(item); if (r) return r; } catch (_) { /* fichier abîmé : la photo prend le relais */ }
+    try { const r = await fromModel(item, raw); if (r) return r; } catch (_) { /* fichier abîmé : la photo prend le relais */ }
   }
   return fromPhoto(item);
 }

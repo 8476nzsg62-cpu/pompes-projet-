@@ -15,6 +15,7 @@ import { dayKey, addDays, formatLongDate, greeting, seasonOf, agoLabel, parseDay
 import { fetchTodayEvents } from '../core/notify.js';
 import { syncOutfitImages } from './outfit-notify.js';
 import { TomorrowCard, tomorrowPlan } from './tomorrow.js';
+import { TryOnRow } from './tryon3d.js';
 
 export function autoOccasion(day, profile) {
   const ids = [...detectOccasions(day.note), ...(day.events || []).flatMap((e) => detectOccasions(e.title))];
@@ -220,6 +221,9 @@ export function Today() {
     });
   }
 
+  /** Une tenue composée sur le mannequin devient celle du jour. */
+  const choose = (o) => store.updateDay({ current: { ...toRecord(o), source: 'edit', title: '', why: '' }, liked: null });
+
   return html`<main class="view">
     <header class="today-hero">
       <div class="date">${formatLongDate(new Date())}</div>
@@ -274,6 +278,7 @@ export function Today() {
               onLike=${like}
               onAnother=${() => another(false)}
               onDislike=${() => another(true)}
+              onChoose=${choose}
             />`}
 
       <${TomorrowCard} plan=${tomorrow} week=${!!(main && weather?.days?.length)} />
@@ -309,7 +314,7 @@ export function WearTips({ tips, title = 'Comment la porter' }) {
 
 // « Autre tenue » est en haut de la carte, bien visible dès l'ouverture : plus besoin de descendre.
 // (L'occasion se lit déjà sur les bulles juste au-dessus.)
-function OutfitCard({ main, ctx, rating, worn, liked, hint, onPiece, onWear, onUnwear, onLike, onAnother, onDislike }) {
+function OutfitCard({ main, ctx, rating, worn, liked, hint, onPiece, onWear, onUnwear, onLike, onAnother, onDislike, onChoose }) {
   // le détail de la note, avec la pièce qui l'aurait fait monter
   const onRating = () => {
     let swap = null;
@@ -352,6 +357,7 @@ function OutfitCard({ main, ctx, rating, worn, liked, hint, onPiece, onWear, onU
           <button class=${'btn icon' + (liked ? ' soft' : '')} onClick=${onLike} aria-label="J'aime"><${Icon} name=${liked ? 'heartFill' : 'heart'} /></button>
           <button class="btn primary" onClick=${onWear}><${Icon} name="check" />Je la porte</button>
         </div>`}
+    <${TryOnRow} outfit=${main} ctx=${ctx} locked=${!!worn} onChoose=${worn ? null : onChoose} />
     ${main.why ? html`<p class="outfit-why">${main.why}</p>` : null}
     <ul class="reasons">
       ${reasons.slice(0, 1).map((r) => html`<li><${Icon} name=${r.icon === 'occasion' ? 'checkCircle' : r.icon} />${r.text}</li>`)}
@@ -630,6 +636,7 @@ export function OutfitSheet({ id, closing, outfitId }) {
     <p class="footnote" style="margin:0 4px 12px">${OCC[rec.occasion]?.label || ''}${rec.weather ? ` · ${rec.weather.t}° · ${rec.weather.label}` : ''}</p>
     <button class="btn block soft" style="margin:0 0 16px" onClick=${() => openSheet('logday', { date: rec.date, outfitId: rec.id })}><${Icon} name="pencil" />Modifier la tenue</button>
     ${rated ? html`<${RatingCard} rating=${rated.rating} swap=${rated.swap} />` : null}
+    ${o ? html`<${TryOnRow} outfit=${o} ctx=${ctx} locked />` : null}
     ${rated?.rating?.outerMissing && st.items.some((i) => i.category === 'outer')
       ? html`<button class="cal-fix" onClick=${() => openSheet('jackets', { outfitId: rec.id })}><span class="cal-fix-ic"><${Icon} name="hanger" /></span><span class="grow"><b>Quelle veste portais-tu ?</b><small>Aucune n’est notée. Ajoute-la pour une note complète.</small></span><${Icon} name="chevronRight" class="chev" /></button>`
       : null}
