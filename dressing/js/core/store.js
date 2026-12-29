@@ -6,7 +6,7 @@ import { uid, dayKey } from './util.js';
 import { demoItems } from './demo.js';
 import { fetchWeather } from './weather.js';
 import { withOccasions, OCC_V } from './taxonomy.js';
-import { isPack, packPlan, onlyFilms, splitBySize, SHOT_KEYS, EXPORT_KEYS } from './shots.js';
+import { isPack, packPlan, onlyModels, splitBySize, SHOT_KEYS, OLD_KEYS, EXPORT_KEYS } from './shots.js';
 import { pendingFixes } from './fixes.js';
 
 export const DEFAULT_SETTINGS = {
@@ -17,8 +17,8 @@ export const DEFAULT_SETTINGS = {
   cutout: 'local', // 'local' (gratuit, hors ligne) | 'ai' (modèle de détourage téléchargé) | 'none'
   visual: 'shot', // affichage des pièces : 'shot' (photo studio, sinon modèle 3D) | '3d' | 'photo' (voir shots.js)
   theme: 'auto', // apparence (themes.js) : 'auto' (suit l'iPhone), 'clair' ou 'sombre'
-  closetView: 'grid', // onglet Dressing : 'grid' (vignettes) | 'rack' (portant)
-  intro: true, // animation du dressing à la première ouverture de la journée
+  closetMode: '', // onglet Dressing : '3d' | 'grid' (vignettes) ; vide : en 3D dès que des pièces ont leur modèle
+  intro: true, // arrivée de la tenue en 3D, à la première ouverture de la journée
 };
 
 export const DEFAULT_PROFILE = {
@@ -222,7 +222,7 @@ export async function patchItem(id, patch) {
 export async function deleteItem(id) {
   const it = state.items.find((i) => i.id === id);
   await safe(() => idb.del('items', id));
-  if (it) for (const img of new Set([it.photo, it.cutout, it.thumb, it.iso, it.isoThumb, ...SHOT_KEYS.map((k) => it[k]), it.label, ...(it.labels || [])])) if (img) await safe(() => idb.deleteImage(img));
+  if (it) for (const img of new Set([it.photo, it.cutout, it.thumb, it.iso, it.isoThumb, ...[...SHOT_KEYS, ...OLD_KEYS].map((k) => it[k]), it.label, ...(it.labels || [])])) if (img) await safe(() => idb.deleteImage(img));
   state.items = state.items.filter((i) => i.id !== id);
   emit();
 }
@@ -501,7 +501,7 @@ export async function importShots(data) {
       patch[k] = uid();
       images.push([patch[k], { type: im.type, data: b64ToBuf(im.data) }]);
     }
-    todo.push({ base: item || newItem(shot.add), patch: onlyFilms([shot]) ? patch : { ...patch, shotH: shot.h || null } });
+    todo.push({ base: item || newItem(shot.add), patch: onlyModels([shot]) ? patch : { ...patch, shotH: shot.h || null } });
   }
   await idb.putMany('images', images);
   // les images ont pris un moment : on repart de la fiche du moment (un modèle 3D a pu être refait entre-temps)
@@ -512,11 +512,17 @@ export async function importShots(data) {
     for (const k of SHOT_KEYS) if (patch[k] && cur[k]) old.push(cur[k]);
     return { ...withOccasions(cur), ...patch, updatedAt: Date.now() };
   });
+  // les modèles 3D remplacent les anciens films : ils n'ont plus à peser dans l'app ni dans la sauvegarde
   const ids = new Set(recs.map((r) => r.id));
+  if (recs.some((r) => r.model)) {
+    recs.push(...state.items.filter((i) => !ids.has(i.id) && OLD_KEYS.some((k) => i[k])).map((i) => ({ ...i })));
+    for (const r of recs) for (const k of OLD_KEYS) if (r[k]) { old.push(r[k]); delete r[k]; }
+    recs.forEach((r) => ids.add(r.id));
+  }
   state.items = [...recs, ...state.items.filter((i) => !ids.has(i.id))].sort(byCreated);
   await idb.putMany('items', recs.map((r) => [r.id, r]));
   for (const id of old) await deleteImage(id);
-  if (plan.update.length + plan.add.length && !onlyFilms(data.shots)) await updateSettings({ visual: 'shot' });
+  if (plan.update.length + plan.add.length && !onlyModels(data.shots)) await updateSettings({ visual: 'shot' });
   return { updated: plan.update.length, added: plan.add.map((m) => m.shot.add.name), lost: plan.lost.map((m) => m.shot.label || m.shot.match?.name || 'Photo') };
 }
 

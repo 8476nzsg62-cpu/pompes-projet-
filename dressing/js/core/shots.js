@@ -2,15 +2,20 @@
 // modèle 3D, et la même pièce détourée pour composer les tenues.
 // Champs d'une pièce : shot (photo), shotThumb (vignette), shotCut (détourée), shotMini (détourée, petite),
 // shotH (hauteur de la pièce dans une tenue, en unités de compose.js, si elle diffère de son type).
-// film (petite vidéo : la pièce sort du dressing en 3D) et filmEnd (sa dernière image, si la vidéo est refusée).
+// model (la pièce en vraie 3D, voir volume.js), pour le dressing virtuel et l'animation du matin.
+// film et filmEnd : les anciennes vidéos, qui ne servent plus ; elles s'effacent à l'arrivée des modèles 3D.
 // Les photos arrivent par un « pack » (fichier .json) importé depuis Profil › Sauvegarde et données :
 // il n'ajoute que des images, sans toucher au reste du dressing.
 // Module pur (sans DOM ni stockage), testé par tests/run.mjs.
 
-export const SHOT_KEYS = ['shot', 'shotThumb', 'shotCut', 'shotMini', 'film', 'filmEnd'];
+export const SHOT_KEYS = ['shot', 'shotThumb', 'shotCut', 'shotMini', 'model'];
+export const OLD_KEYS = ['film', 'filmEnd'];
 
-/** Un pack qui n'apporte que des films 3D : les photos et leur taille restent celles d'avant. */
-export const onlyFilms = (shots) => shots.length > 0 && shots.every((s) => s.images?.film && !s.images.shot && !s.images.shotCut);
+const bare = (s) => !s.images?.shot && !s.images?.shotCut;
+/** Un pack qui n'apporte que des modèles 3D : les photos et leur taille restent celles d'avant. */
+export const onlyModels = (shots) => shots.length > 0 && shots.every((s) => s.images?.model && bare(s));
+/** Un ancien pack de films, remplacé par les modèles 3D. */
+export const onlyFilms = (shots) => shots.length > 0 && shots.every((s) => s.images?.film && !s.images.model && bare(s));
 
 /**
  * Quel visuel montrer : 'shot' (photo studio), 'iso' (modèle 3D) ou 'own' (ta photo, sinon une illustration).
