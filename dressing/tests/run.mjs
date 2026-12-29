@@ -1266,7 +1266,7 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
     check(`Photos dans une tenue : le bas du dessous (${shape}) ne dépasse pas du pull`, y1('t') <= y1('k') - 45, `${y1('t')} / ${y1('k')}`);
   }
   const im = { type: 'x', data: '' };
-  check('Films 3D : un pack de films est reconnu, un pack de photos non', SH.onlyFilms([{ images: { film: im, filmEnd: im } }]) && !SH.onlyFilms([{ images: { film: im } }, { images: { shot: im } }]) && !SH.onlyFilms([]));
+  check('Films 3D : un pack de films est reconnu, un pack de photos non', SH.onlyFilms([{ images: { film: im, filmEnd: im } }]) && SH.onlyModels([{ images: { model: im } }]) && !SH.onlyModels([{ images: { model: im, shot: im } }]) && !SH.onlyFilms([{ images: { film: im } }, { images: { shot: im } }]) && !SH.onlyFilms([]));
   check('Films 3D : le visuel de la fiche ne change pas', SH.visualOf({ film: 'f', iso: 'i' }, 'shot') === 'iso' && SH.visualOf({ film: 'f' }, 'shot') === 'own');
   const cut = (sizes, max) => SH.splitBySize(sizes.map((size) => ({ size })), max).map((g) => g.map((e) => e.size).join('+')).join(' | ');
   check('Export des photos : réparti en fichiers sous la limite, dans l’ordre', cut([4, 5, 3, 9, 1, 12, 2], 10) === '4+5 | 3 | 9+1 | 12 | 2', cut([4, 5, 3, 9, 1, 12, 2], 10));
@@ -1374,48 +1374,52 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
 }
 
 {
-  // L'animation du matin : une fois par jour, tout le dressing rangé et visible à l'écran
+  // Le dressing virtuel et l'arrivée du matin
   const K = await import(new URL('js/core/closet.js', here));
-  {
-    const f = (id, category, film = 'v') => ({ id, category, film });
-    const all = [f('ch', 'shoes'), f('ve', 'outer'), f('ce', 'accessory'), f('mo', 'accessory'), f('pa', 'bottom'), f('ts', 'top'), f('pu', 'knit')];
-    check('Dressing 3D : les pièces sortent dans l’ordre où l’on s’habille, six au plus', K.filmOrder(all).map((i) => i.id).join() === 'ts,pu,ve,pa,ch,ce', K.filmOrder(all).map((i) => i.id).join());
-    check('Dressing 3D : une pièce sans film est passée', K.filmOrder([f('a', 'top'), f('b', 'knit', null), f('c', 'bottom'), undefined]).map((i) => i.id).join() === 'a,c');
-    check('Dressing 3D : trop peu de films, l’animation dessinée prend le relais', K.filmOrder([f('a', 'top'), f('m', 'accessory')]).length === 0);
-  }
+  const V = await import(new URL('js/core/volume.js', here));
   const { readFileSync, readdirSync } = await import('node:fs');
+  const { deflateRawSync } = await import('node:zlib');
   const items = demoItems();
   const on = { today: '2026-12-28', items };
-  check('Dressing animé : une fois par jour, à la première ouverture', K.introDue({ ...on, last: '2026-12-27' }) && K.introDue({ ...on, last: null }) && !K.introDue({ ...on, last: '2026-12-28' }));
-  check('Dressing animé : jamais si désactivé, animations réduites ou dressing presque vide', !K.introDue({ ...on, off: true }) && !K.introDue({ ...on, reduced: true }) && !K.introDue({ ...on, items: items.slice(0, 2) }) && !K.introDue({ ...on, items: items.filter((i) => i.category !== 'bottom') }));
-  const gs = K.sortCloset(items);
-  check('Dressing animé : chaque pièce dans sa catégorie, accessoires compris', gs.every((g) => g.items.every((i) => g.cats.includes(i.category))) && gs.map((g) => g.id).join() === K.GROUPS.map((g) => g.id).filter((id) => gs.some((g) => g.id === id)).join() && gs.length >= 4);
-  const many = Array.from({ length: 30 }, (_, i) => ({ ...items.find((x) => x.category === 'top'), id: 'm' + i, name: 'T' + i, rating: i === 7 ? 1 : 5 }));
-  const cut = K.sortCloset([...items.filter((i) => i.category !== 'top'), ...many], ['m7']).find((g) => g.id === 'top');
-  check('Dressing animé : un grand dressing est allégé, la tenue du jour reste', cut.items.length === cut.max && cut.items.some((i) => i.id === 'm7'));
-  const size = (i) => ({ outer: { w: 620, h: 930 }, knit: { w: 620, h: 640 }, top: { w: 520, h: 660 }, bottom: { w: 420, h: 1035 }, shoes: { w: 380, h: 170 }, accessory: { w: 260, h: 200 } }[i.category]);
-  const bad = [];
-  for (const [n, list] of [['petit', items.slice(0, 12)], ['démo', items], ['grand', [...items, ...many]]]) for (const [width, height, top] of [[320, 568, 138], [375, 667, 138], [390, 844, 165], [430, 932, 177], [820, 1180, 142]]) {
-    const L2 = K.layoutCloset(K.sortCloset(list), size, { width, height, top, bottom: 58 });
-    const by = Object.fromEntries(list.map((i) => [i.id, size(i)]));
-    for (const s of L2.slots) {
-      const low = s.stand ? s.y : s.y + s.drop + by[s.id].h * s.k;
-      if (!(s.x > 8 && s.x < width - 8 && low <= height - 20 && s.k * by[s.id].w > 18)) bad.push(`${n} ${width}×${height} ${s.group} x=${s.x.toFixed(0)} bas=${low.toFixed(0)} k=${s.k.toFixed(2)}`);
-    }
-    if (new Set(L2.slots.map((s) => s.id)).size !== L2.slots.length || L2.floor > height - 20) bad.push(`${n} ${width} sol ${L2.floor.toFixed(0)}`);
-  }
-  check('Dressing animé : tout tient à l’écran, du plus petit iPhone à l’iPad', !bad.length, bad.slice(0, 4).join(' ; '));
-  // La vue « Portant » : toutes les pièces, sans déborder, du plus petit iPhone à l'iPad
-  const off = [];
-  for (const [n, list] of [['petit', items.slice(0, 5)], ['démo', items], ['grand', [...items, ...many]], ['hauts', many], ['chaussures', items.filter((i) => i.category === 'shoes')], ['une', items.slice(0, 1)]]) for (const width of [320, 390, 440, 820]) {
-    const V = K.layoutRack(K.sortCloset(list, [], { all: true }), (i) => size(i) || { w: 500, h: 900 }, { width });
-    if (V.slots.length !== list.length || new Set(V.slots.map((s) => s.id)).size !== list.length) off.push(`${n} ${width} : ${V.slots.length} sur ${list.length}`);
-    for (const s of V.slots) if (!(s.x - s.foot / 2 > 0 && s.x + s.foot / 2 < width + 1 && (s.stand ? s.y : s.y + s.drop + s.h) <= V.height)) off.push(`${n} ${width} ${s.group} x=${s.x.toFixed(0)}`);
-    // le doigt au bord visible d'une pièce accrochée tombe bien sur elle
-    for (const s of V.slots) { const hit = K.pieceAt(V.slots, s.stand ? s.x : s.x + s.foot / 2 - 1, s.stand ? s.y - 20 : s.y + s.drop + s.h * 0.5); if (hit?.id !== s.id) off.push(`${n} ${width} doigt ${s.group} ${s.id} → ${hit?.id}`); }
-  }
-  check('Vue portant : toutes les pièces, chacune à sa place et sous le doigt', !off.length, `${off.length} : ${off.slice(0, 4).join(' ; ')}`);
-  check('Dressing animé : bref (moins de 5 secondes pour 6 pièces)', K.endOf(K.TIMES.pick, 6) + K.TIMES.fade < 5, K.endOf(K.TIMES.pick, 6));
+  check('Arrivée du matin : une fois par jour, à la première ouverture', K.introDue({ ...on, last: '2026-12-27' }) && K.introDue({ ...on, last: null }) && !K.introDue({ ...on, last: '2026-12-28' }));
+  check('Arrivée du matin : jamais si désactivée, animations réduites ou dressing presque vide', !K.introDue({ ...on, off: true }) && !K.introDue({ ...on, reduced: true }) && !K.introDue({ ...on, items: items.slice(0, 2) }));
+  check('Arrivée du matin : moins de deux secondes, même pour 8 pièces', K.introTime(8) < 2 && K.introTime(5) < 1.7, K.introTime(8));
+  const gs = K.sortCloset(items), flat = gs.flatMap((g) => g.items);
+  check('Dressing 3D : chaque pièce une seule fois, dans son rayon', flat.length === items.length && new Set(flat.map((i) => i.id)).size === items.length && gs.every((g) => g.items.every((i) => g.cats.includes(i.category))));
+  check('Dressing 3D : le raccourci de chaque rayon tombe sur sa première pièce', gs.every((g) => flat[g.start] === g.items[0]));
+  check('Dressing 3D : affiché dès que des pièces ont leur modèle, sinon les vignettes ; le choix fait passe avant', K.closetMode({}, [{ model: 'm' }]) === '3d' && K.closetMode({}, [{}]) === 'grid' && K.closetMode({ closetMode: 'grid' }, [{ model: 'm' }]) === 'grid' && K.closetMode({ closetMode: '3d' }, [{}]) === '3d');
+  check('Dressing 3D : un coup bref change de pièce, un geste lent ou penché la fait tourner', K.flick({ dx: -90, dy: 8, ms: 120 }) === 1 && K.flick({ dx: 90, dy: 8, ms: 120 }) === -1 && !K.flick({ dx: -90, dy: 8, ms: 400 }) && !K.flick({ dx: -90, dy: 60, ms: 120 }) && !K.flick({ dx: -20, dy: 0, ms: 90 }));
+  check('Dressing 3D : le défilement s’arrête toujours pile sur une pièce', K.settle(2.2, 0, 2, 9) === 3 && K.settle(2.05, 0, 2, 9) === 2 && K.settle(-0.3, -9, 0, 9) === 0 && K.settle(8.4, 12, 8, 9) === 8 && K.settle(3.4, 9, 3, 9) === 5);
+
+  // rotations : dans le sens du doigt, et on peut toujours revenir de face
+  const front = (q) => { const m = V.qMat(q); return [-m[3], -m[4], -m[5]]; }; // où va le devant de la pièce
+  const right = front(V.drag(V.FRONT, 0.4, 0)), down = front(V.drag(V.FRONT, 0, 0.4));
+  check('Rotation : la pièce suit le doigt, à droite comme vers le bas', right[0] > 0.3 && Math.abs(right[2]) < 1e-6 && down[2] < -0.3 && Math.abs(down[0]) < 1e-6);
+  let q = V.FRONT;
+  for (let i = 0; i < 400; i++) q = V.drag(q, Math.sin(i) * 0.3, Math.cos(i * 1.7) * 0.3);
+  const back = V.qSlerp(q, V.FRONT, 1);
+  check('Rotation : libre dans tous les sens, sans jamais se déformer', Math.abs(Math.hypot(...q) - 1) < 1e-9 && Math.abs(Math.abs(back[3]) - 1) < 1e-6);
+
+  // un modèle 3D : aller et retour, et refus d'un fichier abîmé
+  const nv = 3, nf = 1, col = (...a) => { const d = a.map((v, i) => v - (i ? a[i - 1] : 0)); return new Uint8Array(Int16Array.from(d).buffer); };
+  const raw = Buffer.concat([col(0, 32767, -32767), col(0, 5, 9), col(-100, 0, 100), col(1, 2, 3), col(0, 0, 0), col(0, 65535, 32768), col(65535, 0, 1), col(0, 1, 2), col(7, 8, 9), col(0, 1, 2), Uint8Array.from([0, 127, 129, 0, 0, 0, 1, 2, 3]), Uint8Array.from([255, 0, 0, 0, 255, 0, 0, 0, 255, 9, 9, 9]), Uint8Array.from([0, 1, 2, 5, 5, 5, 128, 129, 127])]);
+  const z = deflateRawSync(raw), img = Uint8Array.from([1, 2, 3, 4]);
+  let head = JSON.stringify({ v: 2, nv, nf, E: 1, Em: 1, lo: [-1, 0, 0], hi: [1, 0, 0], geo: [0, z.length], img: [[z.length, 4]], genre: 'haut' });
+  head += ' '.repeat((8 - (head.length % 8)) % 8);
+  const file = Buffer.concat([Buffer.from('VET1'), Buffer.from(Uint32Array.of(head.length).buffer), Buffer.from(head), z, img]), ab = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+  const m = await V.readModel(ab(file));
+  check('Modèle 3D : relu exactement comme il a été écrit', m.pos.join() === '0,0,-100,32767,5,0,-32767,9,100' && m.uv.join() === '0,65535,65535,0,32768,1' && m.idx.join() === '0,1,2' && m.nor[1 * 4] === 127 && m.wei[0] === 255 && m.tag[2 * 4 + 2] === 127 && m.images[0].join() === '1,2,3,4');
+  const fails = async (b) => { try { await V.readModel(ab(b)); return false; } catch (_) { return true; } };
+  check('Modèle 3D : un fichier abîmé est refusé, la photo prendra le relais', (await fails(Buffer.from('pas un modèle 3D, vraiment pas'))) && (await fails(file.subarray(0, 12))));
+
+  // sans modèle : la photo détourée prend du volume
+  const W = 60, H = 70, alpha = new Uint8Array(W * H);
+  for (let y = 5; y < 65; y++) for (let x = 10; x < 50; x++) alpha[y * W + x] = 255;
+  const p = V.puff(alpha, W, H, { category: 'knit', size: 0.6 });
+  let sane = p.nf > 1000 && p.nv < 65535 && p.photo;
+  for (const i of p.idx) if (i >= p.nv) sane = false;
+  const mid = (s) => { let best = 0; for (let i = 0; i < p.nv; i++) if (p.tag[i * 4] === s) best = Math.max(best, Math.abs(p.pos[i * 3 + 1])); return (best / 32767) * p.E; };
+  check('Photo gonflée : deux faces fermées, épaisse au milieu, aux bonnes dimensions', sane && mid(0) > 0.02 && Math.abs(mid(0) - mid(1)) < 1e-4 && Math.abs(p.hi[0] - p.lo[0] - 0.39) < 0.02, `${mid(0).toFixed(3)} ${(p.hi[0] - p.lo[0]).toFixed(3)}`);
   // hors ligne : chaque fichier de l'app est bien dans la liste du service worker
   const sw = readFileSync(new URL('sw.js', here), 'utf8');
   const missing = ['core', 'ui'].flatMap((d) => readdirSync(new URL(`js/${d}/`, here)).filter((f) => f.endsWith('.js')).map((f) => `js/${d}/${f}`)).filter((f) => !sw.includes(`'${f}'`));

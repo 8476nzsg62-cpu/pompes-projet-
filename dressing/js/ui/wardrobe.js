@@ -15,7 +15,8 @@ import { hemLong, lowShoe } from '../core/hem.js';
 import { visualsOf } from '../core/shots.js';
 import { INFOS, completeness, missingInfos, missingLabel, infoLabel } from '../core/complete.js';
 import { OnYouCard } from './morpho.js';
-import { ClosetView, canRack } from './closet-view.js';
+import { sortCloset, closetMode } from '../core/closet.js';
+import { Dressing3D, can3D } from './dressing3d.js';
 
 /** Ce que changent les étoiles d'une pièce sur la fréquence à laquelle elle t'est proposée. */
 export const STAR_WORD = { 1: 'Bof', 2: 'Moyen', 3: 'Bien', 4: 'J’adore', 5: 'Coup de cœur' };
@@ -63,30 +64,41 @@ export function Wardrobe() {
   const hasDemo = st.items.some((i) => i.demo);
   const total = st.items.filter((i) => (i.status || 'active') !== 'archived').length;
 
-  const rack = st.settings.closetView === 'rack' && canRack();
+  // en 3D : tout le dressing côte à côte, rayon par rayon ; les bulles du haut servent de raccourcis
+  const space = can3D() && st.items.some((i) => i.status !== 'archived') && closetMode(st.settings, st.items) === '3d';
+  const groups = useMemo(() => (space ? sortCloset(st.items.filter((i) => i.status !== 'archived')) : []), [space, st.items]);
+  const [zone, setZone] = useState(null);
+  const chips = useRef(null);
+  useEffect(() => {
+    const box = chips.current?.querySelector('.chips'), on = box?.querySelector('.on');
+    if (space && on) box.scrollTo({ left: on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' });
+  }, [space, zone?.id]);
 
-  return html`<main class="view">
+  return html`<main class=${'view' + (space ? ' vd-view' : '')}>
     <div class="head">
       <div>
         <h1 class="large-title">Dressing</h1>
         <p class="subtitle">${total} pièce${total > 1 ? 's' : ''}${laundry ? ` · ${laundry} au lavage` : ''}</p>
       </div>
       <div class="actions">
-        ${canRack() && st.items.length ? html`<div class="view-pick" role="group" aria-label="Affichage du dressing">
-          ${[['grid', 'grid', 'Vignettes'], ['rack', 'hanger', 'Portant']].map(([id, icon, label]) => html`<button type="button" key=${id} class=${rack === (id === 'rack') ? 'on' : ''} aria-pressed=${rack === (id === 'rack')} aria-label=${label} onClick=${() => store.updateSettings({ closetView: id })}><${Icon} name=${icon} /></button>`)}
+        ${can3D() && st.items.length ? html`<div class="view-pick" role="group" aria-label="Affichage du dressing">
+          ${[['3d', 'cube', 'En 3D'], ['grid', 'grid', 'Vignettes']].map(([id, icon, label]) => html`<button type="button" key=${id} class=${space === (id === '3d') ? 'on' : ''} aria-pressed=${space === (id === '3d')} aria-label=${label} onClick=${() => store.updateSettings({ closetMode: id })}><${Icon} name=${icon} /></button>`)}
         </div>` : null}
         <button class="icon-btn accent" onClick=${() => openSheet('add')} aria-label="Ajouter une pièce"><${Icon} name="plus" /></button>
       </div>
     </div>
-    <div class="toolbar">
+    ${space
+      ? html`<div class="vd-chips" ref=${chips}><${Chips} scroll options=${groups.map((g) => ({ value: g.id, label: g.label, count: g.items.length }))} value=${zone?.id} onChange=${(id) => zone?.go(groups.find((g) => g.id === id))} /></div>
+        <${Dressing3D} groups=${groups} onGroup=${setZone} onOpen=${(id) => openSheet('item', { itemId: id })} describe=${(i) => [i.type || CAT[i.category]?.one, i.colors?.[0]?.name, i.status === 'laundry' ? 'au lavage' : wear[i.id] ? `portée ${wear[i.id]}×` : ''].filter(Boolean).join(' · ')} />`
+      : html`<div class="toolbar">
       <div class="input-wrap"><${Icon} name="search" /><input class="input search" type="search" placeholder="Rechercher (couleur, marque…)" value=${q} onInput=${(e) => setQ(e.currentTarget.value)} /></div>
     </div>
     <${Chips} scroll options=${[{ value: 'all', label: 'Tout', count: inStatus.length }, ...(todo.items.length || todoOn ? [{ value: 'todo', label: 'À compléter', count: todo.items.length }] : []), ...CATEGORIES.filter((c) => counts[c.id] || cat === c.id).map((c) => ({ value: c.id, label: c.label, count: counts[c.id] }))]} value=${cat} onChange=${(v) => { setCat(v); if (v === 'todo') { setStatus('active'); setLack('all'); } }} />
     <div style="margin-top:8px">
-      ${rack && !todoOn && !laundry && !archived ? null : todoOn ? html`<${Chips} key="todo" scroll small options=${[{ value: 'all', label: 'Tout ce qui manque' }, ...INFOS.filter((x) => todo.counts[x.id]).map((x) => ({ value: x.id, label: x.label, count: todo.counts[x.id] }))]} value=${need} onChange=${setLack} />` : html`<${Chips} key="sort"
+      ${todoOn ? html`<${Chips} key="todo" scroll small options=${[{ value: 'all', label: 'Tout ce qui manque' }, ...INFOS.filter((x) => todo.counts[x.id]).map((x) => ({ value: x.id, label: x.label, count: todo.counts[x.id] }))]} value=${need} onChange=${setLack} />` : html`<${Chips} key="sort"
         scroll
         small
-        options=${[...(rack ? [] : SORTS), ...(laundry || status === 'laundry' ? [{ value: 'st:laundry', label: `Au lavage (${laundry})`, icon: 'washer' }] : []), ...(archived || status === 'archived' ? [{ value: 'st:archived', label: `Archivées (${archived})` }] : [])]}
+        options=${[...SORTS, ...(laundry || status === 'laundry' ? [{ value: 'st:laundry', label: `Au lavage (${laundry})`, icon: 'washer' }] : []), ...(archived || status === 'archived' ? [{ value: 'st:archived', label: `Archivées (${archived})` }] : [])]}
         value=${status !== 'active' ? 'st:' + status : sort}
         onChange=${(v) => (v.startsWith('st:') ? setStatus(status === v.slice(3) ? 'active' : v.slice(3)) : (setStatus('active'), setSort(v)))}
       />`}
@@ -96,9 +108,7 @@ export function Wardrobe() {
       ? html`<div class="demo-banner" style="margin-top:14px"><${Icon} name="info" /><span class="grow">Ce sont des pièces d'exemple pour essayer l'app.</span>
           <button class="btn small" onClick=${async () => { if (await askConfirm({ title: "Retirer le dressing d'exemple ?", confirm: 'Retirer', destructive: true })) store.removeDemo(); }}>Retirer</button></div>`
       : null}
-    ${list.length && rack && !todoOn
-      ? html`<${ClosetView} items=${list} onOpen=${(id) => openSheet('item', { itemId: id })} describe=${(i) => [i.type || CAT[i.category]?.one, i.colors?.[0]?.name, wear[i.id] ? `portée ${wear[i.id]}×` : ''].filter(Boolean).join(' · ')} />`
-      : list.length
+    ${list.length
       ? html`<div class="grid" style="margin-top:14px">${list.map((it, i) => html`<${ItemCard} key=${it.id} item=${it} index=${i} count=${wear[it.id] || 0} todo=${todoOn && need} />`)}</div>`
       : todoOn && !todo.items.length
         ? html`<${Empty} title="Tout est complet" text="Il ne manque plus rien sur tes fiches." />`
@@ -107,7 +117,7 @@ export function Wardrobe() {
         : html`<div class="card" style="margin-top:14px"><${Empty} item=${{ type: 'Chemise', category: 'top', colors: [{ name: 'Bleu clair', hex: '#a9c5e6' }] }} title="Ajoute ta première pièce" text="Prends-la en photo : je la détoure, je la retouche et je l'analyse.">
             <button class="btn primary" onClick=${() => openSheet('add')}><${Icon} name="camera" />Ajouter une pièce</button>
             <button class="btn ghost" onClick=${() => store.addDemo()}>Essayer avec un dressing d'exemple</button>
-          <//></div>`}
+          <//></div>`}`}
   </main>`;
 }
 

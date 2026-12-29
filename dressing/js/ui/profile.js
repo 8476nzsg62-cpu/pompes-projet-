@@ -18,7 +18,7 @@ import { KnowYou } from './questions.js';
 import { Calendar } from './history.js';
 import { MorphoColorCard } from './morpho.js';
 import { THEMES, themeById, isDark } from '../core/themes.js';
-import { isPack, packPlan, onlyFilms } from '../core/shots.js';
+import { isPack, packPlan, onlyModels, onlyFilms } from '../core/shots.js';
 
 export function Profile() {
   const st = useStore();
@@ -594,22 +594,26 @@ export function DataSheet({ id, closing }) {
   // pack de photos studio : ajoute des images, sans rien remplacer d'autre
   const addShots = async (data) => {
     const plan = packPlan(store.getState().items, data);
-    const n = plan.update.length, extra = plan.add.map((m) => m.shot.add.name), films = onlyFilms(data.shots);
+    const n = plan.update.length, extra = plan.add.map((m) => m.shot.add.name), solid = onlyModels(data.shots);
+    if (onlyFilms(data.shots)) {
+      store.toast('Ces films ne servent plus : ton dressing est maintenant en vraie 3D', { icon: 'cube' });
+      return;
+    }
     if (!n && !extra.length) {
-      store.toast(films ? 'Aucune pièce ne correspond à ce fichier' : 'Aucune pièce ne correspond à ces photos', { tone: 'bad', icon: 'info' });
+      store.toast(solid ? 'Aucune pièce ne correspond à ce fichier' : 'Aucune pièce ne correspond à ces photos', { tone: 'bad', icon: 'info' });
       return;
     }
     const message = [
-      n ? (films ? `${n > 1 ? `${n} pièces sortiront` : 'Une pièce sortira'} du dressing en 3D.` : n > 1 ? `${n} pièces reçoivent leur photo.` : 'Une pièce reçoit sa photo.') : '',
+      n ? (solid ? `${n > 1 ? `${n} pièces passent` : 'Une pièce passe'} en vraie 3D, à tourner du doigt dans l’onglet Dressing.` : n > 1 ? `${n} pièces reçoivent leur photo.` : 'Une pièce reçoit sa photo.') : '',
       extra.length ? `${extra.length > 1 ? 'Nouvelles pièces' : 'Nouvelle pièce'} : ${extra.join(', ')}.` : '',
       'Le reste de ton dressing ne change pas.',
     ].filter(Boolean).join(' ');
-    if (!(await askConfirm({ title: films ? 'Ajouter le dressing en 3D ?' : 'Ajouter les photos studio ?', message, confirm: 'Ajouter' }))) return;
+    if (!(await askConfirm({ title: solid ? 'Ajouter le dressing en 3D ?' : 'Ajouter les photos studio ?', message, confirm: 'Ajouter' }))) return;
     setBusy('shots');
     try {
       const res = await store.importShots(data);
       const total = res.updated + res.added.length;
-      store.toast(films ? `${total} pièce${total > 1 ? 's' : ''} en 3D ajoutée${total > 1 ? 's' : ''}` : `${total} photo${total > 1 ? 's' : ''} ajoutée${total > 1 ? 's' : ''}`, { icon: films ? 'hanger' : 'photo' });
+      store.toast(solid ? `${total} pièce${total > 1 ? 's' : ''} en 3D` : `${total} photo${total > 1 ? 's' : ''} ajoutée${total > 1 ? 's' : ''}`, { icon: solid ? 'cube' : 'photo' });
       closeSheet(id);
     } catch (e) {
       store.toast(e.message || 'Ajout impossible', { tone: 'bad', icon: 'info' });

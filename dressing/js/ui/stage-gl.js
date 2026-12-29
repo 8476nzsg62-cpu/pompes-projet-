@@ -1,0 +1,230 @@
+// Le studio : dessine en WebGL 2 des pièces en vrai volume (core/volume.js), sans bibliothèque.
+// Chaque pièce porte jusqu'à trois photos (devant, côté, dos). Selon l'angle, la matière passe de l'une à l'autre
+// en fondu ; une lumière de studio fixe glisse dessus quand elle tourne ; le tissu suit le mouvement avec un temps de retard.
+// De face, sans perspective, l'image est exactement la photo studio.
+import { qMat } from '../core/volume.js';
+
+const LIGHT = `
+const vec3 L0 = vec3(-.5441,-.6134,.5441), L1 = vec3(.6519,-.6309,.4206), L2 = vec3(0.,-.3490,.9371), L3 = vec3(-.9656,-.2541,.0508);
+float studio(vec3 n){
+  vec3 v = vec3(0.,-1.,0.), r = 2.*max(dot(n,v), -1.)*n - v;
+  float s = .34 + .20*max(dot(n,L0),0.), m = .50 + .42*max(dot(n,L0),0.) + .12*max(dot(n,L1),0.) + .10*max(n.z,0.);
+  s += .55*(exp(-(1.-dot(r,L0))/.16) + .55*exp(-(1.-dot(r,L1))/.12) + .5*exp(-(1.-dot(r,L2))/.22) + .35*exp(-(1.-dot(r,L3))/.10));
+  return mix(m, s, u_shine);
+}`;
+
+const V = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 a_pos;
+layout(location=1) in vec2 a_mor;
+layout(location=2) in vec2 a_uv;
+layout(location=3) in vec2 a_us;
+layout(location=4) in vec3 a_nor;
+layout(location=5) in vec4 a_wei;  // devant, côté, dos, creux sous la manche
+layout(location=6) in vec3 a_tag;  // nappe (0 devant, 1 dos, 2 intérieur du col), couture de l'emmanchure, distance au bord du col
+uniform mat3 u_rot; uniform vec2 u_mor, u_res, u_angle; uniform vec3 u_at, u_lagR, u_lagT, u_box; uniform float u_e, u_dist, u_shine, u_px, u_obj;
+out vec2 v_uv, v_us; out float v_sheet, v_w, v_rm, v_rs, v_hol, v_cut, v_deep; out vec3 v_n;
+${LIGHT}
+void main(){
+  float t = u_angle.x;                                  // 0 de face ou de dos, 1 de profil
+  vec3 p = a_pos * u_e;
+  float up = smoothstep(.22, .62, t), sk = smoothstep(.25, .85, t);
+  p.y += a_mor.x * u_mor.x * up;
+  p.z += a_mor.y * u_mor.x * (u_obj > .5 ? u_angle.y : sk);            // chaussure : le col du fond dépasse toujours de celui de devant
+  float low = u_box.x + .06*u_box.y - p.z; v_deep = min(low, u_box.y - low);          // profondeur sous l'ouverture la plus proche
+  float d = clamp((u_box.x - p.z) / u_box.y, 0., 1.), f = d*sqrt(d);  // plus c'est bas, plus ça traîne
+  p += (cross(p - vec3(0.,0.,u_box.x), u_lagR) + u_lagT) * f * u_box.z;
+  vec3 n = normalize(a_nor), w = u_rot*p, nw = u_rot*n;
+  float s = studio(nw), sheet = floor(a_tag.x*255. + .5);
+  vec3 cap = sheet == 1. || sheet == 4. ? vec3(-n.x, -n.y, n.z) : n;                 // la lumière qu'il y avait sur la photo
+  vec3 side = n.x < 0. ? vec3(-n.y, n.x, n.z) : vec3(-n.y, -n.x, n.z);
+  v_rm = clamp(s / studio(cap), .45, 2.4); v_rs = clamp(s / studio(side), .45, 2.4);
+  v_n = nw;
+  float main_ = sheet == 1. ? max(a_wei.z, u_obj) : a_wei.x;
+  float a = pow((main_ + .02)*(1.-t) + 1e-4, 3.), b = pow(a_wei.y*pow(t,.8)*(1. - a_tag.y*(1.-smoothstep(.55,.95,t))), 3.);
+  v_w = sheet == 2. ? 1. : a / (a + b + 1e-12);
+  if (sheet == 2. || sheet == 4.) v_rm = mix(1., .72, max(t, u_mor.y));
+  if (sheet == 3.) v_rm = 1.;
+  v_hol = 1. - (.40 + .42*u_shine) * a_wei.w * smoothstep(.12, .5, t);
+  v_sheet = sheet; v_cut = a_tag.z - .50196;
+  v_us = a_us*1.5 - .25;
+  v_uv = u_obj > .5 ? mix(a_uv, v_us, max(smoothstep(.03, .25, t), u_mor.y)) : a_uv;
+  float wc = 1. + (w.y + u_at.z) / u_dist;
+  gl_Position = vec4((w.x*u_px + u_at.x*wc)*2./u_res.x, (w.z*u_px - u_at.y*wc)*2./u_res.y, clamp((w.y + u_at.z)/4., -1., 1.)*wc, wc);
+}`;
+
+const F = `#version 300 es
+precision highp float;
+in vec2 v_uv, v_us; in float v_sheet, v_w, v_rm, v_rs, v_hol, v_cut, v_deep; in vec3 v_n;
+uniform sampler2D u_front, u_side, u_back; uniform vec3 u_lining; uniform float u_alpha, u_solid, u_inside, u_clear, u_obj, u_photo, u_first; uniform vec4 u_air; uniform vec2 u_angle;
+out vec4 o;
+vec3 lin(vec3 c){ return c*c*(c*.305306011 + .682171111) + c*.012522878; }
+vec3 srgb(vec3 c){ return max(1.055*pow(max(c, 0.), vec3(.416666667)) - .055, 0.); }
+// métal, verre, cuir d'un vrai modèle : u_side donne la matière (rouge : métal, vert : brillance)
+vec3 solid(vec3 albedo, vec2 mat, vec3 n){
+  vec3 v = vec3(0.,-1.,0.); if (dot(n, v) < 0.) n = -n;
+  vec3 r = reflect(-v, n);
+  float e = .30 + .42*smoothstep(-.3, .7, r.z), k = dot(r, vec3(-.5441,-.6134,.5441)), l = dot(r, vec3(.6519,-.6309,.4206));
+  e = (e + 1.15*smoothstep(.70, .93, k) + .65*smoothstep(.80, .95, l) + .30*smoothstep(.55, .95, -r.x)) * mix(.38, 1., smoothstep(.0, .26, abs(r.z + .38)));
+  float d = .42 + .46*max(dot(n, vec3(-.5441,-.6134,.5441)), 0.) + .22*max(dot(n, vec3(.6519,-.6309,.4206)), 0.) + .20*(n.z*.5 + .5);
+  float fr = .04 + .96*pow(1. - max(dot(n, v), 0.), 5.);
+  return mix(albedo*d + fr*e*mat.g, albedo*e*1.45, mat.r);
+}
+void main(){
+  vec4 f = texture(u_front, v_uv);
+  float cut = clamp(v_cut / max(fwidth(v_cut), 1e-5) + .5, 0., 1.);   // le col, découpé au pixel près
+  if (u_photo > .5) { cut = clamp((f.a - .5) / max(fwidth(f.a), 1e-3) + .5, 0., 1.); f.rgb /= max(f.a, .02); }   // pièce gonflée : sa photo la découpe
+  if (v_sheet > 1.5 && v_sheet < 2.5) cut = 1.;
+  if (cut < u_first) discard;
+  vec3 c;
+  if (u_solid > .5) c = solid(lin(f.rgb), texture(u_side, v_uv).rg, normalize(v_n));
+  else if (u_obj > .5) {
+    if (v_sheet > 2.5 && v_sheet < 3.5) { cut = smoothstep(.35, .65, texture(u_back, v_uv).r); if (cut < u_first) discard; }   // lacets
+    if (v_sheet > .5 && v_sheet < 1.5) f = texture(u_side, v_uv);
+    c = lin(f.rgb) * (gl_FrontFacing || v_sheet > 2.5 ? v_rm : .55);
+  }
+  else {
+    vec3 s = lin(texture(u_side, v_us).rgb) * v_rs;
+    // dedans : plus on est loin d'une ouverture, moins la lumière entre
+    vec3 deep = (u_inside > .5 ? s * u_clear * vec3(1., .985, .95) : u_lining * (.55 + .5*v_rs)) * mix(u_inside > .5 ? .40 : .22, 1., exp(-v_deep*v_deep/.0144));
+    if (!gl_FrontFacing) c = deep;
+    else {
+      vec3 m = lin(v_sheet > .5 && v_sheet < 1.5 ? texture(u_back, vec2(1. - fract(v_uv.x*2.), v_uv.y)).rgb : f.rgb) * v_rm;
+      c = mix(s, m, v_w) * v_hol;
+      if (v_sheet > 1.5 && v_sheet < 2.5) c = mix(c, deep, (1. - smoothstep(.0, .2, v_cut)) * smoothstep(.04, .3, u_angle.x));   // le fond du col se fond dans l'ombre
+    }
+  }
+  o = vec4(mix(srgb(min(c, vec3(1.))), u_air.rgb, u_air.a), 1.) * (u_alpha * cut);
+}`;
+
+const SV = `#version 300 es
+layout(location=0) in vec2 a_p; uniform vec4 u_r; uniform vec2 u_res; out vec2 v;
+void main(){ v = a_p*2. - 1.; vec2 q = u_r.xy + v*u_r.zw; gl_Position = vec4(q.x*2./u_res.x, -q.y*2./u_res.y, 0., 1.); }`;
+const SF = `#version 300 es
+precision highp float; in vec2 v; uniform float u_a; out vec4 o;
+void main(){ float r = dot(v, v); o = vec4(0., 0., 0., u_a * pow(max(0., 1. - r), 2.2)); }`;
+
+function program(gl, vs, fs) {
+  const p = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s);
+  }
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'shader');
+  const u = {};
+  for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
+  return { p, u };
+}
+
+/** Ouvre le studio sur un canvas. Renvoie null sans WebGL 2. */
+export function openStage(canvas) {
+  const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: 'high-performance' });
+  if (!gl) return null;
+  const body = program(gl, V, F), soft = program(gl, SV, SF);
+  const quad = gl.createVertexArray(), qb = gl.createBuffer();
+  gl.bindVertexArray(quad); gl.bindBuffer(gl.ARRAY_BUFFER, qb);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
+  const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+  const top = Math.min(4, aniso ? gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1);
+  let W = 1, H = 1, k = 1;
+
+  const texture = (img, cutout) => {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !!cutout);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE);
+    if (top > 1) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, top);
+    return t;
+  };
+
+  return {
+    gl,
+    /** Taille en points et densité de pixels. */
+    size(w, h, dpr) {
+      W = w; H = h; k = dpr;
+      const x = Math.round(w * dpr), y = Math.round(h * dpr);
+      if (canvas.width !== x || canvas.height !== y) { canvas.width = x; canvas.height = y; }
+    },
+    /** Pose un modèle et ses images (déjà décodées) sur la carte graphique. */
+    load(m, images) {
+      const vao = gl.createVertexArray(), bufs = [];
+      gl.bindVertexArray(vao);
+      const put = (loc, data, n, type, stride) => {
+        const b = gl.createBuffer(); bufs.push(b);
+        gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, type, true, stride, 0);
+      };
+      put(0, m.pos, 3, gl.SHORT, 6); put(1, m.mor, 2, gl.SHORT, 4);
+      put(2, m.uv, 2, gl.UNSIGNED_SHORT, 4); put(3, m.us, 2, gl.UNSIGNED_SHORT, 4);
+      put(4, m.nor, 3, gl.BYTE, 4); put(5, m.wei, 4, gl.UNSIGNED_BYTE, 4); put(6, m.tag, 3, gl.UNSIGNED_BYTE, 4);
+      const ib = gl.createBuffer(); bufs.push(ib);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.STATIC_DRAW);
+      gl.bindVertexArray(null);
+      const tex = images.map((img) => texture(img, m.photo)), { E, Em, lo, hi } = m;
+      return {
+        vao, bufs, tex, n: m.nf * 3, E, Em, lo, hi, shine: m.brille, inside: m.envers, clear: m.clarte > 0.99 ? 0.6 : m.clarte, lining: m.doublure, obj: m.genre === 'chaussure' || m.genre === 'objet' || m.photo, photo: !!m.photo, solid: !!m.plein, supple: { haut: 1, bas: 0.8 }[m.genre] || 0,
+        free() { gl.deleteVertexArray(vao); bufs.forEach((b) => gl.deleteBuffer(b)); tex.forEach((t) => gl.deleteTexture(t)); },
+      };
+    },
+    begin() {
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    },
+    /** Ce qui suit passe devant tout ce qui est déjà dessiné. */
+    over() { gl.clear(gl.DEPTH_BUFFER_BIT); },
+    /** Une ombre douce : centre et demi-axes en points, depuis le milieu de l'écran. */
+    shadow(x, y, rx, ry, a) {
+      if (a < 0.004) return;
+      gl.disable(gl.DEPTH_TEST); gl.useProgram(soft.p);
+      gl.uniform4f(soft.u.u_r, x, y, rx, ry); gl.uniform2f(soft.u.u_res, W, H); gl.uniform1f(soft.u.u_a, a);
+      gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    },
+    /**
+     * Dessine une pièce. x, y : sa place depuis le milieu de l'écran (points) ; px : points par mètre ; q : son orientation ;
+     * back : recul en mètres ; far : distance de l'œil (grande : aucune perspective) ; lagR, lagT : retard du tissu ;
+     * air : [r, v, b, part] la couleur du fond, qui voile une pièce plus lointaine.
+     */
+    draw(g, { x = 0, y = 0, px, q, back = 0, far = 2.6, alpha = 1, air, lagR, lagT }) {
+      const { u, p } = body, m = qMat(q);
+      gl.useProgram(p); gl.enable(gl.DEPTH_TEST);
+      // l'œil, vu depuis la pièce : 0 de face ou de dos, 1 de profil (entre les deux quand on la regarde du dessus)
+      const ex = -m[1], ey = -m[4], flat = Math.hypot(ex, ey), s = Math.min(1, Math.max(0, flat / 0.35)), ang = Math.atan2(Math.abs(ex), Math.abs(ey)) / (Math.PI / 2);
+      gl.uniformMatrix3fv(u.u_rot, false, m);
+      gl.uniform2f(u.u_angle, 0.5 + (ang - 0.5) * s * s * (3 - 2 * s), m[4]);
+      const up = Math.min(1, Math.max(0, (Math.abs(m[7]) - 0.12) / 0.4));
+      gl.uniform2f(u.u_mor, g.Em, up * up * (3 - 2 * up)); gl.uniform2f(u.u_res, W, H); gl.uniform3f(u.u_at, x, y, back);
+      gl.uniform3fv(u.u_lagR, lagR || [0, 0, 0]); gl.uniform3fv(u.u_lagT, lagT || [0, 0, 0]);
+      gl.uniform3f(u.u_box, g.hi[2] - (g.hi[2] - g.lo[2]) * 0.06, g.hi[2] - g.lo[2], g.supple);
+      gl.uniform1f(u.u_e, g.E); gl.uniform1f(u.u_dist, far); gl.uniform1f(u.u_shine, g.shine); gl.uniform1f(u.u_px, px); gl.uniform1f(u.u_obj, g.obj ? 1 : 0); gl.uniform1f(u.u_solid, g.solid ? 1 : 0);
+      gl.uniform3fv(u.u_lining, g.lining); gl.uniform1f(u.u_inside, g.inside); gl.uniform1f(u.u_clear, g.clear);
+      gl.uniform1f(u.u_photo, g.photo ? 1 : 0); gl.uniform4fv(u.u_air, air || [0, 0, 0, 0]); gl.uniform1f(u.u_alpha, alpha); gl.uniform1f(u.u_first, 0.02);
+      for (let i = 0; i < 3; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, g.tex[i] || g.tex[0]); }
+      gl.uniform1i(u.u_front, 0); gl.uniform1i(u.u_side, 1); gl.uniform1i(u.u_back, 2);
+      gl.bindVertexArray(g.vao);
+      gl.depthFunc(gl.LESS);
+      // le dedans d'abord, reculé de quelques millimètres : il ne perce jamais l'étoffe
+      const paint = () => {
+        if (g.obj || g.photo) return gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_SHORT, 0);
+        gl.enable(gl.CULL_FACE); gl.enable(gl.POLYGON_OFFSET_FILL); gl.cullFace(gl.FRONT); gl.polygonOffset(1, 8000);
+        gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_SHORT, 0);
+        gl.cullFace(gl.BACK); gl.disable(gl.POLYGON_OFFSET_FILL);
+        gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_SHORT, 0);
+        gl.disable(gl.CULL_FACE);
+      };
+      if (alpha < 0.996) { // à demi transparente : on ne voit pas l'intérieur au travers
+        gl.colorMask(false, false, false, false); gl.uniform1f(u.u_first, 0.5); paint(); gl.uniform1f(u.u_first, 0.02);
+        gl.colorMask(true, true, true, true); gl.depthFunc(gl.LEQUAL);
+      }
+      paint();
+      gl.bindVertexArray(null);
+    },
+    end() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
+  };
+}
