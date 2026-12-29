@@ -1525,6 +1525,11 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   const guess = { top: it('e', 'top', 'T-shirt', { size: 'XXL', fit: 'Oversize' }), outer: it('f', 'outer', 'Blouson', { size: 'S', fit: 'Ajustée' }), bottom: it('g', 'bottom', 'Jean') };
   check('Essayage : une taille estimée se dit mais ne pèse pas dans le choix des tenues', DR.drapeScore(guess, me) === 0 && !DR.tryOn(guess, me).sure && DR.tryOn(guess, me).missing.length === 3 && DR.drapeScore({ top: longTee, outer: veste, bottom: jeans }, me) < -0.3, String(DR.drapeScore(guess, me)));
   const fix = DR.bestFit({ top: longTee, outer: veste, bottom: jeans }, { top: [longTee, tee], outer: [veste] }, me, () => 7), stay = DR.bestFit({ top: longTee, outer: veste, bottom: jeans }, { top: [tee] }, me, (x) => (x.top === tee ? 5 : 7));
+  { // une longueur inventée ne fait pas dépasser le t-shirt ; deux vraies mesures, si
+    const s = (length, real) => ({ length, real: real ? { length: true } : {} }), k = ['top', 'knit', 'outer'];
+    const est = DU.drawnLengths([s(72), s(68), s(62)], k), vrai = DU.drawnLengths([s(72, 1), s(68, 1), s(62, 1)], k);
+    check('Essayage : le t-shirt ne dépasse que si ses vraies mesures le disent', est.top < est.knit && est.knit <= est.outer + 1.5 && vrai.top === 72 && vrai.knit === 68 && vrai.outer === 62 && !DR.tryOn(guess, me).tests.some((t) => /dépasse/.test(t.text) && !t.real), JSON.stringify(est));
+  }
   check('Essayage : il trouve la pièce qui tomberait mieux, jamais au prix d’une tenue moins réussie', fix?.to === tee && fix.slot === 'top' && fix.note === good.note && stay === null);
 }
 

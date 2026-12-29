@@ -96,7 +96,8 @@ function run(slots, B, A, prefs, out) {
     const coat = COAT.test(b.type || ''), shirt = SHIRTS.includes(under(a)), tucked = i === 1 && a === top && shirt && A.tuck === 'often';
     if (!tucked) {
       const d = x.length - y.length, lim = shirt ? 5 : b === outer ? 4 : 3;
-      if (d > lim + 4) put('length', [a, b], -0.45, both('length'), 'bad', () => `${cap(nameOf(a))} dépasse de ${cm(d)} sous ${nameOf(b)} : trop, ça coupe la silhouette.`);
+      if (d > lim && !both('length')); // au moins une longueur est estimée : rien ne prouve que ça dépasse
+      else if (d > lim + 4) put('length', [a, b], -0.45, both('length'), 'bad', () => `${cap(nameOf(a))} dépasse de ${cm(d)} sous ${nameOf(b)} : trop, ça coupe la silhouette.`);
       else if (d > lim) put('length', [a, b], -0.18, both('length'), 'warn', () => `${cap(nameOf(a))} dépasse de ${cm(d)} sous ${nameOf(b)}.`);
       else if (d > 0.5) put('length', [a, b], shirt || a === top ? 0.08 : 0, both('length'), 'good', () => `${cap(nameOf(a))} dépasse juste ce qu’il faut sous ${nameOf(b)} (${cm(d)}).`);
       else put('length', [a, b], 0.08, both('length'), 'good', () => `${cap(nameOf(b))} couvre bien ${nameOf(a)}.`);
@@ -111,7 +112,7 @@ function run(slots, B, A, prefs, out) {
     if (!soft && sh > 4) put('shoulders', [a, b], -0.2, both('shoulders'), 'warn', () => `Les épaules ${/^l’/.test(nameOf(a)) ? 'de ' + nameOf(a) : nameOf(a).startsWith('le ') ? 'du ' + nameOf(a).slice(3) : 'de ' + nameOf(a)} tombent plus bas que celles de la veste : ça se froisse dans la manche.`);
     if (x.sleeve > 40 && y.sleeve > 40) {
       const over = x.sleeve + x.shoulders / 2 - y.sleeve - y.shoulders / 2, max = shirt ? 2.5 : 1.5;
-      if (over > max + 2.5) put('sleeve', [a, b], -0.25, both('sleeve') && both('shoulders'), 'warn', () => `Les manches du dessous dépassent de ${cm(over)} : remonte-les un peu.`);
+      if (over > max + 2.5 && both('sleeve') && both('shoulders')) put('sleeve', [a, b], -0.25, true, 'warn', () => `Les manches du dessous dépassent de ${cm(over)} : remonte-les un peu.`);
       else if (over > 0 && over <= max && shirt) put('sleeve', [a, b], 0.06, both('sleeve') && both('shoulders'), 'good', () => 'Le poignet de chemise dépasse d’un centimètre ou deux : parfait.');
     }
     if (coat && x.length > y.length - 4 && a !== top) put('coat', [a, b], -0.15, both('length'), 'warn', () => `${cap(nameOf(b))} s’arrête presque avec ${nameOf(a)} : un manteau doit nettement le couvrir.`);

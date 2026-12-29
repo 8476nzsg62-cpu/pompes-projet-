@@ -137,10 +137,11 @@ export function dressUp(base, B, pieces, { tuck = false } = {}) {
   const on = {}, sole = pieces.shoes ? 0.028 : 0;
   for (const k of [...LAYERS, 'bottom', 'shoes']) if (pieces[k]) on[k] = { ...pieces[k], m: pieces[k].m };
   // 1. Chaque pièce à ses mesures, dans son propre repère
+  const drawn = drawnLengths(LAYERS.filter((k) => on[k]).map((k) => sheetOf(on[k].item)), LAYERS.filter((k) => on[k]));
   for (const k of [...LAYERS, 'bottom']) {
     const p = on[k];
     if (!p) continue;
-    const have = measureModel(p.m), want = sheetOf(p.item);
+    const have = measureModel(p.m), want = drawn[k] ? { ...sheetOf(p.item), length: drawn[k] } : sheetOf(p.item);
     p.want = want;
     p.fit = have ? fitting(p.m, have, want) : flatFit(p.m, want);
     p.solid = !!have;
@@ -332,6 +333,14 @@ export function dressUp(base, B, pieces, { tuck = false } = {}) {
   const SINK = { outer: 0, knit: 0.07, top: 0.13, body: 0.17, bottom: 0.18, shoes: 0.085 };
   for (const p of parts) { p.sink = SINK[p.key]; p.hole = p.key === 'body' || p.key === 'shoes' ? 0 : 0.35; }
   return { height, half, sole, parts, body };
+}
+
+/** Les longueurs dessinées. Deux vraies mesures se montrent telles quelles ; si l'une n'est qu'estimée, rien ne prouve que la couche du dessous dépasse : on ne l'invente pas. */
+export function drawnLengths(sheets, keys) {
+  const l = sheets.map((s) => s.length), gap = (i) => (keys[i] === 'top' ? -1.5 : 1.5); // un t-shirt reste caché, une maille peut se voir un peu sous un blouson
+  for (let i = 1; i < l.length; i++) if (sheets[i - 1].real.length && !sheets[i].real.length) l[i] = Math.max(l[i], Math.min(l[i] + 5, l[i - 1] - gap(i - 1)));
+  for (let i = l.length - 2; i >= 0; i--) if (!sheets[i].real.length) l[i] = Math.min(l[i], l[i + 1] + gap(i));
+  return Object.fromEntries(keys.map((k, i) => [k, l[i]]));
 }
 
 /** Largeur à plat (m) d'une pièce posée, à une hauteur donnée. */
