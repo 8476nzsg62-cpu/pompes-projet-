@@ -6,6 +6,7 @@ import { getState } from '../core/store.js';
 import { artSource, metricsFor } from './outfit-art.js';
 import { dayKey, greeting, formatLongDate } from '../core/util.js';
 import { introDue, GROUPS, TIMES, clamp, lerp, smooth, outCubic, spring } from '../core/closet.js';
+import { swing } from '../core/cloth.js';
 import { qMul, qTurn, qBack } from '../core/volume.js';
 import { openStage } from './stage-gl.js';
 import { readPiece, setPiece } from './piece3d.js';
@@ -131,12 +132,14 @@ export function MorningIntro({ onDone }) {
           const yaw = -1.75 * rest, tilt = 0.16 * rest;
           // le tissu traîne pendant qu'elle tourne, et se pose avec elle
           if (p.seen !== null) [p.lag[0], p.lv[0]] = spring(p.lag[0], p.lv[0], clamp(((yaw - p.seen) / dt) * 0.075, -0.45, 0.45), dt, 150, 13);
+          if (p.g.limbs) swing(p.g.limbs, qTurn(0, 0, 1, yaw), [0, 0, p.seen === null ? 0 : clamp((yaw - p.seen) / dt, -9, 9)], dt);
           p.seen = yaw;
           const rot = qMul(qTurn(1, 0, 0, tilt), qTurn(0, 0, 1, yaw)), land = 1 - smooth((q - 0.72) / 0.28);
           stage.over();
           stage.draw(p.g, {
             x: lerp(p.x + W * 0.16, p.x, e), y: p.y + 34 * rest, px: p.px * lerp(0.86, 1, outCubic(q)), q: rot,
             far: 3 / Math.max(0.0006, rest), alpha: smooth(q / 0.22), lagR: qBack(rot, [0, 0, p.lag[0] * land]),
+            bend: p.g.limbs?.out.map((a) => a * land), drape: p.g.limbs?.drape.map((a) => a * land),
           });
         }
         if (t >= last) return leave();

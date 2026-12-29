@@ -10,6 +10,7 @@ import { isDark } from '../core/themes.js';
 import { artSource } from './outfit-art.js';
 import { clamp, lerp, smooth, inOut, outCubic, spring, flick, settle, shelve, touched, FLIGHT } from '../core/closet.js';
 import { qMul, qNorm, qTurn, qSlerp, qBack, drag, FRONT } from '../core/volume.js';
+import { swing } from '../core/cloth.js';
 import { openStage } from './stage-gl.js';
 import { readPiece, setPiece, extent } from './piece3d.js';
 import { profiles, sideOf, eyeOf } from './profile3d.js';
@@ -266,6 +267,8 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, api 
           // la capuche est plus légère : elle part plus loin et met plus de temps à se poser
           if (g.hood) for (let n = 0; n < 3; n++) { [p.cap[n], p.cv[n]] = spring(p.cap[n], p.cv[n], aim[n] * 1.4, dt, 62, 5.8); go = Math.max(go, Math.abs(p.cap[n]), Math.abs(p.cv[n]) * 0.05); }
           [p.slide, p.sv] = spring(p.slide, p.sv, clamp(speed * step * 0.00006, -0.07, 0.07), dt, 130, 10.5);
+          // manches, jambes et capuche pendent pour de vrai : elles se balancent, puis se posent
+          if (g.limbs && !still) go = Math.max(go, swing(g.limbs, q, [0, 1, 2].map((n) => clamp(r[n] * k, -9, 9)), dt, drift, s.clock) * 0.12);
           if (go > 0.002 || Math.abs(p.slide) > 0.0006) busy = true;
         }
         p.seen = q;
@@ -277,7 +280,7 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, api 
         const ground = Math.min(y + hz * size + 26 - bob * 0.6, s.H / 2);
         stage.shadow(x, ground, hx * size * 0.86, 13 + hx * size * 0.05, alpha * around * (dark ? 0.5 : 0.17) * (1 - bob * 0.02) * clamp(2.2 - zoom));
         stage.over();
-        stage.draw(g, { x, y, px: size, q, far: eyeOf(g), alpha, air: [...air, 0.42 * a], lagR: qBack(q, p.lag), hoodR: qBack(q, p.cap), lagT: qBack(q, [p.slide, 0, 0]) });
+        stage.draw(g, { x, y, px: size, q, far: eyeOf(g), alpha, air: [...air, 0.42 * a], lagR: qBack(q, p.lag), hoodR: qBack(q, p.cap), lagT: qBack(q, [p.slide, 0, 0]), bend: still ? null : g.limbs?.out, drape: g.limbs?.drape });
         if (main) {
           const off = same(qMul(p.q, [-g.base[0], -g.base[1], -g.base[2], g.base[3]])) > 0.16 || s.zoomTo > 1.04;
           if (off !== s.turned) { s.turned = off; setTurned(off); }

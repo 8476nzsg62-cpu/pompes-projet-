@@ -31,11 +31,11 @@ export async function readModel(buffer) {
   if (buffer.byteLength < 16 || d.getUint32(0, true) !== MAGIC) throw new Error('Modèle 3D illisible.');
   const hl = d.getUint32(4, true);
   const h = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, hl)));
-  if (h.v !== 2) throw new Error('Modèle 3D plus récent que l’app.');
+  if (h.v !== 2 && h.v !== 3) throw new Error('Modèle 3D plus récent que l’app.');
   const body = 8 + hl, part = ([at, size]) => new Uint8Array(buffer, body + at, size);
   const raw = await inflate(part(h.geo));
-  const { nv, nf } = h, words = 9 * nv + 3 * nf;
-  if (raw.byteLength !== words * 2 + 10 * nv) throw new Error('Modèle 3D incomplet.');
+  const { nv, nf } = h, words = 9 * nv + 3 * nf, tags = h.v === 3 ? 4 : 3; // v3 : le membre (manche, jambe) auquel tient chaque point
+  if (raw.byteLength !== words * 2 + (7 + tags) * nv) throw new Error('Modèle 3D incomplet.');
   const w = new Int16Array(raw.buffer, raw.byteOffset, words);
   const m = { ...h, pos: new Int16Array(nv * 3), mor: new Int16Array(nv * 2), uv: new Uint16Array(nv * 2), us: new Uint16Array(nv * 2), idx: new Uint16Array(nf * 3), nor: new Int8Array(nv * 4), wei: new Uint8Array(nv * 4), tag: new Uint8Array(nv * 4) };
   let at = 0;
@@ -45,7 +45,7 @@ export async function readModel(buffer) {
   const bytes = new Int8Array(raw.buffer, raw.byteOffset);
   for (let k = 0; k < 3; k++, o += nv) for (let i = 0; i < nv; i++) m.nor[i * 4 + k] = bytes[o + i];
   for (let k = 0; k < 4; k++, o += nv) for (let i = 0; i < nv; i++) m.wei[i * 4 + k] = raw[o + i];
-  for (let k = 0; k < 3; k++, o += nv) for (let i = 0; i < nv; i++) m.tag[i * 4 + k] = raw[o + i];
+  for (let k = 0; k < tags; k++, o += nv) for (let i = 0; i < nv; i++) m.tag[i * 4 + k] = raw[o + i];
   m.images = h.img.map(part);
   return m;
 }
