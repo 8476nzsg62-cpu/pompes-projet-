@@ -35,7 +35,7 @@ export const closetMode = (settings, items) => (['3d', 'grid'].includes(settings
 
 /** Hauteur d'une niche et place prise par les pièces, en points. Vêtements : alignés en haut ; le reste est posé au sol. */
 const NICHE = { bottom: [232, 0.78], shoes: [132, 0.6], accessory: [132, 0.62] };
-const LOOSE = 26, TIGHT = 34; // au plus large entre deux pièces ; au plus serré, d'une pièce à l'autre
+const LOOSE = 26, TIGHT = 26; // au plus large entre deux pièces ; au plus serré, d'une pièce à l'autre
 
 /**
  * Range un rayon dans sa niche : toutes les pièces côte à côte, sans rien à faire défiler tant que ça tient.

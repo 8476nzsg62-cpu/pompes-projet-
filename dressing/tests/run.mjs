@@ -1393,7 +1393,9 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
     check('Niches : les vêtements sont alignés en haut, le manteau reste le plus long, rien ne touche le sol', new Set(r.at.map((p) => (p.y - p.h / 2).toFixed(2))).size === 1 && r.at[5].h === Math.max(...r.at.map((p) => p.h)) && r.at.every((p) => p.y + p.h / 2 < r.H - 24));
     check('Niches : toucher une pièce à moitié cachée la choisit bien, et à côté, la plus proche', six.every((_, i) => K.touched(r.at, r.at[i].x + r.at[i].w * 0.4) === i) && K.touched(r.at, 0) === 0 && K.touched(r.at, 357) === 5);
     const many = K.shelve('top', Array.from({ length: 24 }, () => ({ w: 0.4, h: 0.7 })), 358), two = K.shelve('knit', six.slice(0, 2), 358);
-    check('Niches : un très grand rayon défile, un petit reste centré', many.W > 358 && many.at[1].x - many.at[0].x >= 34 && Math.abs((two.at[0].x + two.at[1].x) / 2 - 179) < 4);
+    check('Niches : un très grand rayon défile, un petit reste centré', many.W > 358 && many.at[1].x - many.at[0].x >= 26 && Math.abs((two.at[0].x + two.at[1].x) / 2 - 179) < 4);
+    const sept = K.shelve('top', Array.from({ length: 7 }, () => ({ w: 0.4, h: 0.7 })), 288);
+    check('Niches : sept hauts tiennent aussi sur le plus petit iPhone', sept.W === 288 && sept.at[6].x + sept.at[6].w / 2 <= 272.01);
     const acc = K.shelve('accessory', [{ w: 0.12, h: 0.05 }, { w: 0.05, h: 0.09 }, { w: 0.07, h: 0.02 }], 358);
     check('Niches : ceinture, montre et bracelet ont chacun une taille lisible, posés au sol', acc.at.every((p) => Math.max(p.w, p.h) > 60) && new Set(acc.at.map((p) => (p.y + p.h / 2).toFixed(2))).size === 1);
   }

@@ -1122,7 +1122,6 @@ ol.steps b { color: var(--ink); font-weight: 600; }
 @media (hover: hover) { .rangee:hover { transform: translateY(-5px); } }
 .sol { position: absolute; bottom: 8px; height: 13px; border-radius: 50%; background: radial-gradient(closest-side, rgba(20, 20, 30, 0.26), transparent); pointer-events: none; }
 :root[data-mode='dark'] .sol { background: radial-gradient(closest-side, rgba(0, 0, 0, 0.55), transparent); }
-@media (min-width: 760px) { .dress { grid-template-columns: 1fr 1fr; gap: 28px 20px; } }
 
 /* la pièce sortie : par-dessus la page, calée sur l'écran */
 .vd { position: fixed; inset: 0; z-index: 38; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -1134,7 +1133,6 @@ ol.steps b { color: var(--ink); font-weight: 600; }
 .vd canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .vd-hit { position: absolute; inset: 0; touch-action: none; cursor: grab; outline: none; }
 .vd-hit:active { cursor: grabbing; }
-.vd-hit:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 .vd-top { position: absolute; left: 0; right: 0; top: calc(var(--safe-t) + 14px); display: flex; align-items: center; gap: 10px; padding: 0 16px 0 20px; pointer-events: none; }
 .vd-top p { flex: 1; margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.015em; }
 .vd-top p span { margin-left: 8px; font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
