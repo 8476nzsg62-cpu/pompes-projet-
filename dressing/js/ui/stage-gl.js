@@ -24,7 +24,7 @@ layout(location=4) in vec3 a_nor;
 layout(location=5) in vec4 a_wei;  // devant, côté, dos, creux sous la manche
 layout(location=6) in vec4 a_tag;  // nappe (0 devant, 1 dos, 2 intérieur du col, 5 doublure qui ferme le dedans, 6 capuche rabattue), couture de l'emmanchure, distance au bord du col, manche ou jambe
 uniform mat3 u_rot; uniform vec2 u_mor, u_res, u_angle, u_hood; uniform vec3 u_at, u_lagR, u_lagT, u_hoodR, u_box; uniform float u_e, u_dist, u_shine, u_px, u_obj;
-uniform vec3 u_joint[4]; uniform vec2 u_bend[4]; uniform float u_limbs; uniform vec3 u_nape; uniform vec2 u_drape;   // charnières (haut gauche, haut droite, milieu gauche, milieu droite) et leurs angles
+uniform vec3 u_joint[4]; uniform vec2 u_bend[4]; uniform float u_limbs; uniform vec3 u_nape; uniform vec2 u_drape; uniform float u_solid;   // charnières (haut gauche, haut droite, milieu gauche, milieu droite) et leurs angles
 out vec2 v_uv, v_us; out float v_sheet, v_w, v_rm, v_rs, v_hol, v_cut, v_deep; out vec3 v_n, v_p;
 ${LIGHT}
 // plie autour d'une charnière : d'avant en arrière, puis de côté
@@ -65,6 +65,7 @@ void main(){
   if (sheet == 3.) v_rm = 1.;
   if (sheet == 5.) { v_w = a_wei.x; v_rm = .72 + .42*studio(nw); }                      // la doublure qui ferme le dedans : son ombre est dans le modèle
   if (sheet == 6.) v_w = 1.;
+  if (u_solid > .5) v_w = a_wei.x;                                                      // un vrai modèle : la lumière qui arrive au fond des creux
   v_hol = 1. - (.40 + .42*u_shine) * a_wei.w * smoothstep(.12, .5, t);
   v_sheet = sheet; v_cut = a_tag.z - .50196;
   v_us = a_us*1.5 - .25;
@@ -76,21 +77,50 @@ void main(){
 const F = `#version 300 es
 precision highp float;
 in vec2 v_uv, v_us; in float v_sheet, v_w, v_rm, v_rs, v_hol, v_cut, v_deep; in vec3 v_n, v_p;
-uniform sampler2D u_front, u_side, u_back; uniform vec3 u_lining; uniform float u_alpha, u_solid, u_inside, u_clear, u_obj, u_photo, u_first; uniform vec4 u_air; uniform vec2 u_angle, u_mor;
+uniform sampler2D u_front, u_side, u_back; uniform vec3 u_lining; uniform float u_alpha, u_solid, u_bump, u_inside, u_clear, u_obj, u_photo, u_first; uniform vec4 u_air; uniform vec2 u_angle, u_mor;
 uniform sampler2D u_weave; uniform vec4 u_cloth; uniform float u_shine; uniform mat3 u_rot;   // le grain : relief, nuance, duvet, carreaux par mètre
 out vec4 o;
 ${LIGHT}
 vec3 lin(vec3 c){ return c*c*(c*.305306011 + .682171111) + c*.012522878; }
 vec3 srgb(vec3 c){ return max(1.055*pow(max(c, 0.), vec3(.416666667)) - .055, 0.); }
-// métal, verre, cuir d'un vrai modèle : u_side donne la matière (rouge : métal, vert : brillance)
-vec3 solid(vec3 albedo, vec2 mat, vec3 n){
+// Métal, verre, cuir d'un vrai modèle. u_side donne la matière (rouge : métal, vert : brillance, bleu : lumière propre), u_back le relief fin.
+// Le studio se reflète pour de vrai : grande boîte à lumière à gauche, bande à droite, plafonnier, sol clair, et des drapeaux noirs entre les deux.
+float panel(vec3 r, vec3 c, vec3 a, vec2 size, float soft){
+  float d = dot(r, c); if (d < .05) return 0.;
+  vec3 b = cross(c, a); vec2 p = abs(vec2(dot(r, a), dot(r, b)) / d);
+  vec2 q = 1. - smoothstep(size - soft, size + soft, p);
+  return q.x*q.y;
+}
+vec3 room(vec3 r, float rough){
+  float s = mix(.05, .75, rough);
+  float up = smoothstep(-.75 - s, .85 + s, r.z);
+  vec3 c = mix(vec3(.50,.49,.48), vec3(.20,.205,.215), smoothstep(-.35 - s, .15 + s, r.z)) + .16*up;    // sol clair, murs gris
+  c *= mix(1., .38, (1. - smoothstep(.02, .16 + s, abs(r.z + .06))) * (1. - rough*.7));                 // la ligne sombre de l'horizon : c'est elle qui dessine le métal
+  c += vec3(1.75,1.74,1.72) * panel(r, normalize(vec3(-.62,-.58,.53)), normalize(vec3(.68,-.73,0.)), vec2(.42,.62), s*.55);
+  c += vec3(1.15,1.18,1.24) * panel(r, normalize(vec3(.86,-.42,.28)), normalize(vec3(.44,.90,0.)), vec2(.13,.95), s*.5);
+  c += vec3(1.05) * panel(r, vec3(0.,0.,1.), vec3(1.,0.,0.), vec2(.75,.40), s*.7);
+  c += vec3(.55,.56,.60) * panel(r, normalize(vec3(.25,.95,.2)), normalize(vec3(.95,-.25,0.)), vec2(.7,.5), s*.7);
+  return c;
+}
+vec3 relief(vec3 n){
+  if (u_bump < .5) return n;
+  vec3 t = texture(u_back, v_uv).xyz*2. - 1.;
+  vec3 m = n * u_rot, a = dFdx(v_p), b = dFdy(v_p); vec2 p = dFdx(v_uv), q = dFdy(v_uv);
+  if (dot(p, p) + dot(q, q) < 1e-11) return n;                                                          // matière unie : rien à lire
+  vec3 k = cross(b, m), l = cross(m, a), T = k*p.x + l*q.x, B = k*p.y + l*q.y;
+  float e = max(dot(T,T), dot(B,B)); if (e <= 0.) return n;
+  e = inversesqrt(e);
+  return normalize(u_rot * (T*e*t.x + B*e*t.y + m*max(t.z, .2)));
+}
+vec3 solid(vec3 albedo, vec3 mat, vec3 n, float ao){
   vec3 v = vec3(0.,-1.,0.); if (dot(n, v) < 0.) n = -n;
-  vec3 r = reflect(-v, n);
-  float e = .30 + .42*smoothstep(-.3, .7, r.z), k = dot(r, vec3(-.5441,-.6134,.5441)), l = dot(r, vec3(.6519,-.6309,.4206));
-  e = (e + 1.15*smoothstep(.70, .93, k) + .65*smoothstep(.80, .95, l) + .30*smoothstep(.55, .95, -r.x)) * mix(.38, 1., smoothstep(.0, .26, abs(r.z + .38)));
-  float d = .42 + .46*max(dot(n, vec3(-.5441,-.6134,.5441)), 0.) + .22*max(dot(n, vec3(.6519,-.6309,.4206)), 0.) + .20*(n.z*.5 + .5);
-  float fr = .04 + .96*pow(1. - max(dot(n, v), 0.), 5.);
-  return mix(albedo*d + fr*e*mat.g, albedo*e*1.45, mat.r);
+  n = relief(n); float nv = max(dot(n, v), .02), rough = 1. - mat.g;
+  vec3 r = reflect(-v, n), e = room(r, rough*rough);
+  float d = .36 + .50*max(dot(n, vec3(-.5441,-.6134,.5441)), 0.) + .24*max(dot(n, vec3(.6519,-.6309,.4206)), 0.) + .20*(n.z*.5 + .5);
+  float fr = (1. - nv)*(1. - nv); fr = fr*fr*(1. - nv);
+  float sao = clamp(pow(nv + ao, exp2(-8.*rough - 1.)) - 1. + ao, 0., 1.);                              // dans les creux, rien ne se reflète
+  vec3 cuir = albedo*d*ao + (.04*(1. - .7*smoothstep(.72, .98, -r.y)) + (.30 + .66*mat.g)*fr*mat.g)*e*mat.g*sao, metal = (albedo + (1. - albedo)*fr) * e * mix(sao, 1., .12);
+  return mix(cuir, metal, mat.r) + albedo*mat.b*1.6;
 }
 void main(){
   vec4 f = texture(u_front, v_uv);
@@ -99,7 +129,7 @@ void main(){
   if (v_sheet > 1.5 && v_sheet < 2.5) cut = 1.;
   if (cut < u_first) discard;
   vec3 c;
-  if (u_solid > .5) c = solid(lin(f.rgb), texture(u_side, v_uv).rg, normalize(v_n));
+  if (u_solid > .5) c = solid(lin(f.rgb), texture(u_side, v_uv).rgb, normalize(v_n), v_w);
   else if (u_obj > .5) {
     if (v_sheet > 2.5 && v_sheet < 3.5) { cut = smoothstep(.35, .65, texture(u_back, v_uv).r); if (cut < u_first) discard; }   // lacets
     if (v_sheet > .5 && v_sheet < 1.5) f = texture(u_side, v_uv);
@@ -228,7 +258,7 @@ export function openStage(canvas) {
       gl.bindVertexArray(null);
       const tex = images.map((img) => texture(img, m.photo)), { E, Em, lo, hi } = m, f = clothOf(m.tissu), limbs = limbsOf(m);
       return {
-        vao, bufs, tex, n: m.nf * 3, E, Em, lo, hi, shine: m.brille, inside: m.envers, clear: m.clarte > 0.99 ? 0.6 : m.clarte, lining: m.doublure, obj: m.genre === 'chaussure' || m.genre === 'objet' || m.photo, photo: !!m.photo, solid: !!m.plein, supple: { haut: 1, bas: 0.8 }[m.genre] || 0, hood: hoodOf(m),
+        vao, bufs, tex, n: m.nf * 3, E, Em, lo, hi, shine: m.brille, inside: m.envers, clear: m.clarte > 0.99 ? 0.6 : m.clarte, lining: m.doublure, obj: m.genre === 'chaussure' || m.genre === 'objet' || m.photo, photo: !!m.photo, solid: !!m.plein, bump: !!m.plein && images.length > 2, supple: { haut: 1, bas: 0.8 }[m.genre] || 0, hood: hoodOf(m),
         weave: grain(m.tissu), cloth: f ? [f.relief, f.nuance, f.duvet, 1 / f.tile] : [0, 0, 0, 0], limbs,
         joints: limbs && new Float32Array([0, 1].flatMap((j) => limbs.at.flatMap((l) => l[j]))),
         free() { gl.deleteVertexArray(vao); bufs.forEach((b) => gl.deleteBuffer(b)); tex.forEach((t) => gl.deleteTexture(t)); },
@@ -266,7 +296,7 @@ export function openStage(canvas) {
       gl.uniform3fv(u.u_lagR, lagR || [0, 0, 0]); gl.uniform3fv(u.u_lagT, lagT || [0, 0, 0]);
       gl.uniform2fv(u.u_hood, g.hood || [0, 0]); gl.uniform3fv(u.u_hoodR, (g.hood && hoodR) || [0, 0, 0]);
       gl.uniform3f(u.u_box, g.hi[2] - (g.hi[2] - g.lo[2]) * 0.06, g.hi[2] - g.lo[2], g.supple);
-      gl.uniform1f(u.u_e, g.E); gl.uniform1f(u.u_dist, far); gl.uniform1f(u.u_shine, g.shine); gl.uniform1f(u.u_px, px); gl.uniform1f(u.u_obj, g.obj ? 1 : 0); gl.uniform1f(u.u_solid, g.solid ? 1 : 0);
+      gl.uniform1f(u.u_e, g.E); gl.uniform1f(u.u_dist, far); gl.uniform1f(u.u_shine, g.shine); gl.uniform1f(u.u_px, px); gl.uniform1f(u.u_obj, g.obj ? 1 : 0); gl.uniform1f(u.u_solid, g.solid ? 1 : 0); gl.uniform1f(u.u_bump, g.bump ? 1 : 0);
       gl.uniform3fv(u.u_lining, g.lining); gl.uniform1f(u.u_inside, g.inside); gl.uniform1f(u.u_clear, g.clear);
       gl.uniform1f(u.u_photo, g.photo ? 1 : 0); gl.uniform4fv(u.u_air, air || [0, 0, 0, 0]); gl.uniform1f(u.u_alpha, alpha); gl.uniform1f(u.u_first, 0.02);
       for (let i = 0; i < 3; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, g.tex[i] || g.tex[0]); }
