@@ -26,7 +26,7 @@ const same = (q) => { const a = Math.abs(q[3]); return 2 * Math.acos(Math.min(1,
 
 export function Dressing3D({ groups, onOpen, describe }) {
   const items = useMemo(() => groups.flatMap((g) => g.items), [groups]);
-  const key = items.map((i) => `${i.id}:${i.model || artSource(i, { full: true }).id}`).join();
+  const key = items.map((i) => `${i.id}:${i.model ? i.model + JSON.stringify(i.measures || '') : artSource(i, { full: true }).id}`).join();
   const [shots, setShots] = useState(() => new Map());
   const [out, setOut] = useState(null);
   const host = useRef(null), viewer = useRef(null), room = useRef(null), shown = useRef(null);

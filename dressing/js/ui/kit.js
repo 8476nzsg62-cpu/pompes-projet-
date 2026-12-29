@@ -83,7 +83,7 @@ export function askConfirm({ title, message = '', confirm = 'Confirmer', cancel 
 
 /* ---------------- Feuille ---------------- */
 
-export function Sheet({ id, closing, title, full, left, right, footer, children, onClose, label }) {
+export function Sheet({ id, closing, title, full, left, right, footer, children, onClose, label, cls }) {
   const ref = useRef(null);
   const [shown, setShown] = useState(false);
   const drag = useRef(null);
@@ -119,7 +119,7 @@ export function Sheet({ id, closing, title, full, left, right, footer, children,
   const visible = shown && !closing;
   return html`
     <div class=${'sheet-backdrop' + (visible ? ' in' : '')} onClick=${close}></div>
-    <section ref=${ref} class=${'sheet' + (full ? ' full' : '') + (visible ? ' in' : '')} role="dialog" aria-modal="true" aria-label=${label || title}>
+    <section ref=${ref} class=${'sheet' + (full ? ' full' : '') + (cls ? ' ' + cls : '') + (visible ? ' in' : '')} role="dialog" aria-modal="true" aria-label=${label || title}>
       <header class="sheet-head" onPointerDown=${onDown} onPointerMove=${onMove} onPointerUp=${onUp} onPointerCancel=${onUp}>
         <div class="side">${left}</div>
         <h2>${title}</h2>

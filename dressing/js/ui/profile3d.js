@@ -13,7 +13,7 @@ const SIDE = { shoes: [-24, 7], accessory: [-32, 8] }; // tour et bascule, en de
 const GX = 40, GY = 52, DEEP = 0.45; // la carte de profondeur : cases, et portée en mètres
 const made = new Map(); // clé → { url, w, h, pad, cx, cy, deep, gx, gy, range, eye } (mètres), ou null si la pièce est illisible
 
-const keyOf = (i) => i.model || artSource(i, { full: true }).id;
+const keyOf = (i) => (i.model ? [i.model, ...Object.entries(i.measures || {}).sort().flat()].join('-') : artSource(i, { full: true }).id);
 
 /** L'orientation d'une pièce rangée. Une simple photo mise en volume tourne moins : son dos n'existe pas. */
 export function sideOf(item, g) {

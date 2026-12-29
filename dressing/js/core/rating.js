@@ -3,8 +3,8 @@
 // L'occasion ne peut que faire monter la note : être « trop » ou « pas assez » habillé n'est pas un défaut.
 // Barème volontairement exigeant : une tenue juste correcte tourne autour de 7, chaque défaut
 // repéré coûte un peu, et une tenue avec un défaut ne dépasse jamais 9.
-// Les mesures des vêtements (trop court, manches longues…) ne comptent pas dans la note :
-// elles restent sur la fiche de chaque pièce.
+// Les mesures des vêtements (trop court, manches longues…) ne font jamais baisser la note :
+// un beau tombé peut la faire monter, le détail est dans l'essayage (drape.js) et sur la fiche de chaque pièce.
 
 import {
   CORE_SLOTS, weatherPlan, occOf, occasionFit, weatherItemFit, comboWarmth, innerWarmth, innerTarget,
@@ -14,6 +14,7 @@ import { styleAnalysis } from './style.js';
 import { harmonyFromInfos, colorInfo } from './colors.js';
 import { typeInfo, fearsRain } from './taxonomy.js';
 import { paletteFit } from './colorimetry.js';
+import { tryOn } from './drape.js';
 import { clamp, daysBetween } from './util.js';
 
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
@@ -265,6 +266,9 @@ export function rateOutfit(ctx, slots) {
   ];
   const average = (l) => l.reduce((a, x) => a + x.note * x.w, 0) / l.reduce((a, x) => a + x.w, 0);
   const core10 = list.filter((x) => x.main);
+  // le tombé, jugé sur les vraies mesures de tes fiches : lui aussi ne peut que faire monter la note
+  const fit = tryOn(c, ctx.prefs || {});
+  if (fit.known >= 0.3 && fit.note > average(list)) list.push({ key: 'drape', label: 'Tombé', note: fit.note, w: 0.1 });
   // l'occasion n'entre dans la note (et dans le détail) que si elle la fait monter
   if (occasion > average(list)) list.push({ key: 'occasion', label: 'Occasion', note: occasion, w: 0.12 });
   const avg = average(list);

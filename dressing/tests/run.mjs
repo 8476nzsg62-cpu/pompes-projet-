@@ -1464,5 +1464,74 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Hors ligne : tous les fichiers de l’app sont enregistrés', !missing.length, missing.join(', '));
 }
 
+{
+  // ton double : le mannequin à tes mesures, les vêtements aux leurs, et l'essayage
+  const { readFileSync } = await import('node:fs');
+  const V = await import(new URL('js/core/volume.js', here)), TS = await import(new URL('js/core/truesize.js', here)), MQ = await import(new URL('js/core/mannequin.js', here)), DU = await import(new URL('js/core/dressup.js', here)), DR = await import(new URL('js/core/drape.js', here));
+  const near = (a, b, e) => Math.abs(a - b) <= e;
+
+  // des vêtements de papier : des tubes cousus, avec les mêmes repères que les vrais modèles
+  const sew = (genre, tubes, extra = {}) => {
+    const pos = [], tag = [], idx = [], N = 32;
+    for (const { rings, limb, close } of tubes) {
+      const from = pos.length / 3;
+      for (const [cx, cy, z, w, d, l = 0] of rings) for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2; pos.push(cx + Math.cos(a) * w, cy + Math.sin(a) * d, z); tag.push(Math.sin(a) <= 0 ? 0 : 1, 0, 255, limb ? Math.round(limb + l * 126) : 0); }
+      for (let r = 0; r + 1 < rings.length; r++) for (let i = 0; i < N; i++) { const a = from + r * N + i, b = from + r * N + ((i + 1) % N); idx.push(a, b, a + N, b, b + N, a + N); }
+      if (close) for (let i = 1; i + 1 < N; i++) idx.push(from, from + i, from + i + 1);
+    }
+    const E = Math.max(...pos.map(Math.abs)), nv = pos.length / 3, lo = [0, 1, 2].map((c) => Math.min(...pos.filter((_, i) => i % 3 === c))), hi = [0, 1, 2].map((c) => Math.max(...pos.filter((_, i) => i % 3 === c)));
+    return { genre, nv, nf: idx.length / 3, E, Em: 1, lo, hi, pos: Int16Array.from(pos, (v) => Math.round((v / E) * 32767)), idx: Uint16Array.from(idx), tag: Uint8Array.from(tag), nor: new Int8Array(nv * 4), mor: new Int16Array(nv * 2), uv: new Uint16Array(nv * 2), us: new Uint16Array(nv * 2), wei: new Uint8Array(nv * 4), images: [], ...extra };
+  };
+  const line = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
+  const haut = (w = 0.27) => {
+    const arm = (g) => line(24, (t) => [g * (0.21 + 0.2 * t), 0, 0.3 - 0.56 * t, 0.085 - 0.03 * t, 0.085 - 0.03 * t, t]);
+    return sew('haut', [{ rings: [...line(30, (t) => [0, 0, -0.35 + 0.62 * t, w - 0.03 * t, 0.11]), ...line(8, (t) => [0, 0, 0.27 + 0.08 * t, (w - 0.03) * (1 - t) + 0.085 * t, 0.11 * (1 - t) + 0.075 * t])] }, { rings: arm(-1), limb: 1 }, { rings: arm(1), limb: 129 }],
+      { membres: [-1, 1].map((g) => [[g * 0.21, 0, 0.3], [g * 0.31, 0, 0.02], [g * 0.41, 0, -0.26]]) });
+  };
+  const bas = () => {
+    const leg = (g) => line(30, (t) => [g * (0.1 + 0.02 * t), 0, 0.27 - 0.8 * t, 0.1 - 0.01 * t, 0.1, t]);
+    return sew('bas', [{ rings: line(10, (t) => [0, 0, 0.27 + 0.27 * t, 0.2, 0.11]), close: true }, { rings: leg(-1), limb: 1 }, { rings: leg(1), limb: 129 }], { membres: [-1, 1].map((g) => [[g * 0.1, 0, 0.27], [g * 0.11, 0, -0.13], [g * 0.12, 0, -0.53]]) });
+  };
+  const want = { length: 66, chestW: 52, shoulders: 45, sleeve: 60 }, cut = TS.measureModel(TS.toMeasure(haut(), want)), jean = { waistW: 40, rise: 29, inseam: 76, thighW: 30, opening: 20 }, worn = TS.measureModel(TS.toMeasure(bas(), jean));
+  check('Vraies mesures : un haut et un pantalon prennent celles de leur fiche', near(cut.length, 66, 1) && near(cut.chestW, 52, 1.5) && near(cut.shoulders, 45, 1.5) && near(cut.sleeve, 60, 2.5) && near(worn.inseam, 76, 1) && near(worn.waistW, 40, 1) && near(worn.opening, 20, 1.2), JSON.stringify([cut, worn]));
+  const plain = haut();
+  check('Vraies mesures : sans mesure sur la fiche, le modèle ne change pas', TS.toMeasure(plain, {}) === plain && TS.toMeasure(plain) === plain);
+
+  const file = readFileSync(new URL('room/mannequin.vet', here)), base = await V.readModel(file.buffer.slice(file.byteOffset, file.byteOffset + file.length));
+  const tall = (b) => { const B = MQ.bodyOf(b), m = MQ.mannequin(base, B); return [B, m, (m.hi[2] - m.lo[2]) * 100]; };
+  const people = [{ height: 164, weight: 58 }, { height: 177, weight: 70, inseam: 80, shoulders: 45, waist: 79, chest: 95 }, { height: 193, weight: 96, inseam: 88 }];
+  check('Mannequin : il a exactement ta taille', people.every((b) => near(tall(b)[2], b.height, 0.8)), people.map((b) => tall(b)[2].toFixed(1)).join());
+  const waist = (b) => { const [B, m] = tall(b), z = MQ.bodyShape(base, B).waist - B.height / 200, k = m.E / 32767, pts = []; for (let i = 0; i < m.nv; i++) if (!m.tag[i * 4 + 3] && Math.abs(m.pos[i * 3 + 2] * k - z) < 0.014) pts.push([m.pos[i * 3] * k, m.pos[i * 3 + 1] * k]); return TS.flat(pts) * 200; };
+  check('Mannequin : il a ton tour de taille, et il s’élargit avec toi', near(waist(people[1]), 79, 3) && waist({ height: 177, waist: 96 }) > waist({ height: 177, waist: 74 }) + 18, `${waist(people[1]).toFixed(1)}`);
+  check('Mannequin : sans mensurations c’est un corps moyen, et il le dit', MQ.bodyOf().est && !MQ.bodyOf({ height: 180 }).est && MQ.bodyOf({ height: 180, arm: 64 }).has.arm && !MQ.bodyOf({ height: 180 }).has.arm);
+
+  // une tenue de trois couches
+  const it = (id, category, type, o = {}) => ({ id, name: type, category, type, size: 'M', fit: 'Droite', colors: [{ name: 'Marine', hex: '#1f2a44' }], ...o });
+  const wear = { outer: { item: it('v', 'outer', 'Blouson'), m: haut(0.29) }, knit: { item: it('p', 'knit', 'Pull'), m: haut(0.28) }, top: { item: it('t', 'top', 'Chemise'), m: haut() }, bottom: { item: it('j', 'bottom', 'Jean', { size: 'W31 L32' }), m: bas() } };
+  const on = DU.dressUp(base, MQ.bodyOf(people[1]), wear), part = Object.fromEntries(on.parts.map((p) => [p.key, p]));
+  check('Essayage : chaque couche est portée, et passe derrière celle qui la couvre', ['outer', 'knit', 'top', 'bottom', 'body'].every((k) => part[k]?.m.nf > 0) && part.outer.sink < part.knit.sink && part.knit.sink < part.top.sink && part.top.sink < part.body.sink, on.parts.map((p) => `${p.key} ${p.sink} ${p.m.nf}`).join(' · '));
+  check('Essayage : ce qui est caché sous la veste n’est pas dessiné', part.knit.m.nf < wear.knit.m.nf * 0.6 && part.top.m.nf < wear.top.m.nf * 0.6 && part.outer.m.nf > wear.outer.m.nf * 0.95);
+  check('Essayage : pas de trou ni de point perdu, tout tient dans la taille du mannequin', on.parts.every((p) => p.m.E < 1.2 && p.m.lo.every((v) => v > -1.2) && p.m.hi.every((v) => v < 1.2) && !p.m.pos.some(Number.isNaN)) && near(on.height, 1.77, 0.01));
+  const hem = (part.bottom.m.lo[2] + on.half) * 100, long = DU.dressUp(base, MQ.bodyOf(people[1]), { ...wear, bottom: { ...wear.bottom, item: it('j2', 'bottom', 'Jean', { size: 'W31 L28' }) } }).parts.find((p) => p.key === 'bottom');
+  check('Essayage : le bas du pantalon tombe à sa vraie longueur', hem > -1 && hem < 8 && (long.m.lo[2] + on.half) * 100 > hem + 6, `${hem.toFixed(1)} ${((long.m.lo[2] + on.half) * 100).toFixed(1)}`);
+  const shot = V.puff(Uint8Array.from({ length: 60 * 70 }, (_, i) => (i % 60 > 10 && i % 60 < 50 ? 255 : 0)), 60, 70, { category: 'top', size: 0.7 }), mixed = DU.dressUp(base, MQ.bodyOf({}), { top: { item: it('x', 'top', 'T-shirt'), m: shot } });
+  check('Essayage : une pièce qui n’a qu’une photo se porte aussi', mixed.parts.some((p) => p.key === 'top' && p.m.nf === shot.nf) && mixed.parts.some((p) => p.key === 'body'));
+
+  // les constats, et le poids des vraies mesures
+  const me = { body: { height: 177, inseam: 80, chest: 95 }, answers: {} }, mes = (o, measures) => ({ ...o, measures });
+  const tee = mes(it('a', 'top', 'T-shirt'), { length: 69, chestW: 53, shoulders: 46 }), longTee = mes(it('b', 'top', 'T-shirt'), { length: 80, chestW: 62, shoulders: 52 }), veste = mes(it('c', 'outer', 'Blouson'), { length: 66, chestW: 57, shoulders: 48 }), jeans = mes(it('d', 'bottom', 'Jean'), { inseam: 80, opening: 20, waistW: 40 });
+  const good = DR.tryOn({ top: tee, outer: veste, bottom: jeans }, me), bad = DR.tryOn({ top: longTee, outer: veste, bottom: jeans }, me);
+  check('Essayage : un t-shirt trop long et trop large sous la veste se voit et se dit', bad.note <= good.note - 1.5 && bad.tests[0].tone === 'bad' && /dépasse de 14 cm|plus large/.test(bad.tests.map((t) => t.text).join()), `${good.note} ${bad.note} ${bad.tests[0].text}`);
+  const guess = { top: it('e', 'top', 'T-shirt', { size: 'XXL', fit: 'Oversize' }), outer: it('f', 'outer', 'Blouson', { size: 'S', fit: 'Ajustée' }), bottom: it('g', 'bottom', 'Jean') };
+  check('Essayage : une taille estimée se dit mais ne pèse pas dans le choix des tenues', DR.drapeScore(guess, me) === 0 && !DR.tryOn(guess, me).sure && DR.tryOn(guess, me).missing.length === 3 && DR.drapeScore({ top: longTee, outer: veste, bottom: jeans }, me) < -0.3, String(DR.drapeScore(guess, me)));
+  const fix = DR.bestFit({ top: longTee, outer: veste, bottom: jeans }, { top: [longTee, tee], outer: [veste] }, me, () => 7), stay = DR.bestFit({ top: longTee, outer: veste, bottom: jeans }, { top: [tee] }, me, (x) => (x.top === tee ? 5 : 7));
+  { // une longueur inventée ne fait pas dépasser le t-shirt ; deux vraies mesures, si
+    const s = (length, real) => ({ length, real: real ? { length: true } : {} }), k = ['top', 'knit', 'outer'];
+    const est = DU.drawnLengths([s(72), s(68), s(62)], k), vrai = DU.drawnLengths([s(72, 1), s(68, 1), s(62, 1)], k);
+    check('Essayage : le t-shirt ne dépasse que si ses vraies mesures le disent', est.top < est.knit && est.knit <= est.outer + 1.5 && vrai.top === 72 && vrai.knit === 68 && vrai.outer === 62 && !DR.tryOn(guess, me).tests.some((t) => /dépasse/.test(t.text) && !t.real), JSON.stringify(est));
+  }
+  check('Essayage : il trouve la pièce qui tomberait mieux, jamais au prix d’une tenue moins réussie', fix?.to === tee && fix.slot === 'top' && fix.note === good.note && stay === null);
+}
+
 console.log(failed ? `\n${failed} échec(s)` : '\nTout est bon.');
 process.exit(failed ? 1 : 0);

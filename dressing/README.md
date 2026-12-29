@@ -241,6 +241,15 @@ tes goûts. Elle apprend de chacun de tes choix.
   fichier 3D (*Profil* › *Sauvegarde et données* › *Ajouter un pack de photos*) et restent sur ton
   iPhone ; une pièce sans modèle prend du volume à partir de sa photo. Le bouton à côté du *+*
   revient aux vignettes, avec la recherche, le tri et le linge.
+- **Sur moi** : ton mannequin, sans visage, réglé sur tes mensurations (taille, carrure, buste, bras,
+  jambes, tours ; ce qui manque est estimé). Chaque tenue proposée est essayée dessus avant de
+  t'arriver : ce qui dépasse, la place entre les couches, les épaules, les manches, l'endroit où
+  s'arrête le haut, l'équilibre des largeurs, la cassure du pantalon sur la semelle, le tombé et le poids
+  des matières. Touche *Essayée sur toi* sous une tenue : tu la vois portée, tu la fais tourner, deux
+  doigts la montrent de près, et tu échanges une pièce directement sur le mannequin (la note de tombé
+  de chacune est affichée). Si une autre pièce tomberait mieux, l'app te la propose. Seules les vraies
+  mesures de tes fiches comptent dans le choix des tenues ; une taille estimée est signalée. Tout est
+  calculé sur ton téléphone. Une pièce sans modèle 3D se porte avec sa photo mise en volume.
 - **Barre d'onglets** : une goutte de verre. Ce qui défile dessous se courbe sur ses bords,
   et la bulle glisse d'un onglet à l'autre en s'étirant ; tu peux aussi la faire glisser du
   doigt. Safari ne sait pas déformer un arrière-plan : la barre contient donc une copie
@@ -285,8 +294,8 @@ tes goûts. Elle apprend de chacun de tes choix.
   près du visage, tenue presque identique à celle d'il y a moins de 4 jours, en plus des
   accords de couleurs et de la météo. Sans défaut précis, une note moyenne
   dit ce qui la retient. Les mesures des vêtements (trop court, manches, épaules…) ne
-  comptent pas dans la note et ne s'affichent pas sur la tenue : elles restent sur la
-  fiche de chaque pièce.
+  font jamais baisser la note : un beau tombé peut seulement la faire monter. Le détail est
+  dans *Sur moi* et sur la fiche de chaque pièce.
 - **Le grand questionnaire : ta morphologie et tes couleurs.** Tes mensurations une par
   une (taille, carrure, poitrine, taille, bassin, cou, bras, buste, entrejambe, cuisse,
   pied), chacune avec un schéma qui montre où mesurer et comment. L'app en déduit ta
@@ -486,6 +495,8 @@ dressing/
 │   ├── room.js       la pièce du dressing : meubles, places, caméra (vue : ui/room3d.js, dessin : ui/room-gl.js,
 │   │                 décor : room-shapes.js et room/*.webp)
 │   ├── volume.js     modèles 3D : lecture, photo mise en volume, rotations (ui/piece3d.js)
+│   ├── truesize.js   un modèle 3D mis à ses vraies mesures · mannequin.js  ton corps, réglé sur les tiennes
+│   ├── dressup.js    habille le mannequin : les couches s'emboîtent · drape.js  l'essayage (vue : ui/tryon3d.js)
 │   ├── ideas.js      idées d'achat et tendances notées · trends.js  tendances de la saison
 │   ├── hem.js        pantalon un peu long et chaussures basses
 │   ├── widget.js     widgets : données et script Scriptable
