@@ -16,6 +16,7 @@ import { fetchTodayEvents } from '../core/notify.js';
 import { syncOutfitImages } from './outfit-notify.js';
 import { TomorrowCard, tomorrowPlan } from './tomorrow.js';
 import { TryOnRow } from './tryon3d.js';
+import { WrapRow } from './wrap.js';
 
 export function autoOccasion(day, profile) {
   const ids = [...detectOccasions(day.note), ...(day.events || []).flatMap((e) => detectOccasions(e.title))];
@@ -244,6 +245,7 @@ export function Today() {
     </header>
 
     <div class="today-body">
+      <${WrapRow} outfits=${outfits} seen=${settings.wrapSeen} />
       <div class="occasions">
         <${Chips}
           scroll

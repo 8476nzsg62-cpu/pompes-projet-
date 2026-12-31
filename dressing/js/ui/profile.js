@@ -16,6 +16,7 @@ import { embellishItem, makeIso } from './wardrobe.js';
 import { isoSpecFor } from '../core/iso.js';
 import { KnowYou } from './questions.js';
 import { Calendar } from './history.js';
+import { WrapList } from './wrap.js';
 import { MorphoColorCard } from './morpho.js';
 import { THEMES, themeById, isDark } from '../core/themes.js';
 import { isPack, packPlan, onlyModels, onlyFilms } from '../core/shots.js';
@@ -79,6 +80,7 @@ export function Profile() {
       ? html`<section class="section">
           <h2 class="section-title">Historique <small>tes tenues jour par jour</small></h2>
           <div class="card"><${Calendar} outfits=${st.outfits} items=${st.items} profile=${st.profile} /></div>
+          <${WrapList} outfits=${st.outfits} max=${3} />
         </section>`
       : null}
 

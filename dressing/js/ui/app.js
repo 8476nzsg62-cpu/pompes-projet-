@@ -16,6 +16,7 @@ import { Onboarding } from './onboarding.js';
 import { QuestionsSheet, AnswersSheet } from './questions.js';
 import { HistorySheet, LogDaySheet, JacketsSheet } from './history.js';
 import { BigQuizSheet, MorphoSheet, ColorSheet, MeasureSheet } from './morpho.js';
+import { WrapSheet } from './wrap.js';
 import { syncNotifier } from '../core/notify.js';
 import { applyTheme, onMode } from '../core/themes.js';
 import { TabBar } from './tabbar.js';
@@ -27,7 +28,7 @@ const SHEETS = {
   item: ItemSheet, edit: EditItemSheet, add: AddItemSheet, label: LabelSheet, itemref: ItemRefSheet, quiz: QuizSheet,
   evaluate: EvaluateSheet, wish: WishSheet, prefs: PrefsSheet, notif: NotifSheet,
   voice: VoiceSheet, cutout: CutoutSheet, data: DataSheet, confirm: ConfirmSheet, theme: ThemeSheet,
-  questions: QuestionsSheet, answers: AnswersSheet, history: HistorySheet, logday: LogDaySheet, jackets: JacketsSheet,
+  questions: QuestionsSheet, answers: AnswersSheet, history: HistorySheet, logday: LogDaySheet, jackets: JacketsSheet, wrap: WrapSheet,
   hidegap: HideGapSheet, hiddengaps: HiddenGapsSheet, wishlink: WishLinkSheet,
   tomorrow: TomorrowSheet, week: WeekSheet, podium: PodiumSheet, rating: RatingSheet, tryon: TryOnSheet,
   bigquiz: BigQuizSheet, morpho: MorphoSheet, colorimetry: ColorSheet, measures: MeasureSheet,

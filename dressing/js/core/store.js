@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS = {
   visual: 'shot', // affichage des pièces : 'shot' (photo studio, sinon modèle 3D) | '3d' | 'photo' (voir shots.js)
   theme: 'auto', // apparence (themes.js) : 'auto' (suit l'iPhone), 'clair' ou 'sombre'
   closetMode: '', // onglet Dressing : '3d' | 'grid' (vignettes) ; vide : en 3D dès que des pièces ont leur modèle
+  wrapSeen: '', // dernier récap du mois regardé en entier : 'AAAA-MM' (wrap.js)
   intro: true, // arrivée de la tenue en 3D, à la première ouverture de la journée
 };
 
