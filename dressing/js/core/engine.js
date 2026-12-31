@@ -1238,6 +1238,10 @@ export function outfitsWithItem(ctx, item, count = 3) {
   return recommend({ ...ctx, lock: { [slot]: item.id }, seedExtra: item.id }, { count });
 }
 
+// Tes étoiles sur une tenue portée : ce qu'elles déplacent pour [chaque pièce, chaque association, les couleurs et styles].
+// Une note basse vise surtout l'association : les pièces peuvent très bien aller avec autre chose.
+const STAR_PULL = [[0, 0, 0], [-0.15, -0.6, -0.06], [-0.06, -0.3, -0.02], [0, 0, 0], [0.18, 0.35, 0.07], [0.3, 0.6, 0.12]];
+
 /** Apprentissage à partir de tes réactions. */
 export function learn(memory, ev, itemsById = {}) {
   const m = JSON.parse(JSON.stringify(memory || emptyMemory()));
@@ -1272,6 +1276,13 @@ export function learn(memory, ev, itemsById = {}) {
       pairs.forEach((k) => bump(m.pair, k, -0.45));
       traits(-0.05);
       break;
+    case 'stars': { // seule la différence compte : changer sa note ne l'ajoute pas à l'ancienne
+      const now = STAR_PULL[ev.stars || 0], was = STAR_PULL[ev.was || 0], [item, pair, trait] = now.map((v, i) => v - was[i]);
+      if (item) ids.forEach((id) => bump(m.item, id, item));
+      if (pair) pairs.forEach((k) => bump(m.pair, k, pair));
+      if (trait) traits(trait);
+      break;
+    }
     case 'swap': {
       bump(m.item, ev.out, -0.2);
       bump(m.item, ev.in, 0.2);

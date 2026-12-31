@@ -49,6 +49,14 @@ const first = recommend({ ...base, weather: manualWeather('cool'), occasion: 'ca
 const mem = learn(emptyMemory(), { type: 'dislike', ids: first.ids }, byId);
 const after = recommend({ ...base, weather: manualWeather('cool'), occasion: 'casual', memory: mem })[0];
 check('Apprentissage : une tenue rejetée n’est pas reproposée', after.key !== first.key);
+{ // tes étoiles sur une tenue portée
+  const ids = first.ids, duo = Object.keys(learn(emptyMemory(), { type: 'like', ids: ids.slice(0, 2) }, byId).pair)[0], give = (...n) => n.reduce((m, stars, i) => learn(m, { type: 'stars', ids, stars, was: i ? n[i - 1] : 0 }, byId), emptyMemory());
+  const pair = (m) => m.pair[duo] || 0, piece = (m) => m.item[ids[0]] || 0;
+  check('Étoiles d’une tenue : 5 la fait revenir, 1 sépare les pièces, 3 ne change rien', pair(give(5)) > pair(give(4)) && pair(give(4)) > 0 && pair(give(3)) === 0 && pair(give(2)) < 0 && pair(give(1)) < pair(give(2)) && piece(give(1)) > -piece(give(5)));
+  check('Étoiles d’une tenue : changer d’avis remplace la note, l’enlever l’efface', Math.abs(pair(give(1, 5)) - pair(give(5))) < 0.05 && Math.abs(pair(give(5, 0))) < 0.05 && Math.abs(piece(give(5, 4, 2, 0))) < 0.05, `${pair(give(1, 5))} ${pair(give(5, 0))}`);
+  const low = recommend({ ...base, weather: manualWeather('cool'), occasion: 'casual', memory: give(1) })[0];
+  check('Étoiles d’une tenue : une tenue à 1 étoile n’est plus proposée en premier', low.key !== first.key);
+}
 const wornYesterday = recommend({ ...base, weather: manualWeather('cool'), occasion: 'casual', history: [{ date: '2026-11-25', ids: first.ids, status: 'worn' }] })[0];
 check('Variété : pas la même tenue que la veille', wornYesterday.key !== first.key);
 
@@ -1531,6 +1539,28 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
     check('Essayage : le t-shirt ne dépasse que si ses vraies mesures le disent', est.top < est.knit && est.knit <= est.outer + 1.5 && vrai.top === 72 && vrai.knit === 68 && vrai.outer === 62 && !DR.tryOn(guess, me).tests.some((t) => /dépasse/.test(t.text) && !t.real), JSON.stringify(est));
   }
   check('Essayage : il trouve la pièce qui tomberait mieux, jamais au prix d’une tenue moins réussie', fix?.to === tee && fix.slot === 'top' && fix.note === good.note && stay === null);
+}
+
+// ---------- Le récap du mois ----------
+{
+  const W = await import('../js/core/wrap.js');
+  const C = { noir: ['Noir', '#1d1d1f'], marine: ['Marine', '#1f2a44'], blanc: ['Blanc', '#ffffff'], denim: ['Denim', '#344f74'] };
+  const it = (id, category, c, o = {}) => ({ id, name: id, category, status: 'active', colors: [{ name: C[c][0], hex: C[c][1] }], createdAt: Date.parse('2026-01-10'), ...o });
+  const items = [it('tee', 'top', 'blanc'), it('chemise', 'top', 'marine'), it('jean', 'bottom', 'denim'), it('noir', 'bottom', 'noir'), it('veste', 'outer', 'noir'), it('pull', 'knit', 'marine'), it('short', 'bottom', 'marine', { seasons: ['été'] }), it('ceinture', 'accessory', 'noir'), it('neuf', 'knit', 'noir', { createdAt: Date.parse('2026-11-28') }), it('donne', 'top', 'noir', { status: 'archived' })];
+  const day = (date, ids, stars, o = {}) => ({ id: date, date, status: 'worn', ids: [...ids, 'ceinture'], stars, ...o });
+  const nov = [day('2026-11-02', ['tee', 'jean', 'veste'], 4), day('2026-11-04', ['chemise', 'noir'], 2), day('2026-11-09', ['tee', 'jean'], 5), day('2026-11-16', ['chemise', 'jean', 'veste'], 0), day('2026-11-20', ['tee', 'jean'], 5)];
+  const outfits = [...nov, day('2026-10-03', ['pull', 'noir'], 5), { ...day('2026-11-30', ['pull', 'noir'], 5), status: 'planned' }].reverse(), note = (o) => (o.date === '2026-11-09' ? 9 : 7);
+  const w = W.monthWrap({ month: '2026-11', outfits, items, note });
+  check('Récap : la tenue préférée et la moins aimée suivent tes étoiles, la note de l’app départage', w.count === 5 && w.fav.outfit.date === '2026-11-09' && w.fav.by === 'stars' && w.least.outfit.date === '2026-11-04' && w.least.stars === 2, `${w.fav.outfit.date} ${w.least.outfit.date}`);
+  check('Récap : le plus porté est un vêtement, pas la ceinture de tous les jours', w.most.item.id === 'jean' && w.most.n === 4 && w.most.dates.length === 4);
+  check('Récap : le moins porté est une pièce de saison, ni neuve, ni donnée', w.idle.item.id === 'pull' && w.idle.n === 0 && w.idle.last === '2026-10-03' && w.idle.others === 0, w.idle.item.id);
+  check('Récap : les couleurs principales du mois et le duo le plus porté', w.colors[0].name === 'Denim' && w.colors[0].share === 33 && w.duo.n === 3 && w.duo.items.map((i) => i.id).sort().join() === 'jean,tee', JSON.stringify(w.colors));
+  const plain = W.monthWrap({ month: '2026-11', outfits: outfits.map((o) => ({ ...o, stars: 0 })), items, note });
+  check('Récap : sans étoiles, il le dit et prend la note de l’app', plain.fav.by === 'note' && plain.fav.outfit.date === '2026-11-09' && plain.least.by === 'note' && plain.least.outfit !== plain.fav.outfit);
+  const best = W.monthWrap({ month: '2026-11', outfits: nov.map((o) => ({ ...o, stars: 5 })), items, note });
+  check('Récap : que des tenues adorées, aucune « moins aimée » inventée', !best.least && best.fav.stars === 5);
+  check('Récap : annoncé du dernier jour du mois au 7 du suivant, une seule fois', W.wrapDue(outfits, '2026-11-29') === null && W.wrapDue(outfits, '2026-11-30') === '2026-11' && W.wrapDue(outfits, '2026-12-07') === '2026-11' && W.wrapDue(outfits, '2026-12-08') === null && W.wrapDue(outfits, '2026-12-02', '2026-11') === null && W.wrapDue(outfits, '2026-12-02', '2026-10') === '2026-11');
+  check('Récap : un mois avec moins de 4 tenues n’en a pas', W.monthWrap({ month: '2026-10', outfits, items, note }) === null && W.wrapMonths(outfits, '2026-12-20').join() === '2026-11' && W.wrapDue([day('2026-12-01', ['tee', 'jean'], 5)], '2026-12-31') === null);
 }
 
 console.log(failed ? `\n${failed} échec(s)` : '\nTout est bon.');

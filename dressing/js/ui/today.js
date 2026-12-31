@@ -8,7 +8,7 @@ import { OCCASIONS, OCC, CAT, detectOccasions, dominantOccasion } from '../core/
 import { weatherAdvice, manualWeather, searchCity, geolocate, compactWeather, weatherFromRecord } from '../core/weather.js';
 import { bestSwap, rateOutfit } from '../core/rating.js';
 import { collarClash } from '../core/style.js';
-import { rateRecord, recSlots, outerMissing, ensureWeather, RatingCard, NotePill, consFor } from './rating.js';
+import { rateRecord, recSlots, outerMissing, ensureWeather, RatingCard, NotePill, MyStars, consFor } from './rating.js';
 import * as store from '../core/store.js';
 import { listen, voiceSupport } from '../core/voice.js';
 import { dayKey, addDays, formatLongDate, greeting, seasonOf, agoLabel, parseDayKey, debounce } from '../core/util.js';
@@ -16,6 +16,7 @@ import { fetchTodayEvents } from '../core/notify.js';
 import { syncOutfitImages } from './outfit-notify.js';
 import { TomorrowCard, tomorrowPlan } from './tomorrow.js';
 import { TryOnRow } from './tryon3d.js';
+import { WrapRow } from './wrap.js';
 
 export function autoOccasion(day, profile) {
   const ids = [...detectOccasions(day.note), ...(day.events || []).flatMap((e) => detectOccasions(e.title))];
@@ -244,6 +245,7 @@ export function Today() {
     </header>
 
     <div class="today-body">
+      <${WrapRow} outfits=${outfits} seen=${settings.wrapSeen} />
       <div class="occasions">
         <${Chips}
           scroll
@@ -348,10 +350,8 @@ function OutfitCard({ main, ctx, rating, worn, liked, hint, onPiece, onWear, onU
     ${worn
       ? html`<div class="stack outfit-actions-top">
           <div class="worn-banner"><${Icon} name="checkCircle" />Tenue enregistrée dans ton journal</div>
-          <div class="btn-row">
-            <button class=${'btn small' + (liked ? ' soft' : '')} onClick=${onLike}><${Icon} name=${liked ? 'heartFill' : 'heart'} />${liked ? 'Aimée' : "J'aime"}</button>
-            <button class="btn small" onClick=${onUnwear}><${Icon} name="refresh" />Annuler</button>
-          </div>
+          <${MyStars} outfitId=${worn.id} stars=${worn.stars || 0} />
+          <button class="btn small" onClick=${onUnwear}><${Icon} name="refresh" />Annuler</button>
         </div>`
       : html`<div class="outfit-actions two outfit-actions-top">
           <button class=${'btn icon' + (liked ? ' soft' : '')} onClick=${onLike} aria-label="J'aime"><${Icon} name=${liked ? 'heartFill' : 'heart'} /></button>
@@ -634,6 +634,7 @@ export function OutfitSheet({ id, closing, outfitId }) {
     ${o ? html`<${OutfitBoard} outfit=${o} mini />` : null}
     <h3 class="outfit-title">${rec.title || 'Tenue portée'}</h3>
     <p class="footnote" style="margin:0 4px 12px">${OCC[rec.occasion]?.label || ''}${rec.weather ? ` · ${rec.weather.t}° · ${rec.weather.label}` : ''}</p>
+    <${MyStars} outfitId=${rec.id} stars=${rec.stars || 0} />
     <button class="btn block soft" style="margin:0 0 16px" onClick=${() => openSheet('logday', { date: rec.date, outfitId: rec.id })}><${Icon} name="pencil" />Modifier la tenue</button>
     ${rated ? html`<${RatingCard} rating=${rated.rating} swap=${rated.swap} />` : null}
     ${o ? html`<${TryOnRow} outfit=${o} ctx=${ctx} locked />` : null}
@@ -644,8 +645,7 @@ export function OutfitSheet({ id, closing, outfitId }) {
       ${items.map((it) => html`<button class="cell" onClick=${() => openSheet('item', { itemId: it.id })}><${Thumb} item=${it} /><span class="label">${it.name}</span><${Icon} name="chevronRight" class="chev" /></button>`)}
     </div>
     <div class="btn-row" style="margin-top:16px">
-      <button class="btn" onClick=${async () => { await store.learn({ type: 'like', ids: rec.ids }); store.toast('Noté !', { icon: 'heartFill' }); }}><${Icon} name="heart" />J'ai aimé</button>
-      <button class="btn danger" onClick=${async () => { await store.deleteOutfit(rec.id); closeSheet(id); }}><${Icon} name="trash" />Retirer</button>
+      <button class="btn danger" onClick=${async () => { await store.deleteOutfit(rec.id); closeSheet(id); }}><${Icon} name="trash" />Retirer du calendrier</button>
     </div>
   <//>`;
 }

@@ -8,6 +8,7 @@ import { dayKey, parseDayKey, formatLongDate, capitalize } from '../core/util.js
 import { rateOutfit, outerDue, fmtNote } from '../core/rating.js';
 import { weatherFromRecord } from '../core/weather.js';
 import { rateRecord, recSlots, noteColor, weatherForDay, RatingMini, NotePill, missingOuters, toggleOuter, withOuter } from './rating.js';
+import { WrapList } from './wrap.js';
 
 const fmtMonth = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
 const fmtShort = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -98,6 +99,7 @@ export function HistorySheet({ id, closing }) {
   const st = useStore();
   return html`<${Sheet} id=${id} closing=${closing} title="Historique">
     <div class="card"><${Calendar} outfits=${st.outfits} items=${st.items} profile=${st.profile} /></div>
+    <${WrapList} outfits=${st.outfits} />
     <p class="group-foot">Chaque tenue reçoit une note sur 10 : couleurs, silhouette, météo du jour et occasion. Un vêtement porté un jour ne t'est jamais reproposé le lendemain. Seules tes vestes, tes chaussures et tes accessoires peuvent revenir deux jours de suite.</p>
   <//>`;
 }
