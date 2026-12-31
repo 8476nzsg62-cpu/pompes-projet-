@@ -1,5 +1,5 @@
 // Onglet « Dressing », fiche d'une pièce et formulaire d'édition.
-import { html, useState, useEffect, useMemo, useRef, useStore, openSheet, closeSheet, Sheet, Chips, ItemArt, isPhoto, visual, Spinner, Empty, Scale, Stars, Swatches, Field, Switch, Meter, askConfirm } from './kit.js';
+import { html, useState, useEffect, useMemo, useRef, useStore, openSheet, closeSheet, Sheet, Chips, ItemArt, isPhoto, visual, Spinner, Empty, Scale, Stars, STAR_WORD, Swatches, Field, Switch, Meter, askConfirm } from './kit.js';
 import { Icon } from './icons.js';
 import { OutfitBoard, toRecord, localTitle } from './outfit.js';
 import { useTodayContext } from './today.js';
@@ -19,7 +19,6 @@ import { sortCloset, closetMode } from '../core/closet.js';
 import { Dressing3D, can3D } from './dressing3d.js';
 
 /** Ce que changent les étoiles d'une pièce sur la fréquence à laquelle elle t'est proposée. */
-export const STAR_WORD = { 1: 'Bof', 2: 'Moyen', 3: 'Bien', 4: 'J’adore', 5: 'Coup de cœur' };
 export const STAR_FREQ = {
   1: 'Je te la proposerai rarement : nettement moins qu’une pièce à 3 étoiles.',
   2: 'Je te la proposerai un peu moins souvent.',

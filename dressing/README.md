@@ -268,6 +268,10 @@ tes goûts. Elle apprend de chacun de tes choix.
   « pas deux jours de suite », avec la veille et le lendemain).
 - **Modifier une tenue du calendrier** : touche le jour, puis « Modifier la tenue » sous la
   photo. Ajoute, remplace ou enlève n'importe quelle pièce : la note se met à jour en direct.
+- **Ta note en étoiles** : sur une tenue portée (calendrier, ou tenue du jour une fois portée),
+  donne de 1 à 5 étoiles. C'est ton avis, à côté de la note sur 10 de l'app, qui ne bouge pas.
+  Les bonnes associations reviennent plus souvent, les autres moins. Tu peux changer d'avis :
+  seule ta dernière note compte, et toucher la même étoile l'enlève.
 - **Vestes à compléter** : s'il faisait froid et qu'aucune veste n'est notée ce jour-là, le
   calendrier te le signale. Touche la veste que tu portais, ou « Sans veste ». En attendant,
   l'oubli ne fait pas baisser la note : la météo n'est simplement pas jugée. Une surchemise

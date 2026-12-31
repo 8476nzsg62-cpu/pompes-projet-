@@ -293,18 +293,33 @@ export async function deleteImage(id) {
 
 /* ---------------- Tenues ---------------- */
 
+/** Les étoiles d'une tenue suivent ses pièces : une note changée, une pièce remplacée ou une tenue retirée se corrigent. */
+async function starsMoved(before, after) {
+  const was = before?.stars || 0, stars = after?.stars || 0, key = (o) => [...(o?.ids || [])].sort().join();
+  if (key(before) === key(after)) {
+    if (was !== stars) await learn({ type: 'stars', ids: after.ids, stars, was });
+    return;
+  }
+  if (was) await learn({ type: 'stars', ids: before.ids, stars: 0, was });
+  if (stars) await learn({ type: 'stars', ids: after.ids, stars, was: 0 });
+}
+
 export async function saveOutfit(rec) {
   const o = { createdAt: Date.now(), ...rec, id: rec.id || uid() };
+  const before = state.outfits.find((x) => x.id === o.id);
   await safe(() => idb.put('outfits', o.id, o));
   state.outfits = [o, ...state.outfits.filter((x) => x.id !== o.id)].sort(byDate);
   emit();
+  await starsMoved(before, o);
   return o;
 }
 
 export async function deleteOutfit(id) {
+  const before = state.outfits.find((o) => o.id === id);
   await safe(() => idb.del('outfits', id));
   state.outfits = state.outfits.filter((o) => o.id !== id);
   emit();
+  await starsMoved(before, null);
 }
 
 /** Garde la tenue préparée pour un autre jour (et oublie celles des jours passés). */

@@ -113,7 +113,7 @@ export function computeProfile(items, history, memory = {}, prefs = {}) {
     : null;
 
   // Confiance : plus tu donnes de retours (et de réponses aux questions), plus le profil est fiable
-  const signals = worn.length + likes * 2 + dislikes * 2 + active.filter((i) => i.voice?.length).length + answeredCount(prefs) * 1.5;
+  const signals = worn.length + worn.filter((o) => o.stars).length * 2 + likes * 2 + dislikes * 2 + active.filter((i) => i.voice?.length).length + answeredCount(prefs) * 1.5;
   const confidence = Math.min(1, signals / 40);
 
   return {

@@ -260,6 +260,8 @@ export function Scale({ value, onChange, icon = 'flame', min = 1, max = 5, label
   </div>`;
 }
 
+export const STAR_WORD = { 1: 'Bof', 2: 'Moyen', 3: 'Bien', 4: 'J’adore', 5: 'Coup de cœur' };
+
 export function Stars({ value, onChange }) {
   return html`<div class="stars">${[1, 2, 3, 4, 5].map((v) => html`<button type="button" class=${v <= (value || 0) ? 'on' : ''} onClick=${() => onChange(v)} aria-label=${v + ' sur 5'}><${Icon} name=${v <= (value || 0) ? 'starFill' : 'star'} /></button>`)}</div>`;
 }

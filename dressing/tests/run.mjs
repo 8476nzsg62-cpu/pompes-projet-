@@ -49,6 +49,14 @@ const first = recommend({ ...base, weather: manualWeather('cool'), occasion: 'ca
 const mem = learn(emptyMemory(), { type: 'dislike', ids: first.ids }, byId);
 const after = recommend({ ...base, weather: manualWeather('cool'), occasion: 'casual', memory: mem })[0];
 check('Apprentissage : une tenue rejetée n’est pas reproposée', after.key !== first.key);
+{ // tes étoiles sur une tenue portée
+  const ids = first.ids, duo = Object.keys(learn(emptyMemory(), { type: 'like', ids: ids.slice(0, 2) }, byId).pair)[0], give = (...n) => n.reduce((m, stars, i) => learn(m, { type: 'stars', ids, stars, was: i ? n[i - 1] : 0 }, byId), emptyMemory());
+  const pair = (m) => m.pair[duo] || 0, piece = (m) => m.item[ids[0]] || 0;
+  check('Étoiles d’une tenue : 5 la fait revenir, 1 sépare les pièces, 3 ne change rien', pair(give(5)) > pair(give(4)) && pair(give(4)) > 0 && pair(give(3)) === 0 && pair(give(2)) < 0 && pair(give(1)) < pair(give(2)) && piece(give(1)) > -piece(give(5)));
+  check('Étoiles d’une tenue : changer d’avis remplace la note, l’enlever l’efface', Math.abs(pair(give(1, 5)) - pair(give(5))) < 0.05 && Math.abs(pair(give(5, 0))) < 0.05 && Math.abs(piece(give(5, 4, 2, 0))) < 0.05, `${pair(give(1, 5))} ${pair(give(5, 0))}`);
+  const low = recommend({ ...base, weather: manualWeather('cool'), occasion: 'casual', memory: give(1) })[0];
+  check('Étoiles d’une tenue : une tenue à 1 étoile n’est plus proposée en premier', low.key !== first.key);
+}
 const wornYesterday = recommend({ ...base, weather: manualWeather('cool'), occasion: 'casual', history: [{ date: '2026-11-25', ids: first.ids, status: 'worn' }] })[0];
 check('Variété : pas la même tenue que la veille', wornYesterday.key !== first.key);
 

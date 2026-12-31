@@ -538,6 +538,8 @@ input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 38p
 .rate-label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .rate-word { font-size: 15px; font-weight: 700; color: var(--star); }
 .rate-card .stars { justify-content: space-between; max-width: 300px; margin: 0 -5px; }
+.rate-card.worn-rate { margin: 0 0 12px; }
+.outfit-card .rate-card.worn-rate { margin: 0; padding: 12px 16px; background: var(--fill-2); box-shadow: none; }
 .rate-card .stars button { width: 46px; height: 46px; }
 .rate-card .stars svg { width: 34px; height: 34px; }
 :root[data-mode='dark'] .item-tile.shot .art { width: 74%; height: 74%; }

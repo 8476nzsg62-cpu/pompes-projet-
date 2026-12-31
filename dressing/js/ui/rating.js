@@ -1,5 +1,5 @@
 // Affichage de la note d'une tenue (calendrier, fiche d'une tenue portée, ajout d'un jour passé).
-import { html, ScoreRing, Sheet } from './kit.js';
+import { html, ScoreRing, Sheet, Stars, STAR_WORD } from './kit.js';
 import { Icon } from './icons.js';
 import { CORE_SLOTS, weatherPlan, isMidOuter, coversMid } from '../core/engine.js';
 import { rateOutfit, outerDue, fmtNote } from '../core/rating.js';
@@ -12,6 +12,31 @@ import { dayKey } from '../core/util.js';
 export const noteColor = (n) => (n >= 8 ? 'var(--good)' : n >= 6 ? 'var(--accent)' : n >= 4 ? 'var(--warn)' : 'var(--bad)');
 /** Fond léger de la même couleur, pour une pastille. */
 export const noteSoft = (n) => (n >= 8 ? 'var(--good-soft)' : n >= 6 ? 'var(--accent-soft)' : n >= 4 ? 'var(--warn-soft)' : 'var(--bad-soft)');
+
+const LOOK_STARS = {
+  0: 'Touche une étoile : je m’en sers pour choisir tes prochaines tenues.',
+  1: 'Je ne mettrai presque plus ces pièces ensemble.',
+  2: 'Je mettrai moins souvent ces pièces ensemble.',
+  3: 'Rien ne change dans ce que je te propose.',
+  4: 'Je te proposerai plus souvent des tenues comme celle-ci.',
+  5: 'Je te proposerai bien plus souvent des tenues comme celle-ci.',
+};
+
+/** Ta note à toi sur une tenue portée, en étoiles. La même étoile une deuxième fois l'enlève. */
+export function MyStars({ outfitId, stars = 0 }) {
+  const rate = async (v) => {
+    const cur = store.getState().outfits.find((o) => o.id === outfitId);
+    if (!cur) return;
+    const next = v === (cur.stars || 0) ? 0 : v;
+    await store.saveOutfit({ ...cur, stars: next });
+    store.toast(next ? `${next} étoile${next > 1 ? 's' : ''} · ${STAR_WORD[next]}` : 'Note enlevée', { icon: next ? 'starFill' : 'star' });
+  };
+  return html`<div class="rate-card worn-rate">
+    <div class="rate-head"><span class="rate-label">Ta note</span><span class="rate-word">${STAR_WORD[stars] || ''}</span></div>
+    <${Stars} value=${stars} onChange=${rate} />
+    <p class="footnote" style="margin:6px 0 0">${LOOK_STARS[stars] || LOOK_STARS[0]}</p>
+  </div>`;
+}
 
 /** Pastille de note : « 7,5 » dans la couleur de la note. */
 export function NotePill({ rating, small = false }) {
