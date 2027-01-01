@@ -14,6 +14,8 @@ const P = {
   tshirt: '<path d="M9 3.6c.6 1.4 1.7 2.1 3 2.1s2.4-.7 3-2.1l5 2.2-1.7 4.3-2.3-.9V20a.5.5 0 0 1-.5.5h-7a.5.5 0 0 1-.5-.5V9.2l-2.3.9L4 5.8z"/>',
   bag: '<path d="M5.2 8h13.6l-1 12.5H6.2z"/><path d="M9 10V6.6a3 3 0 0 1 6 0V10"/>',
   person: '<circle cx="12" cy="8" r="4"/><path d="M4.6 20.5a7.4 7.4 0 0 1 14.8 0"/>',
+  openFront: '<path d="M9.2 4 4.6 6.2 3.6 19.4h4.9L10 9.4zM14.8 4l4.6 2.2 1 13.2h-4.9L14 9.4z"/>',
+  closeFront: '<path d="M9 4 5 6l-.4 13.4h14.8L19 6l-4-2-3 3.2z"/><path d="M12 7.2v12.2"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   camera: '<path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/>',
   photo: '<rect x="3" y="4.5" width="18" height="15" rx="2.6"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 8.4"/>',

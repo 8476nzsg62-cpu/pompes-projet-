@@ -1475,7 +1475,7 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
 {
   // ton double : le mannequin à tes mesures, les vêtements aux leurs, et l'essayage
   const { readFileSync } = await import('node:fs');
-  const V = await import(new URL('js/core/volume.js', here)), TS = await import(new URL('js/core/truesize.js', here)), MQ = await import(new URL('js/core/mannequin.js', here)), DU = await import(new URL('js/core/dressup.js', here)), DR = await import(new URL('js/core/drape.js', here));
+  const V = await import(new URL('js/core/volume.js', here)), TS = await import(new URL('js/core/truesize.js', here)), MQ = await import(new URL('js/core/mannequin.js', here)), DU = await import(new URL('js/core/dressup.js', here)), FA = await import(new URL('js/core/fall.js', here)), DR = await import(new URL('js/core/drape.js', here));
   const near = (a, b, e) => Math.abs(a - b) <= e;
 
   // des vêtements de papier : des tubes cousus, avec les mêmes repères que les vrais modèles
@@ -1518,10 +1518,33 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   const wear = { outer: { item: it('v', 'outer', 'Blouson'), m: haut(0.29) }, knit: { item: it('p', 'knit', 'Pull'), m: haut(0.28) }, top: { item: it('t', 'top', 'Chemise'), m: haut() }, bottom: { item: it('j', 'bottom', 'Jean', { size: 'W31 L32' }), m: bas() } };
   const on = DU.dressUp(base, MQ.bodyOf(people[1]), wear), part = Object.fromEntries(on.parts.map((p) => [p.key, p]));
   check('Essayage : chaque couche est portée, et passe derrière celle qui la couvre', ['outer', 'knit', 'top', 'bottom', 'body'].every((k) => part[k]?.m.nf > 0) && part.outer.sink < part.knit.sink && part.knit.sink < part.top.sink && part.top.sink < part.body.sink, on.parts.map((p) => `${p.key} ${p.sink} ${p.m.nf}`).join(' · '));
-  check('Essayage : ce qui est caché sous la veste n’est pas dessiné', part.knit.m.nf < wear.knit.m.nf * 0.6 && part.top.m.nf < wear.top.m.nf * 0.6 && part.outer.m.nf > wear.outer.m.nf * 0.95);
+  check('Essayage : ce qui est caché sous la veste n’est pas dessiné', part.knit.m.nf < part.outer.m.nf * 0.6 && part.top.m.nf < part.outer.m.nf * 0.6 && part.outer.m.nf >= wear.outer.m.nf);
   check('Essayage : pas de trou ni de point perdu, tout tient dans la taille du mannequin', on.parts.every((p) => p.m.E < 1.2 && p.m.lo.every((v) => v > -1.2) && p.m.hi.every((v) => v < 1.2) && !p.m.pos.some(Number.isNaN)) && near(on.height, 1.77, 0.01));
   const hem = (part.bottom.m.lo[2] + on.half) * 100, long = DU.dressUp(base, MQ.bodyOf(people[1]), { ...wear, bottom: { ...wear.bottom, item: it('j2', 'bottom', 'Jean', { size: 'W31 L28' }) } }).parts.find((p) => p.key === 'bottom');
   check('Essayage : le bas du pantalon tombe à sa vraie longueur', hem > -1 && hem < 8 && (long.m.lo[2] + on.half) * 100 > hem + 6, `${hem.toFixed(1)} ${((long.m.lo[2] + on.half) * 100).toFixed(1)}`);
+  { // le tissu : il tombe, il se pose, il s'ouvre
+    check('Ouvrir : une veste s’ouvre en entier, un demi-zip jusqu’au bas du zip, un pull ou un t-shirt jamais', DU.opens(it('a', 'outer', 'Blouson')) === 'full' && DU.opens(it('b', 'knit', 'Pull demi-zip')) === 'zip' && DU.opens(it('c', 'knit', 'Pull col camionneur')) === 'zip' && DU.opens(it('d', 'knit', 'Cardigan')) === 'full' && DU.opens(it('e', 'knit', 'Pull')) === null && DU.opens(it('f', 'top', 'T-shirt')) === null && DU.opens(null) === null);
+    const B = MQ.bodyOf(people[1]), ouvert = DU.dressUp(base, B, wear, { open: { outer: true } }), o = Object.fromEntries(ouvert.parts.map((p) => [p.key, p]));
+    const bord = (r, p) => { const k = p.m.E / 32767; let g = -9, d = 9; for (let i = 0; i < p.m.nv; i++) { const [x, y, z] = [0, 1, 2].map((c) => p.m.pos[i * 3 + c] * k); if (p.m.tag[i * 4 + 3] || y > 0 || Math.abs(z + r.half - 1.15) > 0.03) continue; if (x < 0) g = Math.max(g, x); else d = Math.min(d, x); } return (d - g) * 100; };
+    check('Ouvrir : la veste s’écarte pour de vrai, et on voit le pull dessous', ouvert.can.outer === 'full' && !ouvert.can.knit && bord(ouvert, o.outer) > 8 && bord(on, part.outer) < 2 && o.knit.m.nf > part.knit.m.nf * 1.2, `${bord(on, part.outer).toFixed(1)} → ${bord(ouvert, o.outer).toFixed(1)} cm, pull ${part.knit.m.nf} → ${o.knit.m.nf}`);
+    check('Ouvrir : ouverte ou fermée, c’est le même modèle (elle peut passer de l’une à l’autre)', o.outer.m.pos.length === part.outer.m.pos.length && o.knit.m.pos.length === part.knit.m.pos.length);
+    const soon = await DU.dressSoon(() => true, base, B, wear, { open: { outer: true } });
+    check('Ouvrir : par petits bouts, le résultat est le même ; on peut abandonner en route', soon.parts.every((p, i) => p.m.pos.every((v, n) => v === ouvert.parts[i].m.pos[n])) && await DU.dressSoon(() => false, base, B, wear) === null);
+    const memo = {}, un = DU.dressUp(base, B, wear, { memo }), deux = DU.dressUp(base, B, wear, { memo, open: { outer: true } });
+    check('Ouvrir : le pantalon déjà tombé est repris tel quel', !!memo.legs && deux.parts.find((p) => p.key === 'bottom').m.pos.every((v, n) => v === un.parts.find((p) => p.key === 'bottom').m.pos[n]));
+    const shoe = sew('chaussure', [{ rings: [...line(6, (t) => [0.02 * t, 0, 0.1 * t, 0.14 - 0.06 * t, 0.045]), ...line(6, (t) => [0.02, 0, 0.1, 0.08 * (1 - t), 0.045 * (1 - t)]).slice(1)] }]), pied = DU.dressUp(base, B, { ...wear, shoes: { item: it('s', 'shoes', 'Baskets'), m: shoe } });
+    const jambe = pied.parts.find((p) => p.key === 'bottom'), at = (p, i) => { const k = p.m.E / 32767; return [0, 1, 2].map((c) => p.m.pos[i * 3 + c] * k); }; let perce = 0, pose = 0;
+    for (const s of pied.parts.filter((p) => p.key === 'shoes')) { // à chaque hauteur, le contour de la chaussure : aucun point du pantalon n'est dedans
+      const S = Array.from({ length: s.m.nv }, (_, i) => at(s, i)), c = [0, 1].map((e) => (s.m.lo[e] + s.m.hi[e]) / 2), dir = ([x, y]) => Math.floor((Math.atan2(y - c[1], x - c[0]) / Math.PI + 1) * 12) % 24, ray = ([x, y]) => Math.hypot(x - c[0], y - c[1]);
+      for (let i = 0; i < jambe.m.nv; i++) { const q = at(jambe, i); if (q[2] + pied.half > 0.12 || q[0] * c[0] < 0) continue; const near2 = S.filter((v) => Math.abs(v[2] - q[2]) < 0.012 && dir(v) === dir(q)); if (!near2.length) continue; const e = ray(q) - Math.min(...near2.map(ray)); if (e < -0.008) { perce++; } else if (e < 0.012) pose++; }
+    }
+    check('Tissu : le pantalon se pose sur la chaussure, sans passer au travers', pose > 200 && perce < pose * 0.02 && jambe.m.lo[2] + pied.half > -0.002, `posés ${pose}, à travers ${perce}`);
+    const n = 12, r = 20, rest = new Float32Array(n * r * 3), hold = new Float32Array(n * r); for (let j = 0; j < r; j++) for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; rest.set([Math.cos(a) * 0.1, Math.sin(a) * 0.1, 0.5 - j * 0.02], (j * n + i) * 3); if (!j) hold[i] = 1; }
+    const P = FA.fall({ P: rest.slice(), rest, on: new Uint8Array(n * r).fill(1), n, r, ring: true, hold, push: (p) => (p[2] < 0.2 ? ((p[2] = 0.2), 1) : 0), steps: 150 }); let long2 = 0, low = 9; for (let i = 0; i < n; i++) { let l = 0; for (let j = 1; j < r; j++) l += Math.hypot(...[0, 1, 2].map((c) => P[(j * n + i) * 3 + c] - P[((j - 1) * n + i) * 3 + c])); long2 = Math.max(long2, l); low = Math.min(low, P[((r - 1) * n + i) * 3 + 2]); }
+    check('Tissu : trop long, il touche le sol et fait des plis, sans s’étirer', low >= 0.1999 && low < 0.24 && long2 < 0.38 * 1.06 && P.every(Number.isFinite), `${low.toFixed(3)} ${long2.toFixed(3)}`);
+    const fin = FA.refine(wear.top.m), fk = fin.E / 32767; let pire = 0; const bords = new Map(); for (let f = 0; f < fin.nf * 3; f += 3) for (const [x, y] of [[0, 1], [1, 2], [2, 0]]) { const a = fin.idx[f + x], b = fin.idx[f + y]; pire = Math.max(pire, Math.hypot(...[0, 1, 2].map((c) => (fin.pos[a * 3 + c] - fin.pos[b * 3 + c]) * fk))); const key = a < b ? `${a},${b}` : `${b},${a}`; bords.set(key, (bords.get(key) || 0) + 1); }
+    check('Tissu : la maille s’affine sans se déchirer', fin.nv > wear.top.m.nv && pire < 0.03 && ![...bords.values()].some((v) => v > 2), `${(pire * 100).toFixed(1)} cm`);
+  }
   const shot = V.puff(Uint8Array.from({ length: 60 * 70 }, (_, i) => (i % 60 > 10 && i % 60 < 50 ? 255 : 0)), 60, 70, { category: 'top', size: 0.7 }), mixed = DU.dressUp(base, MQ.bodyOf({}), { top: { item: it('x', 'top', 'T-shirt'), m: shot } });
   check('Essayage : une pièce qui n’a qu’une photo se porte aussi', mixed.parts.some((p) => p.key === 'top' && p.m.nf === shot.nf) && mixed.parts.some((p) => p.key === 'body'));
 
