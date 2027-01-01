@@ -338,6 +338,7 @@ export function openStage(canvas) {
       paint();
       gl.bindVertexArray(null);
     },
+    lost: () => gl.isContextLost(),
     end() { grains.clear(); gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };
 }

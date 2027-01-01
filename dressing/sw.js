@@ -27,11 +27,12 @@ self.addEventListener('install', (event) => {
   );
 });
 
+// Les vues 3D du dressing (profile3d.js) sont longues à refaire : elles restent d'une version à l'autre.
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && !k.startsWith('dressing-reliefs')).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
