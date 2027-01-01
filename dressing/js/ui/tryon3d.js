@@ -28,7 +28,7 @@ const calm = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
 export const canTry = (slots) => !!(slots && !slots.dress && slots.bottom && (slots.top || slots.knit || slots.outer));
 
 /** Ouverts par défaut : on voit ce qu'il y a dessous. Ton dernier choix est gardé tant que l'app est ouverte. */
-const wide = { outer: true, knit: true };
+const wide = { outer: true, knit: true, col: false }; // col : celui de la chemise, sorti par-dessus le pull (sinon il dépasse juste)
 /** Le mot juste pour ce qui s'ouvre : [nom, ouvert, fermé]. */
 const noun = (it) => { const t = `${it?.type || ''} ${it?.name || ''}`.toLowerCase(), m = opens(it) === 'zip' ? 'Zip' : /manteau|parka|caban|trench/.test(t) ? 'Manteau' : /coupe|blouson|harrington|bomber/.test(t) ? 'Blouson' : /gilet|cardigan/.test(t) ? 'Gilet' : ''; return m ? [m, 'ouvert', 'fermé'] : ['Veste', 'ouverte', 'fermée']; };
 
@@ -46,7 +46,7 @@ export function Mannequin({ slots, body, tuck = false, mini = false, onFail, chi
   const [open, setOpen] = useState(() => ({ ...wide }));
   const [can, setCan] = useState([]); // ce qui s'ouvre dans cette tenue
   const toggle = (k) => { wide[k] = !open[k]; setOpen({ ...open, [k]: !open[k] }); };
-  const key = WORN.map((k) => { const i = slots[k]; return i ? `${i.id}:${i.model || i.image || i.photo || ''}:${JSON.stringify(i.measures || '')}:${i.size || ''}:${i.fit || ''}` : ''; }).join('|') + JSON.stringify(body || '') + tuck, gape = ['outer', 'knit'].filter((k) => opens(slots[k])).map((k) => `${k}${open[k] ? 1 : 0}`).join();
+  const key = WORN.map((k) => { const i = slots[k]; return i ? `${i.id}:${i.model || i.image || i.photo || ''}:${JSON.stringify(i.measures || '')}:${i.size || ''}:${i.fit || ''}` : ''; }).join('|') + JSON.stringify(body || '') + tuck, gape = ['outer', 'knit', 'col'].filter((k) => k === 'col' || opens(slots[k])).map((k) => `${k}${open[k] ? 1 : 0}`).join();
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -67,7 +67,7 @@ export function Mannequin({ slots, body, tuck = false, mini = false, onFail, chi
       const foot = y + (s.tall / 2) * px * Math.cos(tilt), deep = Math.max(0.05, Math.abs(Math.sin(tilt)));
       stage.shadow(s.x, foot, px * 0.34, px * (0.03 + 0.24 * deep), 0.2); stage.shadow(s.x, foot, px * 0.19, px * (0.016 + 0.15 * deep), 0.26);
       const lagR = [0, 0, s.lag], m = s.mix < 1 ? s.mix * s.mix * (3 - 2 * s.mix) : 1;
-      for (const p of s.parts) stage.draw(p.g, { x: s.x, y, px, q, far: 6, sink: p.sink, hole: p.hole, fold: p.fold, mix: m, lagR });
+      for (const p of s.parts) stage.draw(p.g, { x: s.x, y, px, q, far: 6, sink: p.sink, hole: p.hole, fold: p.fold, shade: p.shade, mix: m, lagR });
     };
     function frame(t) {
       s.raf = 0;
@@ -119,10 +119,10 @@ export function Mannequin({ slots, body, tuck = false, mini = false, onFail, chi
       if (!R || !alive || turn !== s.turn) return;
       const old = s.parts, before = {};
       if (same && !still) old.forEach((p) => { before[p.key] = p.key === 'shoes' ? null : p.pose; });
-      s.parts = R.parts.map(({ key: k, m, sink, hole, fold }) => {
-        const src = k === 'body' ? nude : got[k].from, g = stage.load(m, src.images, src.tex, before[k]);
+      s.parts = R.parts.map(({ key: k, m, sink, hole, fold, shade, from }) => {
+        const src = k === 'body' ? nude : got[k === 'col' || k === 'ombre' ? 'top' : k].from, g = stage.load(m, src.images, src.tex, before[k] || (same && !still ? from : null)); // le col se déplie, depuis le cou
         if (!src.tex) { src.tex = g.tex; src.images.forEach((i) => i.close?.()); src.images = null; }
-        return { g, key: k, sink, hole, fold, pose: { pos: m.pos, E: m.E, idx: m.idx } };
+        return { g, key: k, sink, hole, fold, shade, pose: { pos: m.pos, E: m.E, idx: m.idx } };
       });
       s.key = key; s.mix = same && !still ? 0 : 1;
       old.forEach((p) => p.g.free(true));
@@ -132,7 +132,7 @@ export function Mannequin({ slots, body, tuck = false, mini = false, onFail, chi
       for (const [id, p] of kept) { const r = await p.catch(() => null); if (r?.tex && !worn.has(r)) spare.push([r.at, id, r]); }
       spare.sort((a, b) => b[0] - a[0]).slice(Math.max(0, KEEP - worn.size)).forEach(([, id, r]) => { stage.drop(r.tex); kept.delete(id); });
       if (!alive) return;
-      measure(); kick(); setState('on'); setCan(['outer', 'knit'].filter((k) => R.can?.[k]));
+      measure(); kick(); setState('on'); setCan(['outer', 'knit', 'col'].filter((k) => R.can?.[k]));
     };
 
     const gone = (e) => { e.preventDefault(); lost = true; if (alive && !document.hidden) setGen((g) => g + 1); }; // l'iPhone a vidé la carte graphique : on recommence à neuf
@@ -202,7 +202,7 @@ export function Mannequin({ slots, body, tuck = false, mini = false, onFail, chi
     onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up} onKeyDown=${keys}>
     <canvas key=${gen} ref=${canvasRef} aria-hidden="true"></canvas>
     ${state === 'on' ? null : html`<div class="tryon-wait"><${Spinner} />${state === 'load' ? (mini ? 'Ton mannequin arrive…' : 'Ton mannequin s’habille…') : null}</div>`}
-    ${can.length && state !== 'load' ? html`<div class="tryon-open">${can.filter((k) => opens(slots[k])).map((k) => { const [n, o, f] = noun(slots[k]); return html`<button key=${k} aria-label=${`${n} ${open[k] ? o : f}. Toucher pour ${open[k] ? 'fermer' : 'ouvrir'}.`} onClick=${() => toggle(k)}><${Icon} name=${open[k] ? 'openFront' : 'closeFront'} /><span><b>${n}</b><small>${open[k] ? o : f}</small></span></button>`; })}</div>` : null}
+    ${can.length && state !== 'load' ? html`<div class="tryon-open">${can.filter((k) => k === 'col' || opens(slots[k])).map((k) => { if (k === 'col') return html`<button key="col" aria-pressed=${!!open.col} aria-label=${open.col ? 'Col sorti, par-dessus le pull. Toucher pour qu’il dépasse juste.' : 'Col visible, il dépasse un peu du pull. Toucher pour le sortir.'} onClick=${() => toggle('col')}><${Icon} name=${open.col ? 'collarOut' : 'collarIn'} /><span><b>Col</b><small>${open.col ? 'sorti' : 'visible'}</small></span></button>`; const [n, o, f] = noun(slots[k]); return html`<button key=${k} aria-label=${`${n} ${open[k] ? o : f}. Toucher pour ${open[k] ? 'fermer' : 'ouvrir'}.`} onClick=${() => toggle(k)}><${Icon} name=${open[k] ? 'openFront' : 'closeFront'} /><span><b>${n}</b><small>${open[k] ? o : f}</small></span></button>`; })}</div>` : null}
     ${children}
   </div>`;
 }

@@ -253,6 +253,7 @@ tes goûts. Elle apprend de chacun de tes choix.
 - **Ouvrir la veste ou le zip** : sur le mannequin, un bouton ouvre et ferme la veste, et un autre le col zippé ; on voit
   alors le pull et le t-shirt du dessous. Le tissu tombe vraiment : le pantalon se pose et casse sur la chaussure, les
   manches plissent au poignet, les manches courtes flottent autour du bras, et tout suit quand tu le fais tourner.
+- **Le col de la chemise** : sous un pull, il dépasse toujours de l'encolure. Touche « Col » pour le sortir et le rabattre par-dessus (chemise ou polo).
 - **Barre d'onglets** : une goutte de verre. Ce qui défile dessous se courbe sur ses bords,
   et la bulle glisse d'un onglet à l'autre en s'étirant ; tu peux aussi la faire glisser du
   doigt. Safari ne sait pas déformer un arrière-plan : la barre contient donc une copie
@@ -511,6 +512,7 @@ dressing/
 │   ├── volume.js     modèles 3D : lecture, photo mise en volume, rotations (ui/piece3d.js)
 │   ├── truesize.js   un modèle 3D mis à ses vraies mesures · mannequin.js  ton corps, réglé sur les tiennes
 │   ├── fall.js       la chute du tissu : une petite simulation (ourlets, plis, veste ouverte)
+│   ├── collar.js     le col d'une chemise sous un pull : il dépasse, ou il se rabat par-dessus
 │   ├── dressup.js    habille le mannequin : les couches s'emboîtent · drape.js  l'essayage (vue : ui/tryon3d.js)
 │   ├── ideas.js      idées d'achat et tendances notées · trends.js  tendances de la saison
 │   ├── hem.js        pantalon un peu long et chaussures basses

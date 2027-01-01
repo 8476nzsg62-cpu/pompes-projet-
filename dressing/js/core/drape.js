@@ -72,7 +72,8 @@ export function clothOf(it) {
 
 const FEM = /^(Veste|Chemise|Surchemise|Doudoune|Parka|Polaire|Blouse|Robe|Combinaison|Jupe)/;
 /** « la veste en cuir », « le pull »… */
-export const nameOf = (it) => { const t = (it?.type || 'pièce').toLowerCase(); return /^[aeiouyéèêh]/.test(t) ? `l’${t}` : `${FEM.test(it?.type || '') || !it?.type ? 'la' : 'le'} ${t}`; };
+const PLAIN = { top: 'haut', knit: 'pull', outer: 'veste', bottom: 'pantalon' }; // une fiche sans type : le mot de sa famille
+export const nameOf = (it) => { const w = it?.type || PLAIN[it?.category] || 'pièce', t = w.toLowerCase(); return /^[aeiouyéèêh]/.test(t) && !/^haut/.test(t) ? `l’${t}` : `${FEM.test(w) || /^(veste|pièce)$/.test(w) ? 'la' : 'le'} ${t}`; };
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const cm = (n) => `${Math.max(1, Math.round(Math.abs(n)))} cm`;
 const COAT = /^(Manteau|Trench|Parka|Caban|Doudoune|Imperméable)$/;
