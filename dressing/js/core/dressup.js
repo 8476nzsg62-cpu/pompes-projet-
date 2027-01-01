@@ -206,6 +206,32 @@ function cuff(m, P, axis, s) {
 
 /* ---------------- Ce que le tissu touche ---------------- */
 
+/** Le bras détaché du buste, refermé : sous l'aisselle, sa peau s'arrêtait net là où elle rejoignait le torse. */
+function closeArms(m, P, axes) {
+  const id = new Map(), key = (v) => `${Math.round(P[v * 3] * 2e3)},${Math.round(P[v * 3 + 1] * 2e3)},${Math.round(P[v * 3 + 2] * 2e3)}`, side = (v) => { const l = m.tag[v * 4 + 3]; return l ? (l > 127.5 ? 1 : 0) : -1; };
+  const twins = new Map(), same = (v) => { const q = key(v); if (!id.has(q)) { id.set(q, v); twins.set(v, new Set()); } const o = id.get(q); twins.get(o).add(v); return o; }, next = [new Map(), new Map()], z = (v) => P[v * 3 + 2], more = [];
+  const link = (n, a, b) => { if (!n.has(a)) n.set(a, new Set()); n.get(a).add(b); };
+  for (let f = 0; f < m.nf * 3; f += 3) for (let e = 0; e < 3; e++) { // les arêtes du bras qui touchaient le buste
+    const a = m.idx[f + e], b = m.idx[f + ((e + 1) % 3)], s = side(a); if (s < 0 || side(b) !== s || side(m.idx[f + ((e + 2) % 3)]) >= 0) continue;
+    const u = same(a), v = same(b); if (u !== v) { link(next[s], u, v); link(next[s], v, u); }
+  }
+  for (const s of [0, 1]) {
+    const n = next[s]; if (!n.size) continue;
+    const low = [...n.keys()].reduce((a, b) => (z(b) < z(a) ? b : a)), top = axes[s][0][2] - 0.06, seen = new Set([low]);
+    const walk = (v) => { const out = []; while (v != null && !seen.has(v) && z(v) < top) { seen.add(v); out.push(v); v = [...n.get(v)].find((w) => !seen.has(w)); } return out; };
+    const [A, B] = [...n.get(low)].slice(0, 2).map(walk); if (!B?.length || !A.length) continue;
+    const line = [...A.slice().reverse(), low, ...B]; // le bord est lissé : il suivait les mailles en dents de scie
+    for (let n = 0; n < 8; n++) { const q = line.map((v) => [0, 1, 2].map((c) => P[v * 3 + c])); for (let i = 1; i < line.length - 1; i++) for (const w of twins.get(line[i])) for (let c = 0; c < 3; c++) P[w * 3 + c] = (q[i - 1][c] + 2 * q[i][c] + q[i + 1][c]) / 4; }
+    for (let i = 0, j = 0, a = low, b = low; i < A.length || j < B.length;) { // une fermeture éclair, du bas vers le haut
+      const left = j >= B.length || (i < A.length && z(A[i]) < z(B[j])), c = left ? A[i++] : B[j++], t = [a, b, c];
+      if (a !== b) { const d = (x, y, c) => P[y * 3 + c] - P[x * 3 + c], nx = d(a, b, 1) * d(a, c, 2) - d(a, b, 2) * d(a, c, 1); more.push(...(nx * (s ? 1 : -1) < 0 ? t : [a, c, b])); }
+      if (left) a = c; else b = c;
+    }
+  }
+  if (!more.length) return m;
+  const idx = new m.idx.constructor(m.nf * 3 + more.length); idx.set(m.idx.subarray(0, m.nf * 3)); idx.set(more, m.nf * 3);
+  return { ...m, idx, nf: m.nf + more.length / 3 };
+}
 /** Une jambe ou un bras : le rayon autour de son axe, tranche par tranche. points : [x, y, z]… ; axis : ses charnières. */
 function limbTube(points, axis, N = 16) {
   const len = [0]; for (let i = 1; i < axis.length; i++) len.push(len[i - 1] + far(axis[i - 1], axis[i]));
@@ -543,7 +569,7 @@ function* dressing(base, B, pieces, { tuck = false, open = {}, memo = null } = {
   if (shoes) for (const m of shoes.models) parts.push({ key: 'shoes', m: reshape(m, (x, y, z) => [x, y, z - half]) });
   // 7. Du corps, on ne garde que ce qui se voit : la tête, le cou, les mains, les avant-bras, les chevilles
   {
-    const neck = over.filter((p, i) => p.solid && !buried(i)), throat = neck.length ? throatOf(neck, yc, topZ - 0.045, topZ + 0.12) : null, lids = over.filter((p) => p.solid).map((p) => lidOf(p.m, p.P, topZ - 0.22));
+    const neck = over.filter((p, i) => p.solid && !buried(i)), throat = neck.length ? throatOf(neck, yc, topZ - 0.045, topZ + 0.12) : null;
     const cover = hide(0), keep = new Uint8Array(base.nv), deep = new Float32Array(base.nv), flatTop = over.some((p) => !p.solid), ends = [0, 1].map((s) => over.filter((p) => p.solid).map((p) => p.to[s]));
     const bare = !shoes || legLow > 0.09; // la cheville se voit : le pantalon s'arrête au-dessus de la chaussure
     for (let v = 0; v < base.nv; v++) {
@@ -552,8 +578,7 @@ function* dressing(base, B, pieces, { tuck = false, open = {}, memo = null } = {
         const c = yc(q[2]), y = q[1] - c, r = Math.hypot(q[0], y), a = Math.atan2(y, q[0]), room = lerp(throat.at(a) - 0.004, lerp(Math.min(r, neckR(a)), r, step(topZ + 0.055, topZ + 0.1, q[2])) /* plus haut, c'est déjà la tête */, step(throat.top(a) - 0.015, topZ + 0.1, q[2]));
         const soft = clamp(0.5 + (r - room) / 0.03) /* un arrondi, pas une arête */, goal = Math.min(r, lerp(r, lerp(r, room, soft) - 0.015 * soft * (1 - soft), step(topZ - 0.13, topZ - 0.05, q[2])));
         if (r > goal) { q[0] *= goal / r; q[1] = c + (y * goal) / r; }
-        const w = step(throat.at(a) + 0.008, throat.at(a) + 0.035, r); // la pente de l'épaule reste sous le tissu
-        if (w && q[2] < topZ + 0.06) q[2] = lerp(q[2], Math.min(q[2], ...lids.map((f) => f(q[0], q[1]) - 0.01)), w);
+        q[2] -= Math.max(0, r - goal) * 1.3 * (1 - step(topZ + 0.055, topZ + 0.1, q[2])); // la pente de l'épaule descend le long du cou, sans se replier : le bord reste net sous le tissu
         for (let c2 = 0; c2 < 3; c2++) skinP[v * 3 + c2] = q[c2];
       }
       if (l) {
@@ -564,10 +589,10 @@ function* dressing(base, B, pieces, { tuck = false, open = {}, memo = null } = {
         if (shoes && (q[2] < 0.11 || (q[2] < 0.16 && q[1] < body.legs[1][2][1] - 0.055))) continue;
         keep[v] = !on.bottom || q[2] < legLow + (bare ? 0.06 : 0.02) ? 1 : 0; deep[v] = on.bottom ? step(legLow - 0.01, legLow + 0.02, q[2]) * 0.3 : 0; continue;
       }
-      const c = cover(...q); keep[v] = !over.length || c < 0.995 || (throat && q[2] > topZ - 0.14) ? 1 : 0; deep[v] = step(0.25, 0.75, c); // le bas du cou est gardé en entier : il ferme l'encolure
+      const c = cover(...q); keep[v] = !over.length || c < 0.995 || (throat && q[2] > topZ - 0.14) ? 1 : 0; deep[v] = step(0.25, 0.75, c) * (throat ? 1 - 0.82 * step(topZ - (neck.length > 1 ? 0.07 : 0.13), topZ - (neck.length > 1 ? 0.045 : 0.09), q[2]) : 1); // le bas du cou est gardé en entier, à peine derrière le col : il ferme l'encolure
       if (on.bottom && q[2] < on.bottom.top) keep[v] = 0;
     }
-    parts.push({ key: 'body', m: pack(base, skinP, half, keep, deep, null, over.length > 0) });
+    parts.push({ key: 'body', m: pack(over.length ? closeArms(base, skinP, armAxis) : base, skinP, half, keep, deep, null, over.length > 0) });
   }
   // de combien chaque couche passe derrière celle qui la couvre, là où elle la couvre
   const SINK = { outer: 0, knit: 0.07, top: 0.13, body: 0.17, bottom: 0.18, shoes: 0.006 };
