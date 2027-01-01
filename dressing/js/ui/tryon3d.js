@@ -14,7 +14,7 @@ import { clamp, lerp, outCubic, spring } from '../core/closet.js';
 import { canInflate, qMul, qTurn, readModel } from '../core/volume.js';
 import { bodyOf, bestFit, tryOn } from '../core/drape.js';
 import { mannequin } from '../core/mannequin.js';
-import { dressUp } from '../core/dressup.js';
+import { dressSoon, opens } from '../core/dressup.js';
 import { alternativesFor, describeOutfit } from '../core/engine.js';
 import { rateOutfit, fmtNote } from '../core/rating.js';
 
@@ -27,6 +27,11 @@ const calm = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
 /** Une tenue s'essaie si elle a au moins un haut et un bas. */
 export const canTry = (slots) => !!(slots && !slots.dress && slots.bottom && (slots.top || slots.knit || slots.outer));
 
+/** Ouverts par défaut : on voit ce qu'il y a dessous. Ton dernier choix est gardé tant que l'app est ouverte. */
+const wide = { outer: true, knit: true };
+/** Le mot juste pour ce qui s'ouvre : [nom, ouvert, fermé]. */
+const noun = (it) => { const t = `${it?.type || ''} ${it?.name || ''}`.toLowerCase(), m = opens(it) === 'zip' ? 'Zip' : /manteau|parka|caban|trench/.test(t) ? 'Manteau' : /coupe|blouson|harrington|bomber/.test(t) ? 'Blouson' : /gilet|cardigan/.test(t) ? 'Gilet' : ''; return m ? [m, 'ouvert', 'fermé'] : ['Veste', 'ouverte', 'fermée']; };
+
 let base = null; // le corps de départ, lu une seule fois
 const readBody = () => (base ||= fetch('room/mannequin.vet').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('mannequin')))).then(readModel).catch((e) => { base = null; throw e; }));
 const decode = (m) => Promise.all(m.images.map((b) => createImageBitmap(new Blob([b], { type: 'image/webp' }))));
@@ -38,7 +43,10 @@ export function Mannequin({ slots, body, tuck = false, mini = false, onFail, chi
   const root = useRef(null), canvasRef = useRef(null), api = useRef(null);
   const [state, setState] = useState('load'); // load : première fois ; swap : il se change ; on
   const [gen, setGen] = useState(0);
-  const key = WORN.map((k) => { const i = slots[k]; return i ? `${i.id}:${i.model || i.image || i.photo || ''}:${JSON.stringify(i.measures || '')}:${i.size || ''}:${i.fit || ''}` : ''; }).join('|') + JSON.stringify(body || '') + tuck;
+  const [open, setOpen] = useState(() => ({ ...wide }));
+  const [can, setCan] = useState([]); // ce qui s'ouvre dans cette tenue
+  const toggle = (k) => { wide[k] = !open[k]; setOpen({ ...open, [k]: !open[k] }); };
+  const key = WORN.map((k) => { const i = slots[k]; return i ? `${i.id}:${i.model || i.image || i.photo || ''}:${JSON.stringify(i.measures || '')}:${i.size || ''}:${i.fit || ''}` : ''; }).join('|') + JSON.stringify(body || '') + tuck, gape = ['outer', 'knit'].filter((k) => opens(slots[k])).map((k) => `${k}${open[k] ? 1 : 0}`).join();
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -47,7 +55,7 @@ export function Mannequin({ slots, body, tuck = false, mini = false, onFail, chi
     if (!stage) { onFail?.(); return undefined; }
     let alive = true, lost = false;
     const still = calm(), kept = new Map(); // pièce → { m, images, tex, at }
-    const s = { W: 1, H: 1, dpr: 1, px: 1, tall: 1.8, parts: [], turn: 0, yaw: still ? -22 : -70, yv: 0, yawTo: still ? null : -22, pitch: 3, zoom: 1, zoomTo: null, x: 0, y: 0, to: null, raf: 0, last: 0, held: false };
+    const s = { W: 1, H: 1, dpr: 1, px: 1, tall: 1.8, parts: [], turn: 0, yaw: still ? -22 : -70, yv: 0, yawTo: still ? null : -22, pitch: 3, zoom: 1, zoomTo: null, x: 0, y: 0, to: null, raf: 0, last: 0, held: false, mix: 1, lag: 0, lv: 0, was: null, memo: {}, key: '' };
 
     const kick = () => { if (!s.raf && alive) { s.last = 0; s.raf = requestAnimationFrame(frame); } };
     /** Le mannequin ne sort jamais du cadre : on ne se promène que sur ce qui dépasse. */
@@ -58,7 +66,8 @@ export function Mannequin({ slots, body, tuck = false, mini = false, onFail, chi
       if (!s.parts.length) return;
       const foot = y + (s.tall / 2) * px * Math.cos(tilt), deep = Math.max(0.05, Math.abs(Math.sin(tilt)));
       stage.shadow(s.x, foot, px * 0.34, px * (0.03 + 0.24 * deep), 0.2); stage.shadow(s.x, foot, px * 0.19, px * (0.016 + 0.15 * deep), 0.26);
-      for (const p of s.parts) stage.draw(p.g, { x: s.x, y, px, q, far: 6, sink: p.sink, hole: p.hole });
+      const lagR = [0, 0, s.lag], m = s.mix < 1 ? s.mix * s.mix * (3 - 2 * s.mix) : 1;
+      for (const p of s.parts) stage.draw(p.g, { x: s.x, y, px, q, far: 6, sink: p.sink, hole: p.hole, fold: p.fold, mix: m, lagR });
     };
     function frame(t) {
       s.raf = 0;
@@ -66,8 +75,12 @@ export function Mannequin({ slots, body, tuck = false, mini = false, onFail, chi
       const dt = s.last ? Math.min(0.034, (t - s.last) / 1000) : 1 / 60;
       s.last = t;
       let go = false;
+      if (s.mix < 1) { s.mix = Math.min(1, s.mix + dt / 0.55); go = true; } // la veste s'ouvre, ou se referme
       if (s.yawTo != null) { [s.yaw, s.yv] = spring(s.yaw, s.yv, s.yawTo, dt, 26, 9.4); go = true; if (Math.abs(s.yaw - s.yawTo) < 0.05 && Math.abs(s.yv) < 0.3) { s.yaw = s.yawTo; s.yawTo = null; s.yv = 0; } } else if (!s.held && Math.abs(s.yv) > 2) { s.yaw += s.yv * dt; s.yv *= Math.exp(-dt * 3.1); go = true; }
       if (s.to) { const k = outCubic((s.to.t += dt / 0.34)); s.zoom = lerp(s.to.a[0], s.to.b[0], k); s.x = lerp(s.to.a[1], s.to.b[1], k); s.y = lerp(s.to.a[2], s.to.b[2], k); if (s.to.t >= 1) s.to = null; bound(); go = true; }
+      // le tissu suit avec un temps de retard : plus il tourne vite, plus le bas des vêtements traîne, puis il se repose
+      const speed = s.was == null ? 0 : (s.yaw - s.was) / dt; s.was = s.yaw;
+      if (!still) { [s.lag, s.lv] = spring(s.lag, s.lv, clamp(-speed * 0.0011, -0.24, 0.24), dt, 150, 11); if (Math.abs(s.lag) > 0.0008 || Math.abs(s.lv) > 0.004) go = true; else s.lag = s.lv = 0; }
       paint();
       if (go) s.raf = requestAnimationFrame(frame);
     }
@@ -87,9 +100,9 @@ export function Mannequin({ slots, body, tuck = false, mini = false, onFail, chi
       if (r) r.at = performance.now(); else kept.delete(id);
       return r;
     };
-    const wear = async ({ slots, body, tuck }) => {
-      const turn = ++s.turn, B = bodyOf(body || {}), got = {};
-      if (s.parts.length) setState('swap');
+    const wear = async ({ slots, body, tuck, open, key }) => {
+      const turn = ++s.turn, B = bodyOf(body || {}), got = {}, same = s.key === key && s.parts.length > 0; // same : la même tenue, on ouvre ou on ferme seulement
+      if (s.parts.length && !same) setState('swap');
       let nude;
       try {
         nude = await piece('corps', async () => { const m = await readBody(); return { m, images: await decode(m) }; });
@@ -99,16 +112,19 @@ export function Mannequin({ slots, body, tuck = false, mini = false, onFail, chi
         if (!it) return;
         try { const r = await piece(`${it.id}:${it.model || ''}`, () => readPiece(it, { raw: true })); if (r) got[k] = { ...r, item: it, from: r }; } catch (_) { /* image illisible : il se passe de cette pièce */ }
       }));
-      await new Promise((ok) => setTimeout(ok, s.parts.length ? 170 : 0)); // le temps que l'ancienne tenue s'efface
+      await new Promise((ok) => setTimeout(ok, s.parts.length && !same ? 170 : 0)); // le temps que l'ancienne tenue s'efface
       if (!alive || turn !== s.turn) return;
       const any = WORN.some((k) => got[k]);
-      const R = any ? dressUp(nude.m, B, got, { tuck }) : { height: B.height / 100, parts: [{ key: 'body', m: mannequin(nude.m, B), sink: 0, hole: 0 }] };
-      const old = s.parts;
-      s.parts = R.parts.map(({ key: k, m, sink, hole }) => {
-        const src = k === 'body' ? nude : got[k].from, g = stage.load(m, src.images, src.tex);
+      const R = any ? await dressSoon(() => alive && turn === s.turn, nude.m, B, got, { tuck, open, memo: s.memo }) : { height: B.height / 100, parts: [{ key: 'body', m: mannequin(nude.m, B), sink: 0, hole: 0 }] };
+      if (!R || !alive || turn !== s.turn) return;
+      const old = s.parts, before = {};
+      if (same && !still) old.forEach((p) => { before[p.key] = p.key === 'shoes' ? null : p.pose; });
+      s.parts = R.parts.map(({ key: k, m, sink, hole, fold }) => {
+        const src = k === 'body' ? nude : got[k].from, g = stage.load(m, src.images, src.tex, before[k]);
         if (!src.tex) { src.tex = g.tex; src.images.forEach((i) => i.close?.()); src.images = null; }
-        return { g, sink, hole };
+        return { g, key: k, sink, hole, fold, pose: { pos: m.pos, E: m.E, idx: m.idx } };
       });
+      s.key = key; s.mix = same && !still ? 0 : 1;
       old.forEach((p) => p.g.free(true));
       s.tall = R.height;
       // les pièces essayées il y a longtemps rendent leur place
@@ -116,7 +132,7 @@ export function Mannequin({ slots, body, tuck = false, mini = false, onFail, chi
       for (const [id, p] of kept) { const r = await p.catch(() => null); if (r?.tex && !worn.has(r)) spare.push([r.at, id, r]); }
       spare.sort((a, b) => b[0] - a[0]).slice(Math.max(0, KEEP - worn.size)).forEach(([, id, r]) => { stage.drop(r.tex); kept.delete(id); });
       if (!alive) return;
-      measure(); kick(); setState('on');
+      measure(); kick(); setState('on'); setCan(['outer', 'knit'].filter((k) => R.can?.[k]));
     };
 
     const gone = (e) => { e.preventDefault(); lost = true; if (alive && !document.hidden) setGen((g) => g + 1); }; // l'iPhone a vidé la carte graphique : on recommence à neuf
@@ -149,7 +165,7 @@ export function Mannequin({ slots, body, tuck = false, mini = false, onFail, chi
       stage.end();
     };
   }, [gen]);
-  useEffect(() => { api.current?.wear({ slots, body, tuck }); }, [key, gen]);
+  useEffect(() => { api.current?.wear({ slots, body, tuck, open, key }); }, [key, gape, gen]);
 
   // un doigt : il tourne (et se penche, ou défile quand on est de près) ; deux doigts : zoom ; deux touches : de près, puis en entier
   const touch = useRef({ at: new Map(), t: 0, tap: null });
@@ -186,6 +202,7 @@ export function Mannequin({ slots, body, tuck = false, mini = false, onFail, chi
     onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up} onKeyDown=${keys}>
     <canvas key=${gen} ref=${canvasRef} aria-hidden="true"></canvas>
     ${state === 'on' ? null : html`<div class="tryon-wait"><${Spinner} />${state === 'load' ? (mini ? 'Ton mannequin arrive…' : 'Ton mannequin s’habille…') : null}</div>`}
+    ${can.length && state !== 'load' ? html`<div class="tryon-open">${can.filter((k) => opens(slots[k])).map((k) => { const [n, o, f] = noun(slots[k]); return html`<button key=${k} aria-label=${`${n} ${open[k] ? o : f}. Toucher pour ${open[k] ? 'fermer' : 'ouvrir'}.`} onClick=${() => toggle(k)}><${Icon} name=${open[k] ? 'openFront' : 'closeFront'} /><span><b>${n}</b><small>${open[k] ? o : f}</small></span></button>`; })}</div>` : null}
     ${children}
   </div>`;
 }

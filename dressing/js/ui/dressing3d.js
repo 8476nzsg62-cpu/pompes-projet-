@@ -2,7 +2,9 @@
 // Tu en touches un : il sort de son meuble, se tourne vers toi et vient au milieu de l'écran ; la pièce devient floue derrière.
 //  - un coup rapide : la suivante ; un glissé : elle tourne dans tous les sens, le tissu suit avec un temps de retard ;
 //  - à deux doigts : tu zoomes, tu l'inclines et tu la déplaces ;
+//  - un petit toucher : sa fiche s'ouvre (deux : elle revient de face) ;
 //  - à côté, ou sur la croix : elle retourne à sa place.
+// Si son volume tarde ou ne se lit pas, la fiche s'ouvre quand même : une pièce touchée répond toujours.
 // La scène ne dessine que lorsqu'il se passe quelque chose. Dessin : stage-gl.js ; profils : profile3d.js.
 import { html, render, useState, useEffect, useRef, useMemo } from '../vendor/preact-htm.js';
 import { Icon } from './icons.js';
@@ -18,13 +20,14 @@ import { Room } from './room3d.js';
 
 export const can3D = () => !!globalThis.WebGL2RenderingContext;
 const calm = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const HINT = 'dressing-3d-hint';
+const HINT = 'dressing-3d-hint-2';
+const LATE = 2600; // ms : au-delà, la fiche s'ouvre sans attendre la pièce en volume
 const STEP = 0.64; // écart entre deux pièces, en largeurs d'écran
 const FLOAT = 14; // secondes pendant lesquelles la pièce flotte encore, une fois laissée tranquille
 
 const same = (q) => { const a = Math.abs(q[3]); return 2 * Math.acos(Math.min(1, a)); }; // angle avec la position de face
 
-export function Dressing3D({ groups, onOpen, describe }) {
+export function Dressing3D({ groups, onOpen, describe, onFail }) {
   const items = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const key = items.map((i) => `${i.id}:${i.model ? i.model + JSON.stringify(i.measures || '') : artSource(i, { full: true }).id}`).join();
   const [shots, setShots] = useState(() => new Map());
@@ -52,14 +55,14 @@ export function Dressing3D({ groups, onOpen, describe }) {
     render(html`<${Viewer} items=${items} groups=${groups} key_=${key} describe=${describe} onOpen=${onOpen} spot=${spot} onShow=${show} onLeave=${() => room.current?.leave()} api=${viewer} />`, host.current);
   });
 
-  return html`<${Room} groups=${groups} shots=${shots} out=${out} api=${room} onNear=${(id) => viewer.current?.near(id)} onTake=${(id) => viewer.current?.take(id)} />`;
+  return html`<${Room} groups=${groups} shots=${shots} out=${out} api=${room} onNear=${(id) => viewer.current?.near(id)} onTake=${(id) => (viewer.current ? viewer.current.take(id) : onOpen(id))} onFail=${onFail} />`;
 }
 
 /** La pièce sortie de son meuble, au milieu de l'écran. Toujours prête, invisible tant que rien n'est sorti. */
 function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, onLeave, api }) {
   const root = useRef(null), canvasRef = useRef(null), foot = useRef(null);
   const live = useRef({});
-  live.current = { spot, onShow, onLeave };
+  live.current = { spot, onShow, onLeave, onOpen };
   const [cur, setCur] = useState(0);
   const [open, setOpen] = useState(false);
   const [turned, setTurned] = useState(false);
@@ -120,19 +123,23 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, onLe
       const next = near.find(([d, p]) => d < (s.mode === 'on' ? 2.6 : 0.5) && !p.load)?.[1]; // pendant qu'elle sort, rien d'autre ne travaille
       if (!next) return;
       busyLoad = true; next.load = 1;
+      let r = null;
       try {
-        const r = await readPiece(next.item);
+        r = await readPiece(next.item);
         if (alive && r && s.list.includes(next)) { next.g = setPiece(stage, r); next.born = performance.now(); next.q = next.g.base; if (s.want === next.item.id) begin(); }
       } catch (_) { /* image illisible : la pièce manque, rien de grave */ }
       busyLoad = false;
+      if (!r) { next.load = 2; plain(next.item.id); }
       if (alive) { kick(); feed(); }
     };
+    /** Son volume ne vient pas : la fiche s'ouvre directement. */
+    const plain = (id) => { if (alive && s.mode === 'shut' && s.want === id) { s.want = null; live.current.onOpen(id); } };
 
     /* ---- elle sort de son meuble, elle y retourne ---- */
     const seat = (p) => { const r = live.current.spot(p.item.id), c = canvas.getBoundingClientRect(); return r && { x: r.x - c.left - c.width / 2, y: r.y - c.top - c.height / 2, k: r.k, q: qMul(qTurn(0, 0, 1, r.yaw), sideOf(p.item, p.g)) }; };
     const begin = () => {
       const i = s.list.findIndex((p) => p.item.id === s.want), p = s.list[i];
-      s.want = null;
+      s.want = null; clearTimeout(s.late);
       if (!p?.g || s.mode !== 'shut') return;
       Object.assign(s, { mode: 'in', f: 0, t: 0, pos: i, to: i, v: 0, shown: i, zoom: 1, zoomTo: 1, zv: 0, px: 0, py: 0, held: false, last: 0, float: 0, turned: false, slow: 0 });
       s.from = seat(p);
@@ -151,7 +158,9 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, onLe
       document.documentElement.classList.remove('piece-out');
       live.current.onShow(null);
       stage.size(1, 1, 1);
-      feed();
+      const next = s.next;
+      s.next = null; s.rush = false;
+      if (next && alive) api_.take(next); else feed();
     };
 
     /* ---- image par image ---- */
@@ -166,7 +175,7 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, onLe
 
       let busy = false;
       if (s.mode === 'in' || s.mode === 'out') {
-        s.t += dt / (still ? 0.01 : s.mode === 'in' ? FLIGHT.in : FLIGHT.out);
+        s.t += dt / (still ? 0.01 : s.mode === 'in' ? FLIGHT.in : s.rush ? FLIGHT.out * 0.4 : FLIGHT.out);
         s.f = s.mode === 'in' ? 1 - Math.pow(1 - clamp(s.t), 3.4) : s.f0 * (1 - inOut(s.t));
         busy = true;
         if (s.t >= 1) {
@@ -262,6 +271,7 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, onLe
     const hold = () => { s.held = true; s.v = 0; };
     const api_ = {
       down(e) {
+        if (e.isPrimary) touch.points.clear(); // premier doigt posé : aucun autre n'est encore là, même si l'iPhone a oublié de le dire
         if (e.button || touch.points.size > 1 || s.mode === 'out' || s.f < 0.9) return;
         const [x, y] = where(e);
         e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -269,7 +279,8 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, onLe
         s.touched = performance.now();
         const p = main();
         if (touch.points.size === 2) { touch.mode = 'two'; if (s.held) { s.held = false; s.to = s.shown; } touch.was = pair(); if (p) { p.w = [0, 0]; p.home = false; } return kick(); }
-        Object.assign(touch, { x0: x, y0: y, x, y, t0: at(e), t: at(e), vx: 0, vy: 0, far: 0, from: s.shown });
+        Object.assign(touch, { x0: x, y0: y, x, y, t0: at(e), t: at(e), vx: 0, vy: 0, far: 0, from: s.shown, spun: !!p && Math.hypot(...p.w) > 0.5 });
+        clearTimeout(touch.wait);
         touch.mode = onPiece(x, y) ? 'turn' : 'slide';
         if (touch.mode === 'turn') { p.w = [0, 0]; p.home = false; }
         kick();
@@ -324,8 +335,13 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, onLe
             p.w = [clamp(vx * 1000 * touch.r || 0, -9, 9), clamp(vy * 1000 * touch.r || 0, -9, 9)];
             if (touch.far > 30 && hint) learnt();
           }
-          // deux petits touchers : elle revient de face
-          if (touch.far < 8) { if (now - (touch.tap || 0) < 320) { api_.home(); touch.tap = 0; } else touch.tap = now; }
+          // un petit toucher : sa fiche ; deux : elle revient de face
+          if (touch.far < 8 && now - touch.t0 < 300) {
+            if (now - (touch.tap || 0) < 320) { api_.home(); touch.tap = 0; } else {
+              touch.tap = now;
+              if (!touch.spun) touch.wait = setTimeout(() => { if (alive && s.mode === 'on' && !touch.mode) { learnt(); live.current.onOpen(p.item.id); } }, 300);
+            }
+          }
         } else if (was === 'slide') {
           if (touch.far > 5) { s.v = clamp((-vx * 1000) / (s.W * STEP), -14, 14); s.to = settle(s.pos, s.v, touch.from, s.list.length); }
           else if (Math.abs(touch.x) > s.W * 0.36 && Math.abs(touch.y - s.cy) < s.H * 0.26 && s.list[s.shown + Math.sign(touch.x)]) s.to = s.shown + Math.sign(touch.x); // toucher une voisine
@@ -339,9 +355,15 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, onLe
       /** Sort une pièce de son meuble. */
       take(id) {
         const i = s.list.findIndex((p) => p.item.id === id);
-        if (i < 0 || s.mode !== 'shut') return;
+        if (i < 0) return;
+        if (s.mode === 'out') { s.next = id; s.rush = true; return kick(); } // une autre se range encore : celle-ci suit juste après
+        if (s.mode !== 'shut') return;
         s.want = id; s.pos = s.to = i;
-        if (s.list[i].g) begin(); else feed();
+        if (s.list[i].g) return begin();
+        if (s.list[i].load === 2) return plain(id);
+        clearTimeout(s.late);
+        s.late = setTimeout(() => plain(id), LATE);
+        feed();
       },
       /** La remet à sa place. */
       back() {
@@ -376,6 +398,7 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, onLe
       document.removeEventListener('visibilitychange', renew);
       canvas.removeEventListener('webglcontextlost', lost);
       cancelAnimationFrame(s.raf);
+      clearTimeout(s.late); clearTimeout(touch.wait);
       api.current = null;
       stage.end();
     };
@@ -401,7 +424,7 @@ function Viewer({ items, groups, key_: key, describe, onOpen, spot, onShow, onLe
       <button type="button" class="icon-btn" aria-label="Ranger la pièce" onClick=${() => api.current?.back()}><${Icon} name="xmark" /></button>
     </div>
     <div class="vd-foot" ref=${foot}>
-      ${hint ? html`<p class="vd-hint">Tourne-la du doigt, un coup rapide pour la suivante.</p>` : null}
+      ${hint ? html`<p class="vd-hint">Touche-la pour ouvrir sa fiche, tourne-la du doigt, un coup rapide pour la suivante.</p>` : null}
       <div class="vd-line">
         <button type="button" class="vd-name" onClick=${() => onOpen(item.id)}><b>${item.name || item.type || 'Sans nom'}</b><span>${describe(item)}</span></button>
         <button type="button" class="btn small" onClick=${() => onOpen(item.id)}>Fiche</button>

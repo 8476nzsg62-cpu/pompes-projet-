@@ -42,6 +42,7 @@ export function Wardrobe() {
   const [sort, setSort] = useState('recent');
   const [status, setStatus] = useState('active');
   const [lack, setLack] = useState('all');
+  const [flat, setFlat] = useState(false); // la 3D ne démarre pas sur ce téléphone : vignettes, sans toucher au réglage
   const wear = useMemo(() => wearCountMap(st.outfits), [st.outfits]);
   const last = useMemo(() => lastWornMap(st.outfits), [st.outfits]);
   const inStatus = st.items.filter((i) => (i.status || 'active') === status);
@@ -64,7 +65,7 @@ export function Wardrobe() {
   const total = st.items.filter((i) => (i.status || 'active') !== 'archived').length;
 
   // en 3D : tout le dressing côte à côte, rayon par rayon ; les bulles du haut servent de raccourcis
-  const space = can3D() && st.items.some((i) => i.status !== 'archived') && closetMode(st.settings, st.items) === '3d';
+  const space = !flat && can3D() && st.items.some((i) => i.status !== 'archived') && closetMode(st.settings, st.items) === '3d';
   const groups = useMemo(() => (space ? sortCloset(st.items.filter((i) => i.status !== 'archived')) : []), [space, st.items]);
 
   return html`<main class=${'view' + (space ? ' view-room' : '')}>
@@ -75,13 +76,13 @@ export function Wardrobe() {
       </div>
       <div class="actions">
         ${can3D() && st.items.length ? html`<div class="view-pick" role="group" aria-label="Affichage du dressing">
-          ${[['3d', 'cube', 'En 3D'], ['grid', 'grid', 'Vignettes']].map(([id, icon, label]) => html`<button type="button" key=${id} class=${space === (id === '3d') ? 'on' : ''} aria-pressed=${space === (id === '3d')} aria-label=${label} onClick=${() => store.updateSettings({ closetMode: id })}><${Icon} name=${icon} /></button>`)}
+          ${[['3d', 'cube', 'En 3D'], ['grid', 'grid', 'Vignettes']].map(([id, icon, label]) => html`<button type="button" key=${id} class=${space === (id === '3d') ? 'on' : ''} aria-pressed=${space === (id === '3d')} aria-label=${label} onClick=${() => { setFlat(false); store.updateSettings({ closetMode: id }); }}><${Icon} name=${icon} /></button>`)}
         </div>` : null}
         <button class="icon-btn accent" onClick=${() => openSheet('add')} aria-label="Ajouter une pièce"><${Icon} name="plus" /></button>
       </div>
     </div>
     ${space
-      ? html`<${Dressing3D} groups=${groups} onOpen=${(id) => openSheet('item', { itemId: id })} describe=${(i) => [i.type || CAT[i.category]?.one, i.colors?.[0]?.name, i.status === 'laundry' ? 'au lavage' : wear[i.id] ? `portée ${wear[i.id]}×` : ''].filter(Boolean).join(' · ')} />`
+      ? html`<${Dressing3D} groups=${groups} onFail=${() => setFlat(true)} onOpen=${(id) => openSheet('item', { itemId: id })} describe=${(i) => [i.type || CAT[i.category]?.one, i.colors?.[0]?.name, i.status === 'laundry' ? 'au lavage' : wear[i.id] ? `portée ${wear[i.id]}×` : ''].filter(Boolean).join(' · ')} />`
       : html`<div class="toolbar">
       <div class="input-wrap"><${Icon} name="search" /><input class="input search" type="search" placeholder="Rechercher (couleur, marque…)" value=${q} onInput=${(e) => setQ(e.currentTarget.value)} /></div>
     </div>

@@ -1,14 +1,15 @@
 // Les pièces rangées dans le dressing : une image de chaque modèle 3D, tournée de trois quarts, avec son relief (la profondeur).
-// Elles sont dessinées une seule fois (stage-gl.js), puis gardées sur l'iPhone jusqu'à la prochaine version de l'app.
+// Elles sont dessinées une seule fois (stage-gl.js), puis gardées sur l'iPhone, même après une mise à jour de l'app.
 import { qMul, qTurn } from '../core/volume.js';
-import { artSource } from './outfit-art.js';
+import { artSource, cleanURL, loadImage, metricsFor, shapeOf } from './outfit-art.js';
+import { sizeUnits } from '../core/compose.js';
 import { openStage } from './stage-gl.js';
 import { readPiece, setPiece, extent } from './piece3d.js';
 
 const RAD = Math.PI / 180;
 const S = 960; // côté du dessin, en pixels
 const OUT = 600; // plus grand côté de l'image gardée
-const STORE = 'dressing-reliefs';
+const STORE = 'dressing-reliefs'; // à renommer (-2, -3…) si leur dessin change : les anciennes sont alors effacées ici
 const SIDE = { shoes: [-24, 7], accessory: [-32, 8] }; // tour et bascule, en degrés ; vêtements : de trois quarts
 const GX = 40, GY = 52, DEEP = 0.45; // la carte de profondeur : cases, et portée en mètres
 const made = new Map(); // clé → { url, w, h, pad, cx, cy, deep, gx, gy, range, eye } (mètres), ou null si la pièce est illisible
@@ -76,6 +77,17 @@ function depthGrid(px, n, x0, y0, w, h) {
   }
   return Uint8Array.from(v, (d) => (d < 0 ? 128 : Math.round(d)));
 }
+/** Sans carte graphique ou sans modèle lisible : la photo détourée, à plat. La pièce reste à sa place et s'ouvre. */
+async function flat(item) {
+  const src = artSource(item, { full: true }), url = await cleanURL(src), img = url && (await loadImage(url));
+  if (!img) return null;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, k = Math.min(1, OUT / Math.max(iw, ih));
+  const c = document.createElement('canvas');
+  c.width = Math.max(2, Math.round(iw * k)); c.height = Math.max(2, Math.round(ih * k));
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const blob = await new Promise((ok) => c.toBlob(ok, 'image/webp', 0.92)), w = sizeUnits(metricsFor(item, src, { guess: true }), shapeOf(item), item.category).imgW / 1000;
+  return blob && { url: URL.createObjectURL(blob), w, h: (w * ih) / iw, pad: 0, cx: 0, cy: 0, gx: GX, gy: GY, range: DEEP, eye: 2.6, deep: new Uint8Array(GX * GY).fill(128) };
+}
 const pack = (a) => btoa(String.fromCharCode(...a)), unpack = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
 
 /** Prépare les profils, dans l'ordre. onShot(id, profil) à chaque pièce prête ; alive() → faux pour arrêter. */
@@ -93,24 +105,28 @@ export async function profiles(items, onShot, alive) {
     if (made.has(k)) onShot(i.id, made.get(k)); else missing.push(i);
   }));
   if (!missing.length || !alive()) return;
-  const canvas = document.createElement('canvas');
-  let stage = null;
-  try { stage = openStage(canvas); } catch (_) { /* pas de WebGL 2 */ }
-  if (!stage) return;
-  stage.size(S, S, 1);
+  let canvas = null, stage = null, lost = 0;
+  const set = () => {
+    canvas = document.createElement('canvas'); stage = null;
+    try { stage = openStage(canvas); stage?.size(S, S, 1); } catch (_) { /* pas de WebGL 2 */ }
+  };
+  set();
   for (const i of missing) {
     if (!alive()) break;
     let shot = null;
     try {
-      const r = await shoot(stage, canvas, i);
+      let r = stage && (await shoot(stage, canvas, i));
+      // l'iPhone a repris la carte graphique en plein travail : on la redemande, et on refait cette pièce
+      if (!r && stage?.lost() && lost++ < 3) { set(); r = stage && (await shoot(stage, canvas, i)); }
       if (r) {
         shot = { ...r.box, deep: r.deep, url: URL.createObjectURL(r.blob) };
         store?.put(at(i), new Response(r.blob, { headers: { 'content-type': r.blob.type, 'x-cadre': JSON.stringify({ ...r.box, deep: pack(r.deep) }) } })).catch(() => { /* stockage plein */ });
       }
-    } catch (_) { /* image illisible : la pièce manque, rien de grave */ }
+    } catch (_) { /* modèle illisible : la photo à plat prend le relais */ }
+    if (!shot) shot = await flat(i).catch(() => null);
     made.set(keyOf(i), shot);
     onShot(i.id, shot);
     await new Promise((ok) => setTimeout(ok, 0)); // l'écran reste fluide entre deux pièces
   }
-  stage.end();
+  stage?.end();
 }

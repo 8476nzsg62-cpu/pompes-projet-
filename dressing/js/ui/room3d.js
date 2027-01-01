@@ -10,9 +10,9 @@ import { openRoom } from './room-gl.js';
 const calm = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const DAY = [1, 0.985, 0.965], NIGHT = [0.98, 0.925, 0.85]; // la couleur que prend un vêtement, le jour et le soir
 
-export function Room({ groups, shots, out, onTake, onNear, api }) {
+export function Room({ groups, shots, out, onTake, onNear, onFail, api }) {
   const root = useRef(null), canvasRef = useRef(null), dock = useRef(null), ctl = useRef(null), live = useRef({});
-  live.current = { onTake, onNear };
+  live.current = { onTake, onNear, onFail };
   const [cur, setCur] = useState(0);
   const [size, setSize] = useState([0, 0]);
   const [gen, setGen] = useState(0);
@@ -29,7 +29,7 @@ export function Room({ groups, shots, out, onTake, onNear, api }) {
     let gl = null, alive = true, raf = 0;
     const kick = () => { if (!raf && alive) raf = requestAnimationFrame(draw); };
     try { gl = openRoom(canvas, kick); } catch (_) { /* pas de WebGL 2 */ }
-    if (!gl) return undefined;
+    if (!gl) { live.current.onFail?.(); return undefined; } // pas de carte graphique : le dressing repasse en vignettes
     // l'iPhone peut vider la carte graphique quand l'app est en arrière-plan : la pièce est alors refaite à neuf
     let stale = false;
     const renew = () => { if (alive && stale && !document.hidden) setGen((g) => g + 1); };
@@ -151,7 +151,8 @@ export function Room({ groups, shots, out, onTake, onNear, api }) {
     const c = (ctl.current = {
       get pos() { return s.cur; },
       down(e) {
-        if (e.button || touch.id !== null || s.out) return;
+        if (e.isPrimary) touch.id = null; // un doigt oublié par l'iPhone ne bloque pas les suivants
+        if (e.button || touch.id !== null || (s.out && !s.leave)) return;
         const [x, y] = where(e);
         e.currentTarget.setPointerCapture?.(e.pointerId);
         Object.assign(touch, { id: e.pointerId, x0: x, y0: y, x, t: e.timeStamp, vx: 0, far: 0, from: Math.round(s.to), slide: false });
@@ -220,7 +221,7 @@ export function Room({ groups, shots, out, onTake, onNear, api }) {
   useEffect(() => { ctl.current?.take(out); }, [out, gen]);
   // la page ne défile pas : la pièce occupe tout l'écran
   useEffect(() => { document.documentElement.classList.add('in-room'); return () => document.documentElement.classList.remove('in-room'); }, []);
-  const bay = bays[Math.min(cur, bays.length - 1)];
+  const bay = bays[Math.min(cur, bays.length - 1)], total = groups.reduce((n, g) => n + g.items.length, 0);
   useEffect(() => {
     const b = dock.current?.querySelector('.on');
     if (b) dock.current.scrollTo({ left: b.offsetLeft - (dock.current.clientWidth - b.offsetWidth) / 2, behavior: calm() ? 'instant' : 'smooth' });
@@ -239,6 +240,7 @@ export function Room({ groups, shots, out, onTake, onNear, api }) {
         return html`<button type="button" class="rangee" key=${e.item.id} data-id=${e.item.id} aria-label=${e.item.name || e.item.type} style=${`left:${x - w / 2}px;top:${y - h / 2}px;width:${w}px;height:${h}px`} onClick=${(ev) => { if (!ev.detail || !ev.clientX) onTake(e.item.id); }}></button>`;
       })}
     </div>
+    ${bay && !lays[cur] ? html`<p class="room-wait" role="status"><span class="spinner"></span>Je range tes vêtements… ${Math.min(shots.size, total)} sur ${total}</p>` : null}
     <nav class="room-dock" ref=${dock} aria-label="Rayons">
       ${groups.map((g) => html`<button type="button" key=${g.id} class=${g.id === bay?.group ? 'on' : ''} aria-pressed=${g.id === bay?.group} onClick=${() => ctl.current?.go(bays.findIndex((b) => b.group === g.id))}>${g.label}<span>${g.items.length}</span></button>`)}
     </nav>
