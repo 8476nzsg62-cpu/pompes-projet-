@@ -1545,6 +1545,28 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
     const fin = FA.refine(wear.top.m), fk = fin.E / 32767; let pire = 0; const bords = new Map(); for (let f = 0; f < fin.nf * 3; f += 3) for (const [x, y] of [[0, 1], [1, 2], [2, 0]]) { const a = fin.idx[f + x], b = fin.idx[f + y]; pire = Math.max(pire, Math.hypot(...[0, 1, 2].map((c) => (fin.pos[a * 3 + c] - fin.pos[b * 3 + c]) * fk))); const key = a < b ? `${a},${b}` : `${b},${a}`; bords.set(key, (bords.get(key) || 0) + 1); }
     check('Tissu : la maille s’affine sans se déchirer', fin.nv > wear.top.m.nv && pire < 0.03 && ![...bords.values()].some((v) => v > 2), `${(pire * 100).toFixed(1)} cm`);
   }
+  check('Essayage : une pièce sans type garde un nom juste', (await import(new URL('js/core/drape.js', here))).nameOf({ category: 'bottom' }) === 'le pantalon' && (await import(new URL('js/core/drape.js', here))).nameOf({ category: 'outer' }) === 'la veste' && (await import(new URL('js/core/drape.js', here))).nameOf({ category: 'top' }) === 'le haut' && (await import(new URL('js/core/drape.js', here))).nameOf({ category: 'top', type: 'Chemise' }) === 'la chemise' && (await import(new URL('js/core/drape.js', here))).nameOf({}) === 'la pièce');
+  { // le col de la chemise sous le pull
+    const CO = await import(new URL('js/core/collar.js', here)), B = MQ.bodyOf(people[1]), rim = (m) => { const n = 32, last = 38 * n + 31; for (let i = last - n + 1; i <= last; i++) m.tag[i * 4 + 2] = 60; return m; }; // le dernier tour dépasse du bord, comme sur les vrais modèles
+    check('Col : une chemise ou un polo en a un, pas un t-shirt, ni un col mao', CO.collared(it('a', 'top', 'Chemise')) && CO.collared(it('b', 'top', 'Polo')) && !CO.collared(it('c', 'top', 'T-shirt')) && !CO.collared(it('d', 'top', 'Chemise col mao')) && !CO.collared(it('e', 'outer', 'Surchemise')));
+    const set = (type, o = {}) => ({ knit: { item: it('p', 'knit', 'Pull'), m: rim(haut(0.28)) }, top: { item: it('t', 'top', type), m: rim(haut()) }, bottom: wear.bottom, ...o }), high = (R, k) => { const p = R.parts.find((q) => q.key === k), e = p.m.E / 32767; let z = -9; for (let i = 0; i < p.m.nv; i++) if (!p.m.tag[i * 4 + 3] && p.m.tag[i * 4 + 2] > 126) z = Math.max(z, p.m.pos[i * 3 + 2] * e); return z * 100; };
+    const dans = DU.dressUp(base, B, set('Chemise')), rond = DU.dressUp(base, B, set('T-shirt')), sorti = DU.dressUp(base, B, set('Chemise'), { open: { col: true } });
+    check('Col : sous un pull, celui de la chemise dépasse d’un bon centimètre', dans.can.col === 'flip' && !rond.can.col && high(dans, 'top') - high(dans, 'knit') > 0.5 && high(dans, 'top') - high(dans, 'knit') < 3.5, `${(high(dans, 'top') - high(dans, 'knit')).toFixed(1)} cm`);
+    const keys = sorti.parts.map((p) => p.key), col = sorti.parts.find((p) => p.key === 'col');
+    check('Col : on peut le sortir, il se pose sur le pull avec son ombre', !dans.parts.some((p) => p.key === 'col') && col?.m.nf > 300 && keys.indexOf('knit') < keys.indexOf('ombre') && keys.indexOf('ombre') < keys.indexOf('col') && col.sink < sorti.parts.find((p) => p.key === 'knit').sink && col.from.pos.length === col.m.pos.length && !col.m.pos.some(Number.isNaN), keys.join());
+    // la maille, triangle par triangle : on tire un trait du point du col vers l'extérieur et vers le haut ; s'il la rencontre, c'est qu'il est dessous
+    const at = (m, i) => [0, 1, 2].map((c) => (m.pos[i * 3 + c] * m.E) / 32767), pull = sorti.parts.find((p) => p.key === 'knit').m, faces = []; let sous = 0, vus = 0;
+    for (let f = 0; f < pull.nf * 3; f += 3) { const t = [0, 1, 2].map((e) => pull.idx[f + e]); if (t.every((i) => !pull.tag[i * 4 + 3] && pull.tag[i * 4 + 2] > 126)) faces.push(t.map((i) => at(pull, i))); }
+    const sub = (a, b) => a.map((v, c) => v - b[c]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    for (let i = 0; i < col.m.nv; i += 7) {
+      if (col.m.tag[i * 4 + 2] < 130) continue;
+      const q = at(col.m, i), r = Math.hypot(q[0], q[1]), d = [(q[0] / r) * 0.707, (q[1] / r) * 0.707, 0.707]; vus++;
+      if (faces.some(([a, b, c]) => { if (Math.abs(a[0] - q[0]) > 0.08 || Math.abs(a[1] - q[1]) > 0.08) return false; const u = sub(b, a), v = sub(c, a), h = cross(d, v), k = dot(u, h); if (Math.abs(k) < 1e-9) return false; const s = sub(q, a), x = dot(s, h) / k, w = cross(s, u), y = dot(d, w) / k, l = dot(v, w) / k; return x >= 0 && y >= 0 && x + y <= 1 && l > 0.002 && l < 0.06; })) sous++;
+    }
+    check('Col : sorti, il ne passe jamais sous la maille', vus > 15 && sous === 0, `${sous} sur ${vus}`);
+    const veste = DU.dressUp(base, B, set('Polo', { outer: { item: it('v', 'outer', 'Blouson'), m: rim(haut(0.29)) } }), { open: { col: true, outer: true } }).parts.map((p) => p.key);
+    check('Col : sous une veste ouverte, le rabat reste entre le pull et la veste', veste.indexOf('knit') < veste.indexOf('col') && veste.indexOf('col') < veste.indexOf('outer'), veste.join());
+  }
   const shot = V.puff(Uint8Array.from({ length: 60 * 70 }, (_, i) => (i % 60 > 10 && i % 60 < 50 ? 255 : 0)), 60, 70, { category: 'top', size: 0.7 }), mixed = DU.dressUp(base, MQ.bodyOf({}), { top: { item: it('x', 'top', 'T-shirt'), m: shot } });
   check('Essayage : une pièce qui n’a qu’une photo se porte aussi', mixed.parts.some((p) => p.key === 'top' && p.m.nf === shot.nf) && mixed.parts.some((p) => p.key === 'body'));
 
@@ -1584,6 +1606,16 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Récap : que des tenues adorées, aucune « moins aimée » inventée', !best.least && best.fav.stars === 5);
   check('Récap : annoncé du dernier jour du mois au 7 du suivant, une seule fois', W.wrapDue(outfits, '2026-11-29') === null && W.wrapDue(outfits, '2026-11-30') === '2026-11' && W.wrapDue(outfits, '2026-12-07') === '2026-11' && W.wrapDue(outfits, '2026-12-08') === null && W.wrapDue(outfits, '2026-12-02', '2026-11') === null && W.wrapDue(outfits, '2026-12-02', '2026-10') === '2026-11');
   check('Récap : un mois avec moins de 4 tenues n’en a pas', W.monthWrap({ month: '2026-10', outfits, items, note }) === null && W.wrapMonths(outfits, '2026-12-20').join() === '2026-11' && W.wrapDue([day('2026-12-01', ['tee', 'jean'], 5)], '2026-12-31') === null);
+}
+
+// Un style plein écran ne sert qu'à un seul composant : réutilisé ailleurs, il poserait une plaque invisible sur la page
+{
+  const fs = await import('node:fs'), css = fs.readFileSync(new URL('css/app.css', here), 'utf8').replace(/\/\*[^]*?\*\//g, '');
+  const big = [...css.matchAll(/(?<=^|\})\s*\.([a-z][\w-]*)\s*\{([^}]*)\}/g)].filter((m) => /position:\s*fixed/.test(m[2]) && /inset:\s*0/.test(m[2])).map((m) => m[1]);
+  const code = fs.readdirSync(new URL('js/ui/', here)).filter((f) => f.endsWith('.js')).map((f) => [f, fs.readFileSync(new URL('js/ui/' + f, here), 'utf8')]);
+  const uses = (n) => code.flatMap(([f, t]) => [...t.matchAll(/class=(?:"([^"]*)"|\$\{[`']([^`']*)[`'])/g)].filter((m) => (m[1] ?? m[2]).split(/\s+/).includes(n)).map(() => f));
+  const twice = big.filter((n) => new Set(uses(n)).size > 1);
+  check('Écrans : aucun style plein écran ne déborde sur une fiche', big.length >= 4 && big.includes('recap') && uses('recap').length === 1 && !twice.length && !big.includes('wrap'), `${big} / ${twice}`);
 }
 
 console.log(failed ? `\n${failed} échec(s)` : '\nTout est bon.');

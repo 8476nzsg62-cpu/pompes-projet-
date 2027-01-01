@@ -86,7 +86,7 @@ void main(){
 const F = `#version 300 es
 precision highp float;
 in vec2 v_uv, v_us; in float v_sheet, v_w, v_rm, v_rs, v_hol, v_cut, v_deep, v_y; in vec3 v_n, v_p;
-uniform sampler2D u_front, u_side, u_back; uniform vec3 u_lining; uniform float u_alpha, u_worn, u_solid, u_bump, u_inside, u_clear, u_obj, u_photo, u_first; uniform vec4 u_air; uniform vec2 u_angle, u_mor;
+uniform sampler2D u_front, u_side, u_back; uniform vec3 u_lining; uniform float u_soft, u_alpha, u_worn, u_solid, u_bump, u_inside, u_clear, u_obj, u_photo, u_first; uniform vec4 u_air; uniform vec2 u_angle, u_mor;
 uniform sampler2D u_weave; uniform vec4 u_cloth; uniform float u_far; uniform float u_shine; uniform mat3 u_rot;   // le grain : relief, nuance, duvet, carreaux par mètre
 out vec4 o;
 ${LIGHT}
@@ -136,6 +136,7 @@ void main(){
   float cut = clamp(v_cut / max(fwidth(v_cut), 1e-5) + .5, 0., 1.);   // le col, découpé au pixel près
   if (u_photo > .5) { cut = clamp((f.a - .5) / max(fwidth(f.a), 1e-3) + .5, 0., 1.); f.rgb /= max(f.a, .02); }   // pièce gonflée : sa photo la découpe
   if (v_sheet > 1.5 && v_sheet < 2.5) cut = 1.;
+  if (u_soft > 0.) cut = smoothstep(0., u_soft, v_cut);               // une ombre portée : des bords qui se perdent
   if (cut < u_first) discard;
   vec3 c;
   if (u_solid > .5) c = solid(lin(f.rgb), texture(u_side, v_uv).rgb, normalize(v_n), v_w);
@@ -308,7 +309,8 @@ export function openStage(canvas) {
      * deep : au lieu des couleurs, la profondeur, de −deep (noir : près) à +deep mètres (blanc : loin) ;
      * air : [r, v, b, part] la couleur du fond, qui voile une pièce plus lointaine.
      */
-    draw(g, { x = 0, y = 0, px, q, back = 0, far = 2.6, alpha = 1, air, sink = 0, hole = 0, fold = 0.5, mix = 1, deep = 0, lagR, lagT, hoodR = lagR, bend, drape }) {
+    draw(g, { x = 0, y = 0, px, q, back = 0, far = 2.6, alpha = 1, air, sink = 0, hole = 0, fold = 0.5, shade = 0, mix = 1, deep = 0, lagR, lagT, hoodR = lagR, bend, drape }) {
+      if (shade) { alpha = shade * mix; air = [0.03, 0.03, 0.05, 1]; }
       const { u, p } = body, m = qMat(q);
       gl.useProgram(p); gl.enable(gl.DEPTH_TEST);
       // l'œil, vu depuis la pièce : 0 de face ou de dos, 1 de profil (entre les deux quand on la regarde du dessus)
@@ -322,7 +324,7 @@ export function openStage(canvas) {
       gl.uniform3f(u.u_box, g.hi[2] - (g.hi[2] - g.lo[2]) * 0.06, g.hi[2] - g.lo[2], g.supple);
       gl.uniform1f(u.u_bent, g.bent ? 1 : 0); gl.uniform1f(u.u_e, g.E); gl.uniform1f(u.u_dist, far); gl.uniform1f(u.u_shine, g.shine); gl.uniform1f(u.u_px, px); gl.uniform1f(u.u_obj, g.obj ? 1 : 0); gl.uniform1f(u.u_solid, g.solid ? 1 : 0); gl.uniform1f(u.u_bump, g.bump ? 1 : 0);
       gl.uniform3fv(u.u_lining, g.lining); gl.uniform1f(u.u_inside, g.inside); gl.uniform1f(u.u_clear, g.clear);
-      gl.uniform1f(u.u_photo, g.photo ? 1 : 0); gl.uniform4fv(u.u_air, air || [0, 0, 0, 0]); gl.uniform1f(u.u_alpha, alpha); gl.uniform1f(u.u_first, 0.02); gl.uniform1f(u.u_far, deep); gl.uniform1f(u.u_worn, hole > 0 ? fold : 0);
+      gl.uniform1f(u.u_photo, g.photo ? 1 : 0); gl.uniform4fv(u.u_air, air || [0, 0, 0, 0]); gl.uniform1f(u.u_alpha, alpha); gl.uniform1f(u.u_soft, shade ? 0.24 : 0); gl.uniform1f(u.u_first, 0.02); gl.uniform1f(u.u_far, deep); gl.uniform1f(u.u_worn, hole > 0 ? fold : 0);
       for (let i = 0; i < 3; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, g.tex[i] || g.tex[0]); }
       gl.uniform1i(u.u_front, 0); gl.uniform1i(u.u_side, 1); gl.uniform1i(u.u_back, 2);
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, g.weave || g.tex[0]); gl.uniform1i(u.u_weave, 3); gl.uniform4fv(u.u_cloth, g.cloth);
@@ -345,11 +347,12 @@ export function openStage(canvas) {
         gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
         gl.disable(gl.CULL_FACE);
       };
-      if (alpha < 0.996) { // à demi transparente : on ne voit pas l'intérieur au travers
+      if (shade) gl.depthMask(false); // une ombre ne cache rien
+      else if (alpha < 0.996) { // à demi transparente : on ne voit pas l'intérieur au travers
         gl.colorMask(false, false, false, false); gl.uniform1f(u.u_first, 0.5); paint(); gl.uniform1f(u.u_first, 0.02);
         gl.colorMask(true, true, true, true); gl.depthFunc(gl.LEQUAL);
       }
-      paint();
+      paint(); gl.depthMask(true);
       gl.bindVertexArray(null);
     },
     lost: () => gl.isContextLost(),

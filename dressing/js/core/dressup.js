@@ -8,6 +8,7 @@ import { fitting, measureModel, reshape } from './truesize.js';
 import { along, bodyShape, rebone } from './mannequin.js';
 import { sheetOf } from './drape.js';
 import { fall, net, pull, refine, slit, stiffness } from './fall.js';
+import { collared, neckline, raise, turnOut } from './collar.js';
 
 const S = 32767, TAU = Math.PI * 2, A = 60, STEP = 0.015;
 const step = (a, b, x) => smooth(clamp((x - a) / (b - a || 1e-9)));
@@ -374,8 +375,8 @@ function pack(m, P, half, keep, deep, loose, apart = false) {
 
 /**
  * Habille le corps. base : le modèle du mannequin ; B : bodyOf(tes mesures) ; pieces : { top, knit, outer, bottom, shoes } → { item, m } (m : son modèle 3D) ;
- * tuck : le haut est rentré ; open : { outer, knit } la veste, le col zippé sont ouverts ; memo : {} à repasser d'une fois sur l'autre, le pantalon déjà tombé y est gardé.
- * Renvoie { height, parts: [{ key, m, sink, hole }…], can: { outer, knit } (ce qui peut s'ouvrir) } dans l'ordre du dessin.
+ * tuck : le haut est rentré ; open : { outer, knit, col } la veste, le col zippé sont ouverts, le col de la chemise est sorti sur le pull (sinon il en dépasse) ; memo : {} à repasser d'une fois sur l'autre, le pantalon déjà tombé y est gardé.
+ * Renvoie { height, parts: [{ key, m, sink, hole }…], can: { outer, knit, col } (ce qui peut s'ouvrir ou se sortir) } dans l'ordre du dessin.
  */
 export function dressUp(...args) { const g = dressing(...args); for (;;) { const r = g.next(); if (r.done) return r.value; } }
 /** La même chose, par petits bouts : l'écran reste vivant pendant que le tissu tombe. go() : faux pour abandonner. Renvoie null si c'est abandonné. */
@@ -509,13 +510,16 @@ function* dressing(base, B, pieces, { tuck = false, open = {}, memo = null } = {
   const yc = (z) => lerp(body.chestY, body.neckY, step(topZ - 0.14, topZ - 0.01, z)), pants = on.bottom && shellOf(on.bottom.m, on.bottom.P, yc), tucked = tuck && over.length === 1 && on.bottom?.solid;
   const chest = shellOf(base, skinP, yc), pit = topZ - 0.27;
   const neckR = (a) => { let r = 0; for (let z = topZ + 0.045; z < topZ + 0.09; z += STEP) r = Math.max(r, chest.at(z, a)); return r; };
-  over.forEach((p, i) => { if (p.solid) collar(p, (a) => neckR(a) + 0.005 + 0.004 * i, yc, topZ); });
+  const shirt = over.findIndex((p, i) => p.solid && p.key === 'top' && collared(p.item) && over[i + 1]?.key === 'knit' && over[i + 1].solid); // un col de chemise sous un pull
+  over.forEach((p, i) => { if (p.solid) collar(p, (a) => neckR(a) + 0.005 + 0.004 * i + (shirt >= 0 && i > shirt ? (open.col && i > shirt + 1 ? 0.009 : 0.003) : 0), yc, topZ); });
+  if (shirt >= 0) { over[shirt].rest = over[shirt].P.slice(); if ([shirt, shirt + 1].every((i) => neckline(over[i].m, over[i].P, yc))) can.col = 'flip'; }
+  const peek = (a) => lerp(open.col ? 0.009 : 0.016, 0.011, step(-0.6, 0.4, Math.sin(a))); // ce qui dépasse de l'encolure : un bon centimètre, un peu plus devant
   // un devant ouvert s'écarte du milieu ; le tissu garde sa largeur, c'est la chute qui le replie
   for (const p of over) if (p.solid && p.how && p.open) part(p, topZ, yc);
   const live = over.map(() => false); // ce qui se voit vraiment : la couche du dessus, et celle qu'un devant ouvert découvre
   for (let i = over.length - 1; i >= 0; i--) live[i] = over[i].solid && (i === over.length - 1 || (live[i + 1] && over[i + 1].how === 'full' && over[i + 1].open));
   const buried = (i) => over.slice(i + 1).some((o) => !o.solid); // sous une photo gonflée, rien ne se voit
-  for (let i = over.length - 2; i >= 0; i--) if (live[i]) tuckIn(over[i], over[i + 1], { yc, topZ, above: pit - 0.02, sleeved });
+  for (let i = over.length - 2; i >= 0; i--) if (live[i]) tuckIn(over[i], over[i + 1], { yc, topZ, above: pit - 0.02, sleeved, show: i === shirt ? peek : null });
   const shells = [];
   for (const [i, p] of over.entries()) {
     p.loose ||= new Float32Array(p.m.nv);
@@ -528,7 +532,7 @@ function* dressing(base, B, pieces, { tuck = false, open = {}, memo = null } = {
     dropSleeves(p, { armTube, body: shells[i], yc, layers: i });
   }
   yield;
-  for (let i = over.length - 2; i >= 0; i--) if (!live[i] && over[i].solid && over[i + 1].solid) { tuckIn(over[i], over[i + 1], { yc, topZ, above: -9, sleeved }); shells[i] = shellOf(over[i].m, over[i].P, yc); }
+  for (let i = over.length - 2; i >= 0; i--) if (!live[i] && over[i].solid && over[i + 1].solid) { tuckIn(over[i], over[i + 1], { yc, topZ, above: -9, sleeved, show: i === shirt ? peek : null }); shells[i] = shellOf(over[i].m, over[i].P, yc); }
   // une fois tout tombé, le poignet du dessous reste dans celui du dessus : il en dépasse au bout, jamais sur le côté
   for (let i = over.length - 2; i >= 0; i--) {
     const p = over[i], o = over[i + 1];
@@ -560,6 +564,15 @@ function* dressing(base, B, pieces, { tuck = false, open = {}, memo = null } = {
     }
     parts.push({ key: p.key, m: pack(m, p.P, half, keep, deep, p.loose) });
   });
+  if (shirt >= 0 && open.col && !buried(shirt + 1)) { // le col sorti, posé sur le pull : dessiné juste après lui, avant la veste qui le couvre
+    const up = shirt + 2, lap = over[up]?.solid ? shells[up] : null, cap = lap && ((z, a) => { const w = z < lap.rim(a) ? lap.at(z, a) : 0; return w ? w - 0.006 : 9; }), leaf = turnOut(over[shirt], over[shirt + 1].m, over[shirt + 1].P, yc, topZ - 0.11, cap);
+    if (leaf) {
+      const cover = hide(up), n = leaf.m.nv, keep = new Uint8Array(n), deep = new Float32Array(n);
+      for (let v = 0; v < n; v++) { const c = cover(leaf.P[v * 3], leaf.P[v * 3 + 1], leaf.P[v * 3 + 2]) * (1 - 0.8 * step(topZ - 0.07, topZ - 0.045, leaf.P[v * 3 + 2])); keep[v] = c < 0.995 ? 1 : 0; deep[v] = step(0.25, 0.75, c); }
+      const m = pack(leaf.m, leaf.P, half, keep, deep), was = pack(leaf.m, leaf.up, half, keep, deep), at = parts.findIndex((p) => p.key === 'knit') + 1;
+      parts.splice(at, 0, { key: 'ombre', m: pack(leaf.shade.m, leaf.shade.P, half, keep, new Float32Array(n).fill(1)), shade: 0.34 }, { key: 'col', m, from: { pos: was.pos, E: was.E, idx: was.idx } });
+    }
+  }
   if (on.bottom) {
     const p = on.bottom, cover = hide(0), keep = new Uint8Array(p.m.nv).fill(1), deep = new Float32Array(p.m.nv);
     if (!tucked && over.length) for (let v = 0; v < p.m.nv; v++) { const c = cover(p.P[v * 3], p.P[v * 3 + 1], p.P[v * 3 + 2]); keep[v] = c < 0.995 ? 1 : 0; deep[v] = step(0.2, 0.7, c); }
@@ -595,7 +608,7 @@ function* dressing(base, B, pieces, { tuck = false, open = {}, memo = null } = {
     parts.push({ key: 'body', m: pack(over.length ? closeArms(base, skinP, armAxis) : base, skinP, half, keep, deep, null, over.length > 0) });
   }
   // de combien chaque couche passe derrière celle qui la couvre, là où elle la couvre
-  const SINK = { outer: 0, knit: 0.07, top: 0.13, body: 0.17, bottom: 0.18, shoes: 0.006 };
+  const SINK = { outer: 0, knit: 0.07, col: 0.05, ombre: -0.005, top: 0.13, body: 0.17, bottom: 0.18, shoes: 0.006 };
   for (const p of parts) { p.sink = SINK[p.key]; p.hole = p.key === 'body' || p.key === 'shoes' ? 0 : 0.35; p.fold = p.key === 'bottom' ? 0.85 : on[p.key]?.how === 'full' && on[p.key].open ? 1.5 : 0.5; } // ce qu'on voit du dedans : un pli dans l'ombre, ou la doublure d'une veste ouverte
   return { height, half, sole, parts, body, can };
 }
@@ -752,11 +765,13 @@ function dropLegs(p, fork, end, body, skinP, base, soil, lift, bodyPoints) {
 }
 
 /** Glisse une couche du dessous dans celle du dessus. above : au-dessous de cette hauteur, elle garde sa propre chute. */
-function tuckIn(p, o, { yc, topZ, above, sleeved }) {
+function tuckIn(p, o, { yc, topZ, above, sleeved, show = null }) {
+  const own = show && neckline(p.m, p.P, yc), brim = show && neckline(o.m, o.P, yc);
+  if (own && brim) raise(p.m, p.P, yc, own, brim, show);
   const { m, P } = p, cover = shellOf(o.m, o.P, yc), coat = shellOf(m, P, yc), throat = throatOf([o], yc, topZ - 0.045, topZ + 0.12), lid = lidOf(o.m, o.P, topZ - 0.22);
   const cuffs = !m.court && !o.m.court && [0, 1].map((s) => ({ out: cuff(o.m, o.P, o.to[s], s), own: cuff(m, P, p.to[s], s) }));
   // un col rond reste sous le col de la veste, sur les côtés et derrière ; devant, il se voit dans l'ouverture
-  const crew = coat.rim(TAU / 4) < topZ + 0.024 && !/polo/i.test(p.item.type || '');
+  const crew = !show && coat.rim(TAU / 4) < topZ + 0.024 && !/polo/i.test(p.item.type || '');
   for (let i = 0; i < m.nv; i++) {
     const q = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], l = m.tag[i * 4 + 3];
     if (l) {
@@ -773,7 +788,7 @@ function tuckIn(p, o, { yc, topZ, above, sleeved }) {
       if (up > 0) q[2] -= up * step(0.4, 1, Math.min(Math.abs(a + TAU / 4), Math.abs(a - TAU * 0.75)));
       if (above > -8) { const w = step(above - 0.06, above, P[i * 3 + 2]); q[0] = lerp(x, q[0], w); q[1] = lerp(y, q[1], w); }
     }
-    if (q[2] > topZ - 0.2) q[2] = Math.min(q[2], lid(q[0], q[1]) - 0.006); // jamais plus haut que l'épaule de la couche du dessus
+    if (q[2] > topZ - 0.2 && !(brim && !l && q[2] > brim.z(Math.atan2(q[1] - yc(q[2]), q[0])) - 0.012)) q[2] = Math.min(q[2], lid(q[0], q[1]) - 0.006); // jamais plus haut que l'épaule de la couche du dessus
     P[i * 3] = q[0]; P[i * 3 + 1] = q[1]; P[i * 3 + 2] = q[2];
   }
 }

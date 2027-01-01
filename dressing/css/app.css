@@ -1186,6 +1186,11 @@ ol.steps b { color: var(--ink); font-weight: 600; }
 .tryon-stage:not(.is-on) canvas { opacity: 0; transition-duration: 0.16s; }
 .tryon-open { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; justify-content: space-between; align-items: end; pointer-events: none; }
 .tryon-open button { pointer-events: auto; display: inline-flex; align-items: center; gap: 7px; min-height: 46px; padding: 5px 14px 5px 11px; border: 0; border-radius: 23px; background: var(--drop-fill); box-shadow: var(--drop); -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5); color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: transform 0.2s var(--spring); }
+.tryon-open:has(button:nth-child(3)) { display: grid; grid-template-columns: auto auto; gap: 8px; } /* trois boutons : le dernier monte à droite, les chaussures restent visibles */
+.tryon-open button:nth-child(2):last-child { justify-self: end; }
+.tryon-open button:nth-child(2):nth-last-child(2) { grid-area: 2 / 2; justify-self: end; }
+.tryon-open button:nth-child(3) { grid-area: 1 / 2; justify-self: end; }
+.tryon-open button:first-child:nth-last-child(3) { grid-area: 2 / 1; justify-self: start; }
 .tryon-open button:active { transform: scale(0.95); }
 .tryon-open svg { width: 20px; height: 20px; flex: none; color: var(--accent); }
 .tryon-open span { display: grid; line-height: 1.16; }
@@ -1226,9 +1231,9 @@ ol.steps b { color: var(--ink); font-weight: 600; }
 .tryon-foot { margin: 16px 4px 0; text-align: center; }
 
 /* ---------------- Le récap du mois : plein écran, il avance tout seul ---------------- */
-.wrap { --dy: 0px; position: fixed; inset: 0; z-index: 70; overflow: hidden; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; background: linear-gradient(180deg, var(--bg), var(--bg-mid) 46%, var(--bg-low)); opacity: 0; transform: translateY(26px) scale(0.985); transition: opacity 0.3s var(--ease), transform 0.42s var(--ease); }
-.wrap.in { opacity: 1; transform: translateY(var(--dy)); }
-.wrap.hold { transition-duration: 0.3s, 0s; }
+.recap { --dy: 0px; position: fixed; inset: 0; z-index: 70; overflow: hidden; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; background: linear-gradient(180deg, var(--bg), var(--bg-mid) 46%, var(--bg-low)); opacity: 0; transform: translateY(26px) scale(0.985); transition: opacity 0.3s var(--ease), transform 0.42s var(--ease); }
+.recap.in { opacity: 1; transform: translateY(var(--dy)); }
+.recap.hold { transition-duration: 0.3s, 0s; }
 .wr-in { position: relative; height: 100%; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; padding: calc(var(--safe-t) + 12px) 20px calc(var(--safe-b) + 20px); }
 .wr-bars { display: flex; gap: 5px; }
 .wr-bars i { flex: 1; height: 3px; border-radius: 3px; overflow: hidden; background: var(--fill); }
@@ -1236,7 +1241,7 @@ ol.steps b { color: var(--ink); font-weight: 600; }
 .wr-bars .done b { transform: none; }
 .wr-bars .on b { animation: wr-bar 5s linear both; }
 .wr-bars .on:last-child b { animation-duration: 0.5s; }
-.wrap.hold .wr-bars b { animation-play-state: paused; }
+.recap.hold .wr-bars b { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .wr-bars .on b { animation: none; transform: none; } } /* sans animations, on avance à son rythme */
 @keyframes wr-bar { to { transform: none; } }
 .wr-top { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 0; font-size: 14px; font-weight: 500; color: var(--ink-2); }
