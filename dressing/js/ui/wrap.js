@@ -175,7 +175,7 @@ export function WrapSheet({ id, closing, month }) {
   const tap = useRef(true), turn = (n) => () => tap.current && go(step + n);
   const end = () => { const t = up(); tap.current = !t || (Date.now() - t.t < 350 && t.dy < 12); setTimeout(() => { tap.current = true; }, 60); };
   const [key, C] = slides[step];
-  return html`<section ref=${ref} class=${'wrap' + (shown && !closing ? ' in' : '') + (hold ? ' hold' : '')} role="dialog" aria-modal="true" aria-label=${`Récap ${ofMonth(month)}`} tabindex="-1"
+  return html`<section ref=${ref} class=${'recap' + (shown && !closing ? ' in' : '') + (hold ? ' hold' : '')} role="dialog" aria-modal="true" aria-label=${`Récap ${ofMonth(month)}`} tabindex="-1"
     onKeyDown=${onKey} onPointerDown=${down} onPointerMove=${move} onPointerUp=${end} onPointerCancel=${up}>
     <div class="wr-in">
       <div class="wr-bars" aria-hidden="true">${slides.map((_, k) => html`<i class=${k < step ? 'done' : k === step ? 'on' : ''}><b key=${`${k}-${step}`} onAnimationEnd=${() => k === step && k < last && go(step + 1)}></b></i>`)}</div>

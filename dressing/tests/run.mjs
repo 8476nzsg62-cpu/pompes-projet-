@@ -1586,5 +1586,15 @@ check('Silhouette : les idées d’achat en tiennent compte', M.morphoBonus('tee
   check('Récap : un mois avec moins de 4 tenues n’en a pas', W.monthWrap({ month: '2026-10', outfits, items, note }) === null && W.wrapMonths(outfits, '2026-12-20').join() === '2026-11' && W.wrapDue([day('2026-12-01', ['tee', 'jean'], 5)], '2026-12-31') === null);
 }
 
+// Un style plein écran ne sert qu'à un seul composant : réutilisé ailleurs, il poserait une plaque invisible sur la page
+{
+  const fs = await import('node:fs'), css = fs.readFileSync(new URL('css/app.css', here), 'utf8').replace(/\/\*[^]*?\*\//g, '');
+  const big = [...css.matchAll(/(?<=^|\})\s*\.([a-z][\w-]*)\s*\{([^}]*)\}/g)].filter((m) => /position:\s*fixed/.test(m[2]) && /inset:\s*0/.test(m[2])).map((m) => m[1]);
+  const code = fs.readdirSync(new URL('js/ui/', here)).filter((f) => f.endsWith('.js')).map((f) => [f, fs.readFileSync(new URL('js/ui/' + f, here), 'utf8')]);
+  const uses = (n) => code.flatMap(([f, t]) => [...t.matchAll(/class=(?:"([^"]*)"|\$\{[`']([^`']*)[`'])/g)].filter((m) => (m[1] ?? m[2]).split(/\s+/).includes(n)).map(() => f));
+  const twice = big.filter((n) => new Set(uses(n)).size > 1);
+  check('Écrans : aucun style plein écran ne déborde sur une fiche', big.length >= 4 && big.includes('recap') && uses('recap').length === 1 && !twice.length && !big.includes('wrap'), `${big} / ${twice}`);
+}
+
 console.log(failed ? `\n${failed} échec(s)` : '\nTout est bon.');
 process.exit(failed ? 1 : 0);
