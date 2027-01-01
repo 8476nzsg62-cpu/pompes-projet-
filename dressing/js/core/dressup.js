@@ -549,7 +549,7 @@ function* dressing(base, B, pieces, { tuck = false, open = {}, memo = null } = {
     for (let v = 0; v < base.nv; v++) {
       const l = base.tag[v * 4 + 3], q = [skinP[v * 3], skinP[v * 3 + 1], skinP[v * 3 + 2]];
       if (!l && throat && q[2] > topZ - 0.2 && q[2] < topZ + 0.15) { // le cou passe dans l'encolure la plus serrée
-        const c = yc(q[2]), y = q[1] - c, r = Math.hypot(q[0], y), a = Math.atan2(y, q[0]), room = lerp(throat.at(a) - 0.004, Math.min(r, neckR(a)), step(throat.top(a) - 0.015, topZ + 0.1, q[2]));
+        const c = yc(q[2]), y = q[1] - c, r = Math.hypot(q[0], y), a = Math.atan2(y, q[0]), room = lerp(throat.at(a) - 0.004, lerp(Math.min(r, neckR(a)), r, step(topZ + 0.055, topZ + 0.1, q[2])) /* plus haut, c'est déjà la tête */, step(throat.top(a) - 0.015, topZ + 0.1, q[2]));
         const soft = clamp(0.5 + (r - room) / 0.03) /* un arrondi, pas une arête */, goal = Math.min(r, lerp(r, lerp(r, room, soft) - 0.015 * soft * (1 - soft), step(topZ - 0.13, topZ - 0.05, q[2])));
         if (r > goal) { q[0] *= goal / r; q[1] = c + (y * goal) / r; }
         const w = step(throat.at(a) + 0.008, throat.at(a) + 0.035, r); // la pente de l'épaule reste sous le tissu
