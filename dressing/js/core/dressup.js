@@ -556,7 +556,7 @@ function* dressing(base, B, pieces, { tuck = false, open = {}, memo = null } = {
         if (p.m.court) continue;
         const b = beyond(p.P, v, o.to[l > 127.5 ? 1 : 0]); keep[v] = b > -0.03 ? 1 : 0; deep[v] = 1 - step(-0.004, 0.012, b); continue;
       }
-      const c = cover(p.P[v * 3], p.P[v * 3 + 1], z) * (o.solid ? 1 - step(topZ - 0.07, topZ - 0.045, z) : 1); keep[v] = c < 0.995 ? 1 : 0; deep[v] = step(0.25, 0.75, c); // dans le col du dessus, tout est à sa vraie place
+      const c = cover(p.P[v * 3], p.P[v * 3 + 1], z) * (o.solid ? 1 - 0.8 * step(topZ - 0.07, topZ - 0.045, z) : 1); keep[v] = c < 0.995 ? 1 : 0; deep[v] = step(0.25, 0.75, c); // dans le col du dessus, tout est à sa vraie place
     }
     parts.push({ key: p.key, m: pack(m, p.P, half, keep, deep, p.loose) });
   });
@@ -613,7 +613,7 @@ function part(p, topZ, yc) {
   // là où passent déjà les bords : sous le col, ils se touchent ; plus haut, l'encolure les sépare
   const edge = [new Float32Array(rows).fill(9), new Float32Array(rows).fill(9)], front = (i) => m.tag[i * 4] === 0 && !m.tag[i * 4 + 3];
   for (let i = 0; i < m.nv; i++) if (front(i) && !past(m, i) && P[i * 3 + 1] < yc(P[i * 3 + 2]) + 0.01) { const r = zc(P[i * 3 + 2]), s = side[i] > 0 ? 1 : 0; edge[s][r] = Math.min(edge[s][r], Math.abs(P[i * 3])); }
-  for (const e of edge) { for (let r = 0; r < rows; r++) if (e[r] > 8) e[r] = r ? e[r - 1] : 0.06; for (let n = 0; n < 4; n++) { const c = e.slice(); for (let r = 1; r < rows - 1; r++) e[r] = (c[r - 1] + 2 * c[r] + c[r + 1]) / 4; } }
+  for (const e of edge) { for (let r = 0; r < rows; r++) if (e[r] > 8) e[r] = r ? e[r - 1] : Math.min(0.06, e.find((v) => v < 8) ?? 0.06); for (let n = 0; n < 4; n++) { const c = e.slice(); for (let r = 1; r < rows - 1; r++) e[r] = (c[r - 1] + 2 * c[r] + c[r + 1]) / 4; } }
   const own = (v) => p.seat(0, 0, v, 0, 0)[2], vee = own(p.vee), low = full ? own(p.marks.low) : own(p.zip);
   // la demi-ouverture voulue
   const gap = full ? (z) => lerp(0.06, 0.085, step(topZ - 0.12, low, z)) : (z) => 0.05 * clamp((z - low) / Math.max(0.05, vee - low)) ** 0.8;
@@ -621,10 +621,10 @@ function part(p, topZ, yc) {
   for (let i = 0; i < m.nv; i++) {
     if (!front(i)) continue;
     const z = P[i * 3 + 2], x = P[i * 3], s = side[i] > 0 ? 1 : 0, g = s ? 1 : -1, u = clamp((topZ + 0.1 - z) / 0.01 - 0.5, 0, rows - 1.01), r = Math.floor(u), e = lerp(edge[s][r], edge[s][r + 1], u - r), a = Math.abs(x), t = clamp((a - e) / Math.max(0.05, wide - e));
-    const d = Math.max(0, gap(z) - e) * (1 - step(topZ - 0.03, topZ + 0.03, z));
+    const free = full ? 1 : 1 - step(topZ - 0.03, topZ + 0.03, z); // un col montant s'ouvre jusqu'en haut
+    const d = Math.max(Math.max(0, gap(z) - e) * free * (1 - t) ** 1.25, full ? (gap(z) - 0.003 + a * 0.1 - a) * (1 - step(-0.05, -0.02, P[i * 3 + 1] - yc(z))) : 0);
     if (d <= 0) continue;
-    const w = (1 - t) ** 1.25, dx = d * w;
-    P[i * 3] = x + g * dx;
+    P[i * 3] = x + g * d;
     // le tissu tourne autour du buste : en s'écartant, il recule un peu
     const c = yc(z), y = P[i * 3 + 1] - c, R = Math.hypot(x, y);
     if (y < 0) P[i * 3 + 1] = c - Math.sqrt(Math.max(0, R * R - P[i * 3] ** 2)) * 0.55 + y * 0.45;

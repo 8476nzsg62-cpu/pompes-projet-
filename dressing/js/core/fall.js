@@ -250,7 +250,10 @@ export function slit(m, from) {
   for (let i = 0; i < nv; i++) all[i] = i >= m.nv ? side[i - m.nv] : X(i) < 0 ? -1 : 1;
   // ouverte, la fine bande entre la fente et un col déjà entrouvert ne tient plus à rien : elle s'efface
   const C = 0.008, reach = new Map(), bin = (i) => `${all[i]},${Math.floor((out.pos[i * 3 + 2] * k) / C)}`, tag = out.tag.slice(), face = (i) => !m.plein && out.tag[i * 4] === 0 && !out.tag[i * 4 + 3];
-  for (let i = 0; i < nv; i++) if (face(i) && out.tag[i * 4 + 2] < 126) reach.set(bin(i), Math.max(reach.get(bin(i)) || 0, Math.abs(out.pos[i * 3] * k)));
+  let top = -9; for (let i = 0; i < nv; i++) if (face(i) && out.tag[i * 4 + 2] > 125 && Math.abs(out.pos[i * 3] * k) < 0.03) top = Math.max(top, out.pos[i * 3 + 2] * k);
+  const split = (i) => face(i) && out.tag[i * 4 + 2] < 126 && Math.abs(out.pos[i * 3] * k) < 0.05 && out.pos[i * 3 + 2] * k < top - 0.016; // un col montant, lui, tient jusqu'en haut
+  let vee = false; for (let i = 0; i < nv && !vee; i++) vee = split(i);
+  if (vee) for (let i = 0; i < nv; i++) if (face(i) && out.tag[i * 4 + 2] < 126) reach.set(bin(i), Math.max(reach.get(bin(i)) || 0, Math.abs(out.pos[i * 3] * k)));
   for (let i = 0; i < nv; i++) if (face(i) && Math.abs(out.pos[i * 3] * k) < Math.min(0.05, reach.get(bin(i)) || 0)) tag[i * 4 + 2] = Math.min(tag[i * 4 + 2], 90);
   const r = { m: out, wide: { ...out, tag }, side: all, from };
   CUT.set(m, r);
